@@ -50,7 +50,8 @@ struct Share { part: array<f32, 6>, crack: i32, spare: u32 }  // spare: a bit fo
 /// `keeps` that and what was near when it last ran. `slot` is its place among the running tiles, and `has` a bit for each page it owns.
 struct Tile { calm: atomic<u32>, stamp: u32, ground: i32, holds: u32, gets: atomic<u32>, near: atomic<u32>, keeps: atomic<u32>, slot: u32, has: atomic<u32>, spare: u32 }
 /// paused: 1 if there was no room for this step, so nothing may move until there is. again: this step was tried before.
-struct Awake { clock: u32, count: atomic<u32>, paused: u32, again: u32, things: u32, spare: u32, spare2: u32, spare3: u32, list: array<u32> }
+/// lacks: an edit list that must go in whole found no room for some of it.
+struct Awake { clock: u32, count: atomic<u32>, paused: u32, again: u32, things: u32, lacks: atomic<u32>, spare2: u32, spare3: u32, list: array<u32> }
 /// One kind of page. Free pages wait in a ring: taken at `head`, handed back at `tail`, and none past `limit` may be taken
 /// before the next pass. risk: pages that running tiles could still ask for in this step. extra: the same for the rest.
 struct Pool { head: atomic<u32>, tail: atomic<u32>, limit: u32, cap: u32, first: u32, risk: atomic<u32>, extra: u32, spare: u32 }
@@ -281,8 +282,8 @@ fn age(@builtin(global_invocation_id) id: vec3<u32>) {
             atomicStore(&tiles[t].keeps, notes | atomicLoad(&tiles[t].near)); atomicStore(&tiles[t].near, notes); atomicStore(&tiles[t].gets, 0u);
         }
     }
-    // Fit its pages to that: working numbers only while it runs.
-    let has = atomicLoad(&tiles[t].has); var want = has & 0x7fffu;
+    // Fit its pages to that: working numbers only while it runs. Asleep, it hands back what was fetched but never filled.
+    let has = atomicLoad(&tiles[t].has); var want = has & 0x7fffu & (atomicLoad(&tiles[t].keeps) | atomicLoad(&tiles[t].gets));
     if runs { let k = atomicLoad(&tiles[t].keeps); want = k | (k & 0x3fu) << RUNS | (atomicLoad(&tiles[t].near) & 0x1fc0u) << RUNS; }
     if want != has { for (var j = 0u; j < 29u; j++) { if on(has & ~want, j) { give(t, j); } else if on(want & ~has, j) { take(t, j); } } }
     if !runs { return; }
@@ -337,16 +338,17 @@ fn meet(a: i32, ha: i32, b: i32, hb: i32) -> vec2<f32> {
     let sill = max(a, b);
     return vec2(f32(max(a + ha - sill, 0)), f32(max(b + hb - sill, 0)));
 }
-/// Lava is denser than mud, and a heavy liquid on a light one sinks in. Layers cannot swap, and left alone
-/// that turns into noise from cell to cell. So lava and mud push on each other with the lighter of their two
-/// weights, which gives the forces of the same stack sorted by density. Energy still never rises.
-/// Returns the push to take off layer k, as depth. `gap` is the step in lava depth and in mud depth.
-fn sunk(k: u32, gap: vec2<f32>, m: vec2<f32>, deep: vec2<f32>) -> f32 {
-    let extra = max(p.mats[LAVA].rho - p.mats[MUD].rho, 0.0);
-    if k == MUD { return extra * gap.x / p.mats[MUD].rho; }
-    // Where lava stands against a wall of mud only the part above the wall is pushed.
-    return extra * gap.y / p.mats[LAVA].rho * min(m.x / max(deep.x, 1.0), m.y / max(deep.y, 1.0));
-}
+/// A heavy liquid on a light one sinks in. Layers cannot swap, and left alone that turns into noise from cell to cell. So
+/// the two push on each other with the lighter of their weights, which gives the forces of the same stack sorted by
+/// density. Energy still never rises. This only pushes: whether anything moves is up to the contact law, so strength
+/// resists it. Matter that holds by friction neither sinks in nor lets through what lies on it.
+/// `sunk` returns the push to take off layer k, as depth. Which pairs there can be follows from the material numbers, so
+/// `Params::sinking` in lib.rs writes these three out for just those pairs. Loops over all pairs cost half of `drive` again.
+// <sinking>
+fn pairs(s: Cell, t: Cell) -> bool { return false; }
+fn sinks(k: u32) -> bool { return false; }
+fn sunk(k: u32, s: Cell, t: Cell, m: vec2<f32>) -> f32 { return 0.0; }
+// </sinking>
 fn upwind(m: vec2<f32>, u: f32) -> f32 { return select(m.y, m.x, u > 0.0); }
 
 fn carry(u: f32, near: vec4<f32>, q: vec4<f32>, depth: f32) -> f32 {
@@ -369,15 +371,14 @@ fn drive(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: v
     if inside(c + ex) {
         let t = near(c + ex, c);
         let soggy = 0.4 * p.mats[WATER].rho * both_full(s, hs, t, held_at(c + ex));
-        var above = (stood(t) - stood(s)) / UNIT; var zs = top(s); var zt = top(t);
-        let both = s.h[LAVA] + t.h[LAVA] > 0 && s.h[MUD] + t.h[MUD] > 0;
+        var above = (stood(t) - stood(s)) / UNIT; let both = pairs(s, t); var zs = top(s); var zt = top(t);
         for (var i = 0u; i < N; i++) {
             let k = N - 1u - i; let rho = p.mats[k].rho + select(0.0, soggy, k < MUD);
             zs -= s.h[k]; zt -= t.h[k];
             if s.h[k] + t.h[k] > 0 {
                 let m = meet(zs, s.h[k], zt, t.h[k]);
                 var push = m.y - m.x + above / rho;
-                if both && (k == LAVA || k == MUD) { push -= sunk(k, vec2(f32(t.h[LAVA] - s.h[LAVA]), f32(t.h[MUD] - s.h[MUD])), m, vec2(f32(s.h[k]), f32(t.h[k]))); }
+                if both && sinks(k) { push -= sunk(k, s, t, m); }
                 out.x[k] = vc.x[k] - fall * push
                     + carry(vc.x[k], vec4(vw.x[k], ve.x[k], vn.x[k], vs.x[k]),
                         flow * vec4(f32(mw.x[k] + mc.x[k]), f32(mc.x[k] + me.x[k]), f32(mn.y[k] + mne.y[k]), f32(mc.y[k] + me.y[k])),
@@ -389,15 +390,14 @@ fn drive(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: v
     if inside(c + ey) {
         let t = near(c + ey, c);
         let soggy = 0.4 * p.mats[WATER].rho * both_full(s, hs, t, held_at(c + ey));
-        var above = (stood(t) - stood(s)) / UNIT; var zs = top(s); var zt = top(t);
-        let both = s.h[LAVA] + t.h[LAVA] > 0 && s.h[MUD] + t.h[MUD] > 0;
+        var above = (stood(t) - stood(s)) / UNIT; let both = pairs(s, t); var zs = top(s); var zt = top(t);
         for (var i = 0u; i < N; i++) {
             let k = N - 1u - i; let rho = p.mats[k].rho + select(0.0, soggy, k < MUD);
             zs -= s.h[k]; zt -= t.h[k];
             if s.h[k] + t.h[k] > 0 {
                 let m = meet(zs, s.h[k], zt, t.h[k]);
                 var push = m.y - m.x + above / rho;
-                if both && (k == LAVA || k == MUD) { push -= sunk(k, vec2(f32(t.h[LAVA] - s.h[LAVA]), f32(t.h[MUD] - s.h[MUD])), m, vec2(f32(s.h[k]), f32(t.h[k]))); }
+                if both && sinks(k) { push -= sunk(k, s, t, m); }
                 out.y[k] = vc.y[k] - fall * push
                     + carry(vc.y[k], vec4(vn.y[k], vs.y[k], vw.y[k], ve.y[k]),
                         flow * vec4(f32(mn.y[k] + mc.y[k]), f32(mc.y[k] + ms.y[k]), f32(mw.x[k] + msw.x[k]), f32(mc.x[k] + ms.x[k])),
@@ -1246,15 +1246,14 @@ fn seat(c: vec2<i32>, gain: vec2<i32>, loss: vec2<i32>, open: bool, drink: bool)
 fn stirs(s: Cell, hs: array<i32, 9>, t: Cell, ht: array<i32, 9>) -> bool {
     if s.rock - solid_top(t) > stands(s.kind) + 1 || t.rock - solid_top(s) > stands(t.kind) + 1 { return true; }
     let soggy = 0.4 * p.mats[WATER].rho * both_full(s, hs, t, ht); let dt = p.dt * f32(SLOW); let fall = p.g * dt / p.dx * UNIT;
-    let both = s.h[LAVA] + t.h[LAVA] > 0 && s.h[MUD] + t.h[MUD] > 0;
-    var above = (stood(t) - stood(s)) / UNIT; var zs = top(s); var zt = top(t); var free = Speeds();
+    var above = (stood(t) - stood(s)) / UNIT; let both = pairs(s, t); var zs = top(s); var zt = top(t); var free = Speeds();
     for (var i = 0u; i < N; i++) {
         let k = N - 1u - i; let rho = p.mats[k].rho + select(0.0, soggy, k < MUD);
         zs -= s.h[k]; zt -= t.h[k];
         if s.h[k] + t.h[k] > 0 {
             let m = meet(zs, s.h[k], zt, t.h[k]);
             var push = m.y - m.x + above / rho;
-            if both && (k == LAVA || k == MUD) { push -= sunk(k, vec2(f32(t.h[LAVA] - s.h[LAVA]), f32(t.h[MUD] - s.h[MUD])), m, vec2(f32(s.h[k]), f32(t.h[k]))); }
+            if both && sinks(k) { push -= sunk(k, s, t, m); }
             free.v[k] = vec2(-fall * push, 0.0);
         }
         above += rho * f32(t.h[k] - s.h[k]);
@@ -1302,6 +1301,8 @@ fn brings(e: Edit) -> u32 {
     return bit(max(e.h[0], 0), 0u) | bit(max(e.h[1], 0), 1u) | bit(max(e.h[2], 0), 2u) | bit(max(e.h[3], 0), 3u) | bit(max(e.h[4], 0), 4u) | bit(max(e.h[5], 0), 5u) | bit(max(e.h[3], 0), GOODS + HOT)
         | bit(e.warm, GOODS + WARM) | bit(max(e.salt, 0), GOODS + SALT) | bit(max(e.soak, 0), GOODS + SOAK) | bit(max(e.cement, 0), GOODS + CEMENT) | bit(select(0, e.bond, e.bond != -1), GOODS + BOND);
 }
+@compute @workgroup_size(1)
+fn fresh() { atomicStore(&awake.lacks, 0u); }
 /// Room for edits, before they are made.
 @compute @workgroup_size(64)
 fn ready(@builtin(global_invocation_id) id: vec3<u32>) {
@@ -1310,13 +1311,20 @@ fn ready(@builtin(global_invocation_id) id: vec3<u32>) {
     for (var j = 0u; j < 15u; j++) { if on(more, j) { take(t, j); } }
 }
 
+fn roomy(e: Edit) -> bool { return (brings(e) & ~atomicLoad(&tiles[tile_of(vec2<i32>(vec2(e.cell % p.size.x, e.cell / p.size.x)))].has)) == 0u; }
+/// Only for lists that go in whole or not at all.
+@compute @workgroup_size(64)
+fn check(@builtin(global_invocation_id) id: vec3<u32>) {
+    if id.x < arrayLength(&edits) && !roomy(edits[id.x]) { atomicStore(&awake.lacks, 1u); }
+}
+
 @compute @workgroup_size(64)
 fn edit(@builtin(global_invocation_id) id: vec3<u32>) {
     if id.x >= arrayLength(&edits) { return; }
     let e = edits[id.x];
     let c = vec2<i32>(vec2(e.cell % p.size.x, e.cell / p.size.x));
     // No room: nothing is added, taken or booked.
-    if awake.paused == 1u || (brings(e) & ~atomicLoad(&tiles[tile_of(c)].has)) != 0u { book(REFUSED, 1u); return; }
+    if awake.paused == 1u || atomicLoad(&awake.lacks) == 1u || !roomy(e) { book(REFUSED, 1u); return; }
     var s = stock_at(c); var q = held_at(c);
     var hot = i32((e.hot_c - SOLID_C) * p.mats[LAVA].rho * CP_LAVA * f32(e.h[LAVA]) * UNIT / 100.0);
     if e.h[LAVA] < 0 {

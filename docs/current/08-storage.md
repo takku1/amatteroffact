@@ -51,7 +51,18 @@ So it costs 2 to 4% when busy and saves 10% at rest. The slowest steps varied to
 
 **How much room?** `World::new` still sets aside enough for everything. `World::within` takes a `Room`, and `Room::enough` works one out from what is there.
 
-**When room runs out, the whole world pauses.** Before anything moves, a step checks that there is room for all it could ask for. If not, it does nothing. `World::usage` tells you, and `World::grow` lets it go on. A test makes a world run short again and again: it ends in the same bits as one that never did. An edit without room is refused, and changes and books nothing. After growing, edit lists must be made again.
+**When room runs out, the whole world pauses.** Before anything moves, a step checks that there is room for all it could ask for. If not, it does nothing. `World::usage` tells you, and `World::grow` lets it go on. A test makes a world run short again and again: it ends in the same bits as one that never did. After growing, edit lists must be made again, and one step must run before the next edit.
+
+**Edits when room is short.** There are two kinds of list, and you choose:
+
+| | If some of it does not fit |
+|---|---|
+| `World::edits` | **Partly done.** Each column gets all of its edit or none. `Ledger::refused` counts those that got none |
+| `World::edits_whole` | **Not done at all.** Nothing changes or is booked, and `refused` rises by the whole list |
+
+A paused world refuses both. Pages fetched for a refused list are handed back in the next step. Until 23 December they stayed with the sleeping tile, so repeated refusals could fill the pool.
+
+**Not built:** something that decides by itself to grow, or to store quiet ground more coarsely. Today the program using the engine must call `grow`.
 
 **What changed in the results.** Five test worlds are the same to the last bit. The island is not, and the reason is two old faults. A tile that woke read the moves of its last run, however long ago. A running tile read old trial speeds from a sleeping neighbour. Both now read as zero. With only those two repairs, the old engine gives the same bits as the pool at every step checked.
 
@@ -97,7 +108,7 @@ What this shows:
 - **Storage and bookkeeping work** with gaps and repeated materials.
 - **Full passages need pressure.** A free surface decides its flow locally. A filled tunnel does not: the whole connected body of water must be solved together. No storage scheme avoids that.
 - **Contacts form a network, not a chain.** One piece can touch several beside it. The fast solver still works up and down a column. Sideways contact between solid pieces needs a further method.
-- **Order must come from place.** Today the engine fixes it by material. Three rules still name materials: the order of the six, snow and water changing places, and lava weighing on mud.
+- **Order must come from place.** Today the engine fixes it by material. Two rules still lean on names: the order of the six, and snow and water changing places. Heavy liquids sinking into light ones no longer does ([09](09-representations.md#named-materials-in-todays-engine)).
 
 ### The storage contract
 

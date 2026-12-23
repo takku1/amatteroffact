@@ -2,60 +2,88 @@
 
 This is an engine for matter. Columns, intervals, cells, points and rigid bodies are ways to **write matter down**. None of them is what matter is. A material point is a finite amount of matter with a history. It is neither an atom nor a block.
 
-**First result:** in a small 3D test, a bank of soil went from intervals to material points, collapsed, settled, and went back to intervals. Every unit of each species was kept. The final shape was as close to a fully resolved run as that run is to itself on another grid. **Energy is not solved yet.**
+**Where it stands.** In a small 3D test, soil went from intervals to material points, collapsed, settled, and went back. Every unit of mass was kept. The change of form no longer creates energy, and every joule in the point method is now accounted for. **Two things are still wrong:** the more accurate point method adds energy to spinning bodies, and the adaptive run does not get closer to the resolved one on finer cells.
 
-Measured on 23 December 2026, on the processor. It is a prototype, outside the engine. Nothing here has been timed on the GPU.
+Measured on 23 December 2026, on the processor. It is a prototype, outside the engine. Nothing here has been timed on the GPU. The code is not in this repository, so these numbers cannot be checked from it.
 
-## The experiment
+## The energy account
 
-A bank of soil 1 m high and 3.2 m long, with cohesion, starts as intervals. A load of 20 kPa near its edge exceeds its strength. The part that fails becomes points (APIC transfers, MLS-MPM forces, Drucker–Prager yield with bonds that break). When it lies still and would stand by its own strength, it becomes intervals again.
+Each path that energy can take is measured on its own. The sum then matches the change in total energy to rounding (1 part in 10¹² or better). Nothing is found by subtraction, and nothing numerical is called heat.
 
-| After 2 s, 0.1 m cells | Soil in the wrong place | Mean height error | Work done |
-|---|---|---|---|
-| Fully resolved | – | – | 95 M point-steps |
-| Refine on strength alone | 0.263 m³ | 77 mm | 23% |
-| **Also refine where yielding touches the border** | **0.013 m³** | **4 mm** | 29% |
-| The same, and back to intervals at rest | 0.018 m³ | 5 mm | 26% |
-
-About 0.36 m³ fell in all. Species were off by 0 in every run.
-
-**How good is the reference?** Not good enough to judge more finely:
-
-| Change to the reference | Moves its own result by |
+| Path | Kind |
 |---|---|
-| Cells of 0.067 m instead of 0.1 | 0.049 m³ |
-| A quarter of the time step | about 0.06 m³ |
+| Plastic work, at the stress after yielding | Physical: may become heat |
+| Work of loads | Physical |
+| Points to grid and back | Numerical |
+| Time step, and the overshoot that yielding then takes back | Numerical |
+| Walls and held nodes | Impact is physical; not separated here |
 
-At 0.067 m cells the adaptive run differed from its reference by 0.053 m³, more than at 0.1 m. Refining earlier, or never going back to intervals, did not change that. So the gap has **not** been shown to shrink with finer cells.
+**The old puzzle is solved.** Plastic work used to exceed the energy given up by 8 to 17%. The explicit step overshoots, yielding takes the overshoot back, and I had booked that as plastic work. In a loose collapse the two are each about as large as all the energy given up, and they cancel to within 0.4%.
 
-### The indicator that worked
+### Simple motions, one at a time
 
-The strength estimate decides where failure **starts**. It is blind to where failure **spreads**. The cheap fix is to watch the mean plastic strain of each resolved tile, and resolve its neighbours when it grows. Between 0.05% and 0.8% growth per 10 ms the result hardly changes. At 3% it fails (0.17 m³).
+Two ways to move speeds between points and grid: **plain APIC**, and **APIC that keeps differences** (each point keeps the part of its motion that the grid cannot show, fading at 5 per second, with its spin repaid).
 
-Neither test looks at the camera or at distance from a player.
-
-### What a change of form keeps and loses
-
-A clod in flight, spinning, with random motion inside, turned into intervals and back:
-
-| Quantity | Points to intervals | And back to points |
+| Test, 0.1 m cells | Plain APIC | Keeps differences |
 |---|---|---|
-| Species, whole units | Exact | Exact |
-| Momentum, spin, damage, volume | Kept to 11 digits | Kept to 11 digits |
-| Kinetic energy | 96% stays resolved; the rest is kept as a number | **2.6% too much** |
-| Height energy | 1.4% changes, and is booked | Kept |
-| Stress | Lost; guessed again from the weight above | – |
-| Shape inside a cell | Lost | – |
+| Translation, 1 s | Exact | Exact |
+| Free fall, 0.5 s | 2 mm off in 1.23 m | The same |
+| Rotation, 6 per second for 1 s: energy | −7.9% | **+2.7%** |
+| The same while travelling at 2 m/s: energy | −7.9% | **+8.9%** |
+| Spin in both | Exact | Exact |
+| Elastic ringing, 0.5 s: energy | −12% | −2.5% |
+| The same with a quarter of the time step | −36% | −4.2% |
+| Column at rest: worst stress error | 3.9% of the base | 4.4% |
+| Loose collapse: share lost in transfers | 19% | 5% |
 
-After 100 changes in a row, nothing had drifted further.
+- **Plain APIC never adds energy, but loses a lot,** and loses more the smaller the time step.
+- **Keeping differences is far closer in every other test, but adds energy in rotation.** A smaller step does not cure it, and it depends on how fast the body travels, which no law of motion allows. It must not go near the engine like this.
 
-- **Mass, momentum and spin can all be exact while energy is wrong.** In my first version, going back to points raised the kinetic energy from 236 to 639 J. Thin pieces have little inertia, so the same spin needs far more speed. Letting each point carry part of the spin in its own affine motion fixed most of it.
-- **The remaining 2.6% breaks the second law locally.** The rule must be: a piece that cannot pay for the change does not change.
-- **Stress matters.** Starting the resolved run without its resting stress moved 0.10 m³ of soil.
+### Is the reference converged?
 
-### Energy does not close
+A loaded bank, 1 m high. About 0.2 m³ falls.
 
-In the resolved run, plastic work came to 8% **more** than the energy given up, and 17% more with finer cells. With a quarter of the time step the sign turned: 35% then went into numerical losses. The method as written therefore does not account for energy. Booking the difference as heat would hide this, not solve it.
+| Change | Plain APIC | Keeps differences |
+|---|---|---|
+| A quarter of the time step, 0.1 m cells | 0.016 m³ | 0.007 m³ |
+| Half the time step, 0.067 m cells | – | 0.002 m³ |
+| 0.1 m cells against 0.05 | – | 0.038 m³ |
+| 0.067 m cells against 0.05 | – | 0.018 m³ |
+| Share of energy lost in transfers | 30 to 39% | 7 to 11% |
+
+**In time, yes. In space, not yet:** the difference shrinks steadily, but the finest pair still differs by 9% of what fell. The time and transfer figures were taken before the spin repair, which hardly changes a collapse.
+
+## Changing form without creating energy
+
+A piece holds only sums: mass, first and second moments of place, momentum, moment of momentum, kinetic and elastic energy, volume, volume-weighted strain, bonds. New points get the best straight-line motion through those sums. That fit can never hold more energy than the motion had, so what is left over is never negative. The same is true of the mean strain.
+
+A clod in flight, spinning and ringing, with random motion inside:
+
+| | One change | 100 changes in a row |
+|---|---|---|
+| Momentum, spin | Kept to 10 digits or more | The same |
+| Kinetic energy no longer shown | 0.7% | Settles after a few; no drift |
+| Elastic energy lost by averaging | 12% of the elastic part | Settles |
+| Energy created by any piece | None (10⁻¹³ J) | None |
+
+Before, this step created 2.6%. Both left-overs are counted by themselves, never as heat. With solver steps in between, 50 changes cost 1.7% of the energy, because each change smooths what has formed since the last. So changing often is not free.
+
+**Stress now survives,** through the mean strain. Plastic strain survives only as an average.
+
+## The adaptive run, measured again
+
+It starts as intervals, resolves where strength says it fails, and resolves neighbours when yielding reaches the border.
+
+| Cells | Against its own reference | Work |
+|---|---|---|
+| 0.1 m | 0.019 m³ | 33% |
+| 0.067 m | 0.029 m³ | 32% |
+| 0.05 m | 0.034 m³ | 30% |
+| 0.067 m, resolving 4 times earlier | 0.015 m³ | 37% |
+
+- **The gap grows on finer cells.** So the match at 0.1 m was partly luck.
+- **The border is the cause, not the way back.** Never going back to intervals gives the same gap. Resolving earlier halves it.
+- **A fixed limit on yielding is not a sound error estimate.** It needs one that follows cell size, and a border that moves with the soil in place of one that holds it still.
 
 ## Pressure in filled passages
 
@@ -78,6 +106,7 @@ This is a line of cells for one incompressible liquid. A network in two directio
 | Finite volumes, cut cells at boundaries | Liquids, pressure, heat, pores | Remembering deformation |
 | FLIP | Lively splashing water | Noise; spin only partly kept |
 | APIC | Moving matter without losing spin | Some smoothing |
+| Points that own a volume (GIMP, CPDI) | Less noise when a point crosses a cell; CPDI follows large stretch and rotation | Cost; shapes that tangle |
 | MLS-MPM with APIC | Collapse, flow and mixing of soil, snow, mud | Small time steps, pressure, energy |
 | Finite elements | Bending and cracking of whole solids | Very large deformation |
 | Discrete elements | Few large blocks and grains | Cost in bulk |
@@ -87,23 +116,37 @@ This is a line of cells for one incompressible liquid. A network in two directio
 - **Digital Molecular Matter** used finite elements with fracture in real time for *The Force Unleashed* ([overview](https://en.wikipedia.org/wiki/Digital_Molecular_Matter)). It fits wood, metal and rock slabs, not loose ground.
 - **Grains and continuum together:** one hybrid used 88% fewer grains and ran 6.8 times faster than grains alone ([Hybrid Grains](https://history.siggraph.org/?p=198063)).
 - **Merging two points into one** cannot keep both momentum and energy ([Teunissen and Ebert](https://homepages.cwi.nl/~ebert/JCPJannis2014.pdf)). Groups can. That is why unresolved energy needs a place of its own.
-- **Remapping with energy:** multi-material methods exist that keep total energy exact and internal energy positive ([Kenamond and others](https://www.osti.gov/biblio/1771097)). They are the model for fixing the 2.6%.
+- **Remapping with energy:** multi-material methods exist that keep total energy exact and internal energy positive ([Kenamond and others](https://www.osti.gov/biblio/1771097)). They are a model for keeping the energy left over in a change of form.
+
+- **Points with a volume.** [CPDI](https://my.mech.utah.edu/~brannon/pubs/7-2011-SadeghiradBrannonBurghardt-NME.pdf) lets each point's domain deform as a parallelogram. That is the closest published thing to finite pieces of matter without cells or point samples. It has **not been tried here**. The smooth kernel in this experiment treats noise from crossing cells in another way.
+- **Energy in APIC.** [Jiang and others](https://www.math.ucla.edu/~cffjiang/research/apicjcp/apicjcp.pdf) prove that spin is kept, not energy. A [comparison](https://hal.inrae.fr/hal-04707839v1/document) puts its loss down to the averaging it shares with the oldest method. That fits the table above. I found no published proof of a closed account with plastic soil.
 
 **Likely cost.** Published kernels take about 1 ns per point and step ([CK-MPM](https://arxiv.org/pdf/2412.10399): 3.7 ms for 4 million). At 0.1 m cells this soil needs about 14 small steps per frame step. By that estimate 50,000 points cost 0.7 ms, a third of the 2 ms budget, before any fixed cost. So points are for places that need them.
 
 ## The matter contract
 
-What any form must be able to hand over:
+What any form must be able to hand over, and what may be done with it:
 
-| Part | Holds | Kept how |
+| Quantity | When merging | If a form cannot hold it |
 |---|---|---|
-| Composition | Species in whole units | Exact |
-| Motion | Momentum, spin about its middle, unresolved kinetic energy | To rounding; never negative energy |
-| Heat | Heat units; phases follow from heat and composition | Exact |
-| Place | Where it is, its volume and gaps | Volume kept; what the new form cannot show is reported |
-| Structure | Porosity, bonds, damage, cement | Weighted by mass; not mixed if too different |
-| Deformation | Elastic strain, plastic strain | Kept, or replaced by a stated guess |
-| Outside | What the ground or a neighbour took over | Booked |
+| Elements and species, whole units | Sum. Reactions move units between species and are booked | Not allowed |
+| Internal energy: heat, phase, chemical | Sum. Temperature is worked out again, never averaged | Not allowed |
+| Momentum | Sum | Not allowed |
+| Spin | Sum about one point, with the part from moving the middles | Not allowed |
+| Kinetic energy | Sum the total; what the new form cannot show becomes unresolved energy | Keep it as a number |
+| Elastic energy | Sum | Book as lost to the change; not as heat |
+| Volume, gaps, moments of place | Sum | Report the error in shape |
+| Strain | Average by volume; the lost energy is never negative for a linear law | Rebuild from the weight above, and say so |
+| Stress | **Never average.** Work it out from the merged strain and the law | – |
+| Porosity | Not itself: sum gaps and solids, then divide | – |
+| Damage, bonds, cement | Average by volume or bonded area only if alike. **A crack is a surface, and averaging closes it** | **Do not merge** |
+| Plastic history | Average only if alike: strength is not linear in it | **Do not merge** across a slip surface |
+| Anything with direction: cracks, layering, fabric | No average | **Do not merge** |
+| Which laws it follows | Must be the same | **Do not merge** |
+
+"Alike" has to mean: the merged piece yields at nearly the same load as its parts. That test is not built.
+
+**What the column engine holds today:** the first two rows for what it models, momentum, heights, one bond number per layer. It holds no spin, strain, stress or unresolved motion. Chemical energy is not modelled.
 
 Seven things stay apart: state, form, material laws, solvers, exchanges between forms, error estimates, and GPU storage. A material's name may point to its composition and laws. It may never decide order, place or behaviour.
 
@@ -113,13 +156,17 @@ Seven things stay apart: state, form, material laws, solvers, exchanges between 
 
 | Where | Depends on names | General mechanism | Status |
 |---|---|---|---|
-| Order of layers | Six fixed slots | Height, then weight and strength | Next |
-| `sunk` | Lava on mud | Any dense liquid on a lighter one | Next |
-| `next_up` | Snow and water swap | What floats goes on top | Next |
-| `k < MUD` | Rubble and sand are porous | Porosity of the material | Easy |
+| Order of layers | Six fixed slots | Where matter was put, changed only by motion | Next; needs the storage of [08](08-storage.md) |
+| ~~`sunk`~~ | ~~Lava on mud~~ | Any heavier liquid on a lighter one | **Done.** Same bits, same speed |
+| `next_up` | Snow and water swap | Lift against weight, for any grains in any liquid | Goes with the order |
+| `k < MUD` | Rubble and sand are porous | Porosity of the material | Next. Must change in the groundwater pass at the same time |
 | `warm`, snow and lava | Melting, freezing | One heat curve per species; water ice and snow are the same species | Larger change |
 | `warm`, minerals | Dissolved rock, cement | Solubility per species; already general in form | Later |
 | Water picking up sand | Water and sand | Any flow over any loose grains | Easy |
+
+**How sinking works now.** A heavier liquid resting on a lighter one pushes on it with the difference in weight. That is only a push. The contact law decides whether anything moves, so yield strength, bonds and ice resist it, and matter that holds by friction neither sinks in nor lets it through. This is not a sort: nothing changes places. In a test the slot of water holds a brine heavier than mud: bumps of 5.8 mm in the mud settle to 0.7 mm in 10 s. The old rule left them as they were.
+
+**What still cannot happen:** two layers trading places. Mud thrown onto lava still ends up under it. That needs an order that belongs to the place, not to the material.
 
 Densities, melting points and solubilities stay as data. Those are facts about substances.
 
@@ -137,10 +184,12 @@ I could not confirm the claims about Meridian's "Cairn" and "Torsant". The [publ
 
 ## Next, in this order
 
-1. **Slots without names** in the column engine: order from weight and strength. This removes the first three rows of the table above.
-2. **Close the energy account** of the point method on small cases, before any of it goes near the engine.
-3. **A converged reference,** so that the error of changing form can be told apart from the reference's own.
-4. **Two-way border.** Intervals next to points are held still. They take up force but do not yet move with it.
-5. Only then a GPU prototype, with its cost measured.
+1. **Order that belongs to the place** in the column engine, with porosity by number. It replaces the first two open rows of the table above.
+2. **A point method that never adds energy** and loses little: limit what each point keeps so that every step pays for itself. Compare with CPDI on the same simple motions.
+3. **A two-way border.** Today it is held still. It takes up force but does not yet move.
+4. **An error estimate** for where to resolve that holds on any cell size.
+5. **A finer reference,** until two cell sizes agree to a few percent.
+6. **Pressure** across connected filled regions in two and three directions.
+7. Only then a GPU prototype, with its cost measured.
 
-Not studied yet: fracture of whole solids, conservative remapping with bounds on energy, multigrid pressure in two or three directions, moving grids that follow the matter, and models for what lies below the grid.
+Not studied yet: fracture of whole solids, remapping onto moving grids, sampling that adapts inside a piece, and models for what lies below the grid.

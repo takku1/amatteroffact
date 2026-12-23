@@ -2,7 +2,7 @@
 
 **One system for rock, rubble, sand, mud, lava, water, ice, snow and cement.** Materials differ only in their numbers. Mass and heat balance exactly. Ground at rest costs almost nothing.
 
-Code: `src/matter`. Results are from 23 December 2026 on the RTX 4090. 55 tests pass, and one records a known fault.
+Code: `src/matter`. Results are from 23 December 2026 on the RTX 4090. 57 tests pass, and one records a known fault.
 
 ![All materials after two minutes](images/island-3-later.png)
 

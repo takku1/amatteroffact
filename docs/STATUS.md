@@ -6,9 +6,9 @@
 
 **Long-term:** Adaptive matter. Columns are the first way of writing matter down, not the last ([09](current/09-representations.md)).
 
-**Current phase:** Working prototype. All 55 tests pass; one more records a known fault and is skipped.
+**Current phase:** Working prototype. All 57 tests pass; one more records a known fault and is skipped.
 
-**Active focus:** Solid things now stand, sink, float, slide and chip by one rule ([06](current/06-solid-things.md)). Memory now follows matter ([08](current/08-storage.md#the-page-pool)). Next: layers without fixed names or order, then a sound energy account for the point method ([09](current/09-representations.md#next-in-this-order)).
+**Active focus:** Taking material names out of the column engine: heavy liquids now sink by weight and strength, not by name. Next is an order of layers that belongs to the place. Beside it, outside the engine, the point method: its energy account now closes, but it is not yet fit to use ([09](current/09-representations.md#next-in-this-order)).
 
 ## Architecture summary
 
@@ -29,6 +29,9 @@
 | 23 Dec 2026 | No special programs per situation yet | They save almost nothing while moving data is the limit ([07](current/07-execution.md)) |
 | 23 Dec 2026 | One plane per number, and empty layers are skipped | Same bits, 18 to 71% less time ([08](current/08-storage.md)) |
 | 23 Dec 2026 | Memory comes in pages from a pool; short of room, the world pauses whole | Nothing can be lost, and results stay the same bits ([08](current/08-storage.md#the-page-pool)) |
+| 23 Dec 2026 | Rules that depend on material numbers are written out when the shader is built | General at no cost; loops over all pairs made a step 14 to 40% slower |
+| 23 Dec 2026 | Edit lists come in two kinds: column by column, or all or nothing | Running short of room must never be a surprise ([08](current/08-storage.md#the-page-pool)) |
+| 23 Dec 2026 | Layers are never reordered by a density sort | Your call. Contact, strength and history decide ([09](current/09-representations.md)) |
 | 23 Dec 2026 | No other method replaces the column engine until it shows a measured gain | Your call ([09](current/09-representations.md)) |
 | 23 Dec 2026 | A column is a way to store matter, not what matter is | Leaves room for gaps, repeats and volumes ([08](current/08-storage.md#the-storage-contract)) |
 | 23 Dec 2026 | Keep the six layers; no separate composition model yet | Rock, sand and cemented sand already share one rock and differ by structure ([02](current/02-mechanisms.md#composition-and-structure)) |
@@ -41,7 +44,7 @@
 
 1. **Six named layers in a fixed order.** No gaps, repeats, caves or overhangs. Prototypes exist outside the engine ([09](current/09-representations.md)).
 2. **Lava falling steeply onto mud spreads square,** and finer cells do not cure it ([05](current/05-contacts.md#known-faults-and-limits)).
-3. **Changing form creates 2.6% kinetic energy** in the prototype, and the point method does not close its energy account ([09](current/09-representations.md#energy-does-not-close)).
+3. **The point method** either loses 8% of a spinning body's energy or adds 3 to 9%, and adaptive runs drift from the resolved one on finer cells ([09](current/09-representations.md#the-energy-account)).
 4. **Erosion** has not been compared with an experiment. **Total energy** is tested never to rise, but not booked: only heat is.
 5. **Open sea** never sleeps.
 6. **Solid things** do not turn, touch each other or go under water. Snow does not pack under them ([06](current/06-solid-things.md#not-built-yet)).

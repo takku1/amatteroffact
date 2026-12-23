@@ -186,8 +186,10 @@ fn sleeping_changes_almost_nothing() {
 #[test]
 fn energy_never_rises() {
     let mut worst = 0.0f64;
-    for (name, with) in [("sand and water", [0.3, 0.0, 0.0, 0.5]), ("mud and water", [0.0, 0.3, 0.0, 0.5]), ("sand, mud and water", [0.3, 0.3, 0.0, 0.5]), ("lava on sand", [0.3, 0.0, 0.4, 0.0]), ("lava on mud", [0.0, 0.3, 0.4, 0.0]), ("all four", [0.3, 0.3, 0.3, 0.5])] {
+    for (name, with) in [("sand and water", [0.3, 0.0, 0.0, 0.5]), ("mud and water", [0.0, 0.3, 0.0, 0.5]), ("sand, mud and water", [0.3, 0.3, 0.0, 0.5]), ("lava on sand", [0.3, 0.0, 0.4, 0.0]), ("lava on mud", [0.0, 0.3, 0.4, 0.0]), ("all four", [0.3, 0.3, 0.3, 0.5]), ("heavy brine on mud", [0.0, 0.3, 0.0, 0.5])] {
         let mut p = Params::new(128, 128, 0.1);
+        // Not a material of the game: it shows that the law goes by weight and not by name.
+        if name == "heavy brine on mud" { p.mats[WATER].rho = 2500.0; }
         (p.erode, p.mats[LAVA].b, p.air_c) = (0.0, 0.0, 0.0);
         let start = build(&p, |x, y| { let n = if x < 6.0 { 1.0 } else { 0.4 }; (bumpy(x, y), [0.0, with[0], with[1] * n, with[2] * n, with[3] * n, 0.0]) });
         let w = World::new(gpu(), p, &start);
@@ -198,7 +200,7 @@ fn energy_never_rises() {
                 z += h;
                 let near = |j: usize| if j < c.len() { metres(c[j].h[k]) } else { h };
                 p.mats[k].rho as f64 * (9.81 * h * (z - h / 2.0) + 0.25 * ((h + near(i + 1)) * (v[i][0][k] as f64).powi(2) + (h + near(i + 128)) * (v[i][1][k] as f64).powi(2)))
-            }).sum::<f64>() - (p.mats[LAVA].rho - p.mats[MUD].rho) as f64 * 9.81 * metres(c[i].h[LAVA]) * metres(c[i].h[MUD]) }).sum::<f64>()
+            }).sum::<f64>() - [(MUD, LAVA), (MUD, WATER), (LAVA, WATER)].iter().map(|&(a, b)| (p.mats[b].rho - p.mats[a].rho).max(0.0) as f64 * 9.81 * metres(c[i].h[a]) * metres(c[i].h[b])).sum::<f64>() }).sum::<f64>()
         };
         let first = energy();
         let (mut last, mut rise) = (first, 0.0f64);

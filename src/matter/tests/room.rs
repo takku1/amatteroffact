@@ -41,7 +41,7 @@ fn a_world_that_runs_out_of_room_pauses_and_goes_on_the_same() {
 }
 
 #[test]
-fn an_edit_without_room_changes_nothing() {
+fn a_plain_edit_list_may_go_in_partly_and_says_so() {
     let gpu = Gpu::new(); let n = 64; let size = [n, n]; let p = Params::new(n, n, 0.25);
     let bare = vec![Column { rock: units(1.0), ..Default::default() }; (n * n) as usize];
     // Room for sand in a few tiles, but not for all sixteen.
@@ -50,6 +50,22 @@ fn an_edit_without_room_changes_nothing() {
     let (l, c) = (w.ledger(&gpu), w.columns(&gpu)); let filled = c.iter().filter(|c| c.h[SAND] > 0).count() as i64;
     assert_eq!(filled, 4 * 256, "one page is one tile"); assert_eq!(l.refused, (n * n) as i64 - filled); assert_eq!(l.added[SAND], filled * units(0.5) as i64);
     assert_eq!(w.mass(&gpu), mass);
+}
+
+#[test]
+fn a_whole_edit_list_goes_in_whole_or_not_at_all() {
+    let gpu = Gpu::new(); let n = 64; let size = [n, n]; let p = Params::new(n, n, 0.25);
+    let bare = vec![Column { rock: units(1.0), ..Default::default() }; (n * n) as usize]; let list: Vec<_> = (0..n * n).map(|i| Edit::new(i).with(SAND, 0.5)).collect();
+    // Too little for sixteen tiles, but enough to go on running.
+    let room = Room { layers: 10, ..Room::full(size) }; let mut w = World::within(&gpu, p, &[0; 16], &bare, room); let (mass, before) = (w.mass(&gpu), w.columns(&gpu));
+    w.run(&gpu, &[&w.edits_whole(&gpu, &list)], &[], 1); let l = w.ledger(&gpu);
+    assert_eq!((l.refused, l.added), ((n * n) as i64, [0; 7]), "nothing may be booked"); assert!(w.columns(&gpu) == before && w.mass(&gpu) == mass, "nothing may change");
+    // The refusal does not stick to later lists, and the pages it had fetched can be used again.
+    w.run(&gpu, &[&w.edits(&gpu, &list[..16])], &[], 100); assert_eq!(w.ledger(&gpu).added[SAND], 16 * units(0.5) as i64);
+    // A paused world takes no edits until the step it is stuck in has gone through.
+    w.grow(&gpu, Room::full(size)); w.run(&gpu, &[], &[], 1); assert!(!w.usage(&gpu).paused);
+    w.run(&gpu, &[&w.edits_whole(&gpu, &list)], &[], 1); let l = w.ledger(&gpu);
+    assert_eq!((l.refused, l.added[SAND]), ((n * n) as i64, (n * n + 16) as i64 * units(0.5) as i64)); assert_eq!(w.mass(&gpu), mass);
 }
 
 #[test]

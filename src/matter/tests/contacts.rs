@@ -138,6 +138,24 @@ fn snow_slides_over_ground_that_stays() {
     assert_eq!(v[SAND], 0.0);
 }
 
+/// A heavy liquid on a light one must not break up into noise, whatever the two are called. Here the slot of water holds a
+/// brine heavier than mud. Small bumps in the mud have to die down; without the exchange push they stay.
+#[test]
+fn any_heavy_liquid_on_a_light_one_stays_smooth() {
+    let gpu = Gpu::new(); let n = 64usize; let mut p = Params::new(n as u32, n as u32, 0.25);
+    p.erode = 0.0; (p.mats[MUD].yield_pa, p.mats[MUD].bond_pa) = (0.0, 0.0);
+    let start: Vec<Column> = (0..n * n).map(|i| { let mut h = [0; LAYERS]; h[MUD] = units(0.4) + (i as i32 * 7919 % 101 - 50) * units(0.0002); h[WATER] = units(1.0) - h[MUD]; Column { rock: units(1.0), h, kind: 0 } }).collect();
+    let after = |between: f32| {
+        // Made heavy only after the world is there: changing a number has to reach the law.
+        let mut p = p; let mut w = World::new(&gpu, p, &start); (p.mats[WATER].rho, p.mats[LAVA].mu) = (2500.0, between); w.set(&gpu, p); let mass = w.mass(&gpu);
+        w.run(&gpu, &[], &[], 1200); assert_eq!(w.mass(&gpu), mass);
+        let c = w.columns(&gpu); let m = c.iter().map(|c| metres(c.h[MUD])).sum::<f64>() / c.len() as f64; (c.iter().map(|c| (metres(c.h[MUD]) - m).powi(2)).sum::<f64>() / c.len() as f64).sqrt() * 1e3
+    };
+    // The bumps are 5.8 mm at first. A material that could hold the two apart changes nothing while there is none of it.
+    let (free, held) = (after(0.0), after(0.6)); println!("bumps in mud under heavier brine after 10 s: {free:.2} mm, {held:.2} mm");
+    assert!(free < 2.0 && (free - held).abs() < 0.01 * free);
+}
+
 /// Lava on mud, both without yield stress, settles to the exact speeds of two thick liquids shearing one over the other.
 #[test]
 fn thick_liquids_shear_one_over_the_other() {

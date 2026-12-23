@@ -74,6 +74,30 @@ pub struct Params {
 }
 
 impl Params {
+    /// The part of the shader that lets heavy liquids sink into light ones, written out for the pairs these materials allow:
+    /// both liquid, the upper one heavier. Friction between the two keeps them apart.
+    fn sinking(&self) -> String {
+        let m = &self.mats; let mut pairs = vec![]; let mut push = vec![vec![]; LAYERS];
+        for a in 0..LAYERS { for b in a + 1..LAYERS {
+            if m[a].mu > 0.0 || m[b].mu > 0.0 || m[b].rho <= m[a].rho { continue; }
+            let here = |k: usize| format!("s.h[{k}] + t.h[{k}]");
+            let clear: String = (a + 1..b).filter(|&i| m[i].mu > 0.0).map(|i| format!(" && {} == 0", here(i))).collect();
+            pairs.push(format!("({} > 0 && {} > 0{clear})", here(a), here(b)));
+            let keep = |x: String| if clear.is_empty() { x } else { format!("select(0.0, {x}, {})", &clear[4..]) };
+            let extra = format!("max(p.mats[{b}].rho - p.mats[{a}].rho, 0.0)");
+            push[a].push(keep(format!("{extra} * f32(t.h[{b}] - s.h[{b}]) / p.mats[{a}].rho")));
+            // Where the heavy one stands against a wall of the light one only the part above the wall is pushed.
+            push[b].push(keep(format!("{extra} * f32(t.h[{a}] - s.h[{a}]) / p.mats[{b}].rho * min(m.x / max(f32(s.h[{b}]), 1.0), m.y / max(f32(t.h[{b}]), 1.0))")));
+        } }
+        let any = |v: Vec<String>| if v.is_empty() { "false".to_string() } else { v.join(" || ") };
+        let which = any((0..LAYERS).filter(|&k| !push[k].is_empty()).map(|k| format!("k == {k}u")).collect());
+        let each: String = (0..LAYERS).filter(|&k| !push[k].is_empty()).map(|k| format!("    if k == {k}u {{ return {}; }}\n", push[k].join(" + "))).collect();
+        format!("fn pairs(s: Cell, t: Cell) -> bool {{ return {}; }}\nfn sinks(k: u32) -> bool {{ return {which}; }}\nfn sunk(k: u32, s: Cell, t: Cell, m: vec2<f32>) -> f32 {{\n{each}    return 0.0;\n}}\n", any(pairs))
+    }
+    fn shader(&self) -> String {
+        let all = include_str!("matter.wgsl"); let (head, rest) = all.split_once("// <sinking>").unwrap(); let (_, tail) = rest.split_once("// </sinking>").unwrap();
+        format!("{head}{}{tail}", self.sinking())
+    }
     pub fn new(w: u32, h: u32, dx: f32) -> Self {
         let m = |rho, mu, yield_pa, eta, manning, a, b| Material { rho, mu, yield_pa, eta, manning, seep: 0.0, a, b, bond_pa: 0.0, snap: 0.05, heal: 0.0, cement_pa: 0.0 };
         let mut p = Params {
@@ -161,7 +185,8 @@ pub struct Ledger { pub added: [i64; 7], pub taken: [i64; 7], pub steam: i64, pu
 pub const SOLID_C: f64 = 1000.0;
 fn lava_heat(p: &Params, h: i32, c: f64) -> f64 { (c - SOLID_C) * p.mats[LAVA].rho as f64 * 1200.0 * metres(h) / 100.0 }
 
-pub struct Edits { bind: wgpu::BindGroup, len: u32, room: u32 }
+/// A list of edits on the GPU, made by [`World::edits`] or [`World::edits_whole`].
+pub struct Edits { bind: wgpu::BindGroup, len: u32, room: u32, whole: bool }
 
 /// How much matter a world has room for. Memory is given out in pages of 256 columns, only for what is there.
 /// When a step might need more than is left, the whole world pauses: nothing is lost, and `World::grow` lets it go on.
@@ -228,6 +253,7 @@ const AWAKE: [&str; 5] = ["drive", "friction", "afford", "settle", "commit"];
 pub struct World {
     pub params: Params,
     layout: wgpu::BindGroupLayout,
+    plain: wgpu::PipelineLayout,
     pipes: std::collections::HashMap<&'static str, wgpu::ComputePipeline>,
     bind: wgpu::BindGroup,
     aim: wgpu::BindGroup,
@@ -278,9 +304,8 @@ impl World {
         let aim_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: None, entries: &[slot(0, store(false))] });
         let lay = |groups: &[&wgpu::BindGroupLayout]| d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: groups, push_constant_ranges: &[] });
         let (plain, aiming) = (lay(&[&layout]), lay(&[&layout, &aim_layout]));
-        let module = d.create_shader_module(wgpu::include_wgsl!("matter.wgsl"));
-        let pipes = AWAKE.iter().chain(&["reset", "gather", "age", "aim", "warm", "seep", "doze", "ready", "edit", "clear", "press"]).map(|&name| (name, d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-            label: Some(name), layout: Some(if name == "aim" { &aiming } else { &plain }), module: &module, entry_point: Some(name), compilation_options: Default::default(), cache: None }))).collect();
+        let module = module(d, &params);
+        let pipes = AWAKE.iter().chain(&["reset", "gather", "age", "aim", "warm", "seep", "doze", "fresh", "ready", "check", "edit", "clear", "press"]).map(|&name| (name, compile(d, &module, if name == "aim" { &aiming } else { &plain }, name))).collect();
         let usage = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST;
         let empty = |bytes: usize| d.create_buffer(&wgpu::BufferDescriptor { label: None, size: bytes as u64, usage, mapped_at_creation: false });
         let filled = |bytes: &[u8], usage| d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytes, usage });
@@ -307,7 +332,7 @@ impl World {
         let aim = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &aim_layout, entries: &[wgpu::BindGroupEntry { binding: 0, resource: aimed.as_entire_binding() }] });
         let none = filled(&[0; 64], usage);
         let bind = bind_all(d, &layout, &uniform, &buffers, &none);
-        World { params, layout, pipes, bind, aim, aimed, uniform, buffers, room, grown: 0, things: 0 }
+        World { params, layout, plain, pipes, bind, aim, aimed, uniform, buffers, room, grown: 0, things: 0 }
     }
 
     /// GPU memory this world has set aside, bytes.
@@ -361,13 +386,20 @@ impl World {
         gpu.queue.write_buffer(&self.buffers[11], thing as u64 * 80 + 48, bytemuck::bytes_of(&force));
     }
 
-    pub fn edits(&self, gpu: &Gpu, list: &[Edit]) -> Edits {
+    /// Edits that each stand alone. If memory runs short **some columns are changed and others are not**: each column gets
+    /// all of its edit or none of it, and `Ledger::refused` counts those that got none. For all or nothing: `edits_whole`.
+    /// A paused world refuses every edit, because its next step is already laid out. After `grow`, run one step first.
+    pub fn edits(&self, gpu: &Gpu, list: &[Edit]) -> Edits { self.listed(gpu, list, false) }
+    /// Edits that belong together: all of them are made, or none is and `Ledger::refused` rises by the length of the list.
+    /// Several lists passed to one `run` are still separate from each other.
+    pub fn edits_whole(&self, gpu: &Gpu, list: &[Edit]) -> Edits { self.listed(gpu, list, true) }
+    fn listed(&self, gpu: &Gpu, list: &[Edit], whole: bool) -> Edits {
         let mut seen: Vec<u32> = list.iter().map(|e| e.cell).collect();
         seen.sort_unstable();
         assert!(!list.is_empty() && seen.windows(2).all(|w| w[0] != w[1]) && seen[seen.len() - 1] < self.params.size[0] * self.params.size[1], "an edit list needs distinct columns inside the world");
         assert!(list.iter().all(|e| lava_heat(&self.params, e.h[LAVA], e.hot_c as f64) < 1.9e9), "lava this deep holds more heat than a column can count");
         let b = gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytemuck::cast_slice(list), usage: wgpu::BufferUsages::STORAGE });
-        Edits { bind: bind_all(&gpu.device, &self.layout, &self.uniform, &self.buffers, &b), len: list.len() as u32, room: self.grown }
+        Edits { bind: bind_all(&gpu.device, &self.layout, &self.uniform, &self.buffers, &b), len: list.len() as u32, room: self.grown, whole }
     }
 
     pub fn run(&self, gpu: &Gpu, once: &[&Edits], every: &[&Edits], steps: u32) {
@@ -393,7 +425,10 @@ impl World {
     fn apply(&self, pass: &mut wgpu::ComputePass, l: &Edits) {
         assert_eq!(l.room, self.grown, "the world has grown since these edits were prepared; make them again");
         pass.set_bind_group(0, &l.bind, &[]);
-        for name in ["ready", "edit"] { pass.set_pipeline(&self.pipes[name]); pass.dispatch_workgroups(l.len.div_ceil(64), 1, 1); }
+        for name in ["fresh", "ready", "check", "edit"] {
+            if name == "check" && !l.whole { continue; }
+            pass.set_pipeline(&self.pipes[name]); pass.dispatch_workgroups(if name == "fresh" { 1 } else { l.len.div_ceil(64) }, 1, 1);
+        }
     }
 
     /// Every dispatch of one step, in order. `None` means as many groups as there are tiles awake.
@@ -463,6 +498,8 @@ impl World {
     /// Change the weather or any material number while running.
     pub fn set(&mut self, gpu: &Gpu, params: Params) {
         assert_eq!(self.params.size, params.size, "the world cannot change size");
+        // Other liquids may now sink into each other.
+        if params.sinking() != self.params.sinking() { let m = module(&gpu.device, &params); for name in ["drive", "doze"] { self.pipes.insert(name, compile(&gpu.device, &m, &self.plain, name)); } }
         self.params = params;
         gpu.queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&params));
     }
@@ -516,6 +553,11 @@ fn pools(size: [u32; 2], caps: [u32; 4], free: [Vec<u32>; 4], things: u32) -> Ve
     let mut out = vec![0; 32 + caps.iter().sum::<u32>() as usize]; let (mut first, extra) = (0, Room::aside(size, things));
     for k in 0..4 { let n = free[k].len() as u32; out[8 * k..8 * k + 8].copy_from_slice(&[0, n, n, caps[k], first, 0, extra[k], 0]); out[32 + first as usize..][..n as usize].copy_from_slice(&free[k]); first += caps[k]; }
     out
+}
+
+fn module(d: &wgpu::Device, params: &Params) -> wgpu::ShaderModule { d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("matter.wgsl"), source: wgpu::ShaderSource::Wgsl(params.shader().into()) }) }
+fn compile(d: &wgpu::Device, module: &wgpu::ShaderModule, layout: &wgpu::PipelineLayout, name: &str) -> wgpu::ComputePipeline {
+    d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor { label: Some(name), layout: Some(layout), module, entry_point: Some(name), compilation_options: Default::default(), cache: None })
 }
 
 fn empty_indirect(d: &wgpu::Device) -> wgpu::Buffer {
