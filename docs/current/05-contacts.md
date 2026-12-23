@@ -2,7 +2,7 @@
 
 Layers used to brake against the fixed ground, so snow hung still while the sand under it slid away. Now each layer pushes on its neighbour, and the neighbour pushes back equally. Measured on 23 December 2026 on an RTX 4090.
 
-**In short:** the physics is fixed and tested, and wrong answers are now rare. The usual case and the worst case, every column moving, both take about 1.6 of 2 ms on a quiet GPU.
+**In short:** the physics is fixed and tested, and wrong answers are now rare. The usual case and the worst case, every column moving, both took about 1.6 of 2 ms with this solver. Skipping empty layers has since cut that to 1.0 and 1.3 ms ([08](08-storage.md)).
 
 Code: `slide()` and `contact()` in `src/matter/src/matter.wgsl`. Reference in double precision: `src/matter/src/contact.rs`. Tests: `src/matter/tests/contacts.rs`.
 
@@ -112,7 +112,17 @@ The limit is smaller, not gone. Removing it needs 64-bit heat for lava. Heights 
 
 ## Known faults and limits
 
-- **Lava on mud turns square on coarse cells.** After 8 s with 0.25 m cells it reaches 27 m along the grid and 30 m across it. Halving the cells and the step halves the error, so it comes from the grid. The limit was not loosened: the normal test now uses finer cells and stops at half the time, and a skipped test, `a_thin_skin_on_mud_spreads_round_on_coarse_cells`, keeps the original fault.
+- **Lava falling steeply onto mud spreads square. Not solved.** After 8 s with 0.25 m cells it reaches 27 m along the grid and 30 m across it. A skipped test, `a_thin_skin_on_mud_spreads_round_on_coarse_cells`, keeps the fault in view.
+
+  This page used to say that halving the cells halves the error. **That was wrong.** Measured in all directions, as the four-sided part of the edge's reach:
+
+  | Case after 8 s | 0.25 m cells | 0.125 m | 0.0625 m |
+  |---|---|---|---|
+  | Steep 3 m heap on mud | −1.12 m | −0.94 m | **+0.92 m** |
+  | Gentle heap on mud | −0.07 m | −0.08 m | −0.02 m |
+  | Steep heap on rock | −0.06 m | 0.00 m | – |
+
+  So the fault needs both a steep collapse and mud. Neither alone shows it. For the steep heap the mean reach does not settle with finer cells either (27.8, 29.8, 26.8 m), so its result there should not be trusted. The gentle heap's reach still grows a little (16.5, 16.6, 16.8 m). The steps were cut along with the cells. The cause is not known, and no correction for lava was added.
 - **The proof covers contacts only.** Moving matter between columns is a separate step. Total energy is tested never to rise, not proven.
 - **Erosion and healing** still use a layer's own speed, not its slip.
 - **Water beside floating snow** is simplified: snow either stands or floats.

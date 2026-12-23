@@ -217,8 +217,8 @@ fn round_heaps_spread_round_and_smooth() { round_heaps(&["sand", "mud", "lava", 
 #[test]
 fn lava_on_mud_spreads_round_and_smooth() { round_heaps(&["lava on mud"], 640, 0.125, 0.5); }
 
-/// KNOWN FAULT. With coarse cells, the thin skin of lava that rides out on the mud turns square: 27 m along the grid,
-/// 30 m across it after 8 s. Halving the cells halves the error, so it is the grid's, not the contact law's.
+/// KNOWN FAULT, not solved. A steep heap of lava falling onto mud spreads square: 27 m along the grid, 30 m across it
+/// after 8 s. Finer cells do not cure it. A gentle heap on mud and a steep one on rock both stay round.
 #[test]
 #[ignore = "known fault: a thin skin riding on mud follows a coarse grid"]
 fn a_thin_skin_on_mud_spreads_round_on_coarse_cells() { round_heaps(&["lava on mud"], 320, 0.25, 1.0); }

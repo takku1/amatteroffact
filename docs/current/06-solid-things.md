@@ -49,7 +49,7 @@ A box 0.3 m wide, on half a metre of each (lava 0.8 m):
 
 **In the API:** `World::place` puts things in the world, `push` sets the force on one, `things` reads them back.
 
-**Cost:** 0.07 to 0.10 ms for 64 things. The matter they stir up costs more: 64 of them wading woke enough water to bring a sleeping 1 km² from 0.3 to 1.7 ms.
+**Cost:** 0.07 to 0.10 ms for 64 things. The matter they stir up costs more: 64 of them wading woke enough water to bring a sleeping 1 km² from 0.2 to 1.2 ms.
 
 ## Not built yet
 

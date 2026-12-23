@@ -2,7 +2,7 @@
 
 Should the engine run a special program for each situation, instead of one that can do everything?
 
-**Answer:** not yet. Special programs are possible, and the laws would stay in one place. But today they save almost nothing, because most of the time goes into moving data, not calculating. **The next real gain is to store only the layers a column has.** That also leads to free arrangements and sparse volumes.
+**Answer:** not yet. Special programs are possible, and the laws would stay in one place. But today they save almost nothing, because most of the time goes into moving data, not calculating. **The real gain was to touch only the layers that are there,** which has since been done ([08](08-storage.md)). The times below are from before that.
 
 Measured on 23 December 2026, RTX 4090, one million moving columns unless stated. Another program used the GPU at times, so times are medians of quiet runs. The test programs were scratch work and are not in the repository.
 
@@ -74,7 +74,7 @@ The island with lava, at 1, 20 and 60 seconds:
 | 3 | 680 | 0.85 |
 | 2 | 560 | 0.70 |
 
-So up to 0.5 ms could go for three slots. This is an estimate from copying, not a working engine.
+So up to 0.5 ms could go for three slots, by this estimate. Measured later, it was 0.68 ms ([08](08-storage.md)).
 
 ## Which limits are which
 
@@ -82,23 +82,18 @@ So up to 0.5 ms could go for three slots. This is an estimate from copying, not 
 |---|---|---|
 | Extreme mass ratios: 0.22% of impossible stacks still wrong | Mathematical, in 32-bit numbers | More rounds barely help. Real stacks: none in 100,000 |
 | Contacts at a face depend on each other, bottom to top | Mathematical | Nothing; one pass up and down is the least |
-| Lava on mud turns square on coarse cells | Mathematical (the grid) | Finer cells or another flow scheme |
+| Lava falling steeply onto mud spreads square | Numerical, not solved. Finer cells do not cure it ([05](05-contacts.md#known-faults-and-limits)) | Unknown |
+| Filled tunnels need pressure | Mathematical | Solving each connected body of water together |
 | No caves, overhangs or covered objects | Representational | Several stacks per column, or volume cells |
 | Six fixed layers in a fixed order; no sand on snow on sand | Representational | Slots that name their material |
 | 308 bytes for every column, awake or not | Representational | Memory only for tiles in use |
-| Most of the step is moving data | Implementation | Fewer slots, smaller records |
+| Most of the step is moving data | Implementation | **Much reduced:** empty layers are skipped |
 | 0.14 ms of friction arithmetic | Implementation | Special programs, after the data shrinks |
 | Friction in off-chip memory | Implementation | **Fixed** |
 
-## Proposed direction
+## What followed
 
-1. **Slots instead of layers.** Each slot says which material it holds. The contact solver is ready: it knows bodies, not materials. Storage, the snow and water order, and the lava and mud rule still assume the six.
-2. **Tiles come in sizes** of 2, 4 or 6 slots, taken from a pool only when needed. Then memory and time follow what is there.
-3. **One program per tile size,** made from the same laws. Three programs, chosen by number of bodies and not by material.
-4. **The six-slot program stays as the reference.** Every special one must match it within the solver's error, with the same mass and heat books.
-5. **Volumes later:** the same slots, with more than one stack in a column.
-
-First step to try: slots with a material name at a fixed six, to prove the laws survive it. Then shrink them.
+Empty layers are now skipped while running, which gave more than special programs could have. [08](08-storage.md) has the result and the next steps. Special programs may be worth another look once the data is smaller still.
 
 **A trap for repeatability.** Special programs gave the same bits for water alone and for all six layers. For the other three mixes the last digits differed, since the compiler orders sums differently. So the choice of program must depend only on the state of the world, never on timing. Then the same run still gives the same bits.
 

@@ -23,6 +23,8 @@
 | [Register spilling, NVIDIA](https://developer.nvidia.com/blog/how-to-improve-cuda-kernel-performance-with-shared-memory-register-spilling/) | Why the first solver was slow | Summary |
 | [Megakernels Considered Harmful, 2013](https://research.nvidia.com/publication/2013-07_megakernels-considered-harmful-wavefront-path-tracing-gpus) | Special programs instead of one large one | Summary |
 | [Sparse material point framework, 2026](https://arxiv.org/pdf/2605.28525) | Memory only where there is matter | Summary |
+| [Layered height maps with gaps, 2024](https://diglib.eg.org/bitstream/handle/10.2312/vmv20241211/vmv20241211.pdf) | Columns with air gaps can form overhangs and arches | Summary |
+| [GPU memory managers, survey 2021](https://ppopp21.sigplan.org/details/PPoPP-2021-main-conference/35/Are-Dynamic-Memory-Managers-on-GPUs-Slow-A-Survey-and-Benchmarks) | What makes allocation slow | Summary |
 | [Tencent patent application US 2024/0338503](https://patents.justia.com/patent/20240338503) | Closest filed work | Summary; claims not read |
 | [Erosion rates, US Bureau of Reclamation](https://www.usbr.gov/damsafety/risk/BestPractices/Chapters/D1-ErosionOfRockAndSoil.pdf) | Wear rates; sand is poorly measured | Rate table |
 

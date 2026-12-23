@@ -45,23 +45,26 @@ struct Faces { x: array<f32, 6>, y: array<f32, 6> }
 struct Moves { x: array<i32, 6>, y: array<i32, 6> }
 struct Freight { x: array<i32, 7>, y: array<i32, 7> }   // what those moves carry; only meaningful where something moved
 struct Share { part: array<f32, 6>, crack: i32, spare: u32 }  // spare: a bit for each layer keeping over half
-struct Tile { calm: atomic<u32>, stamp: u32, ground: i32 }   // ground: height of the tile's floor, m
+/// ground: height of the tile's floor, m. The rest are notes of which layers and goods there are, a bit for each, so that
+/// nothing is spent on what is not there: `holds` as the step began, `gets` since then, `near` with the tiles around it,
+/// `keeps` that and what was near when it last ran.
+struct Tile { calm: atomic<u32>, stamp: u32, ground: i32, holds: u32, gets: atomic<u32>, near: atomic<u32>, keeps: atomic<u32>, spare: u32 }
 struct Awake { clock: u32, count: atomic<u32>, list: array<u32> }
 struct Edit { cell: u32, rock: i32, h: array<i32, 6>, hot_c: f32, kind: i32, soak: i32, bond: i32, warm: i32, cement: i32, salt: i32 }
 
 @group(0) @binding(0) var<uniform> p: Params;
-@group(0) @binding(1) var<storage, read_write> stock: array<Cell>;
-@group(0) @binding(2) var<storage, read_write> held: array<array<i32, 9>>;
-@group(0) @binding(3) var<storage, read_write> vel: array<Faces>;
-@group(0) @binding(4) var<storage, read_write> star: array<Faces>;
-@group(0) @binding(5) var<storage, read_write> moved: array<Moves>;
+@group(0) @binding(1) var<storage, read_write> stock: array<i32>;
+@group(0) @binding(2) var<storage, read_write> held: array<i32>;
+@group(0) @binding(3) var<storage, read_write> vel: array<f32>;
+@group(0) @binding(4) var<storage, read_write> star: array<f32>;
+@group(0) @binding(5) var<storage, read_write> moved: array<i32>;
 @group(0) @binding(6) var<storage, read_write> share: array<Share>;
 @group(0) @binding(7) var<storage, read_write> tiles: array<Tile>;
 @group(0) @binding(8) var<storage, read_write> awake: Awake;
 @group(0) @binding(9) var<storage, read_write> ledger: array<atomic<u32>, 42>;
 @group(0) @binding(10) var<storage, read> edits: array<Edit>;
 @group(0) @binding(11) var<storage, read_write> stance: array<vec2<i32>>;
-@group(0) @binding(12) var<storage, read_write> freight: array<Freight>;
+@group(0) @binding(12) var<storage, read_write> freight: array<i32>;
 @group(0) @binding(13) var<storage, read_write> things: array<Thing>;
 @group(1) @binding(0) var<storage, read_write> aimed: array<u32, 3>;
 
@@ -85,7 +88,7 @@ fn lift(o: vec2<i32>, c: vec2<i32>) -> i32 {
     if all(((o ^ c) & vec2(~15)) == vec2(0)) { return 0; }
     return (tiles[tile_of(o)].ground - tiles[tile_of(c)].ground) * 1000000;
 }
-fn near(o: vec2<i32>, c: vec2<i32>) -> Cell { var t = stock[at(o)]; t.rock += lift(o, c); return t; }
+fn near(o: vec2<i32>, c: vec2<i32>) -> Cell { var t = stock_at(o); t.rock += lift(o, c); return t; }
 fn wake(c: vec2<i32>) { atomicStore(&tiles[tile_of(c)].calm, 0u); }
 fn book(slot: u32, amount: u32) {
     if amount == 0u { return; }
@@ -113,6 +116,87 @@ fn cargo(pool: i32, part: f32, spare: bool, seed: u32) -> i32 {
     return select(-n, n, (part > 0.0) == (pool > 0));
 }
 
+// ---- storage ----
+// Every number of a column lies on a plane of its own: 256 to a tile, side by side. A pass looks at the planes in its
+// tile's notes and leaves the rest alone. A plane outside the notes holds only zeros. So matter that is not there costs
+// no time, and nothing above this line or below it needs to know how things are stored.
+
+const GOODS = 6u;                   // notes: bits 0 to 5 are the layers, and from here on what they carry, HOT to BOND
+var<private> sees: u32 = 0x7fffu;
+var<private> keeps: u32 = 0x7fffu;
+/// Look only at what is in or beside this tile.
+fn look(c: vec2<i32>) { let t = tile_of(c); sees = atomicLoad(&tiles[t].near); keeps = atomicLoad(&tiles[t].keeps); }
+fn on(notes: u32, k: u32) -> bool { return (notes >> k & 1u) != 0u; }
+/// Where a column's first number lies, for records of this many numbers. The next is 256 on.
+fn place(c: vec2<i32>, words: u32) -> u32 { return tile_of(c) * 256u * words + (u32(c.y) % SIDE) * SIDE + u32(c.x) % SIDE; }
+
+fn kind_of(c: vec2<i32>) -> u32 { return place(c, 8u) + 1792u; }
+fn stock_at(c: vec2<i32>) -> Cell {
+    let i = place(c, 8u); var s = Cell(); s.rock = stock[i]; s.kind = bitcast<u32>(stock[i + 1792u]);
+    for (var k = 0u; k < N; k++) { if on(sees, k) { s.h[k] = stock[i + 256u + k * 256u]; } }
+    return s;
+}
+fn held_at(c: vec2<i32>) -> array<i32, 9> {
+    let i = place(c, 9u); var q: array<i32, 9>;
+    for (var j = 0u; j < 9u; j++) { if on(sees, GOODS + j) { q[j] = held[i + j * 256u]; } }
+    return q;
+}
+/// Puts a column back, and notes what is in it. What it had none of may just have appeared.
+fn put(c: vec2<i32>, s: Cell, q: array<i32, 9>) {
+    // Written out, since the graphics driver crashed on the loop.
+    let notes = bit(s.h[0], 0u) | bit(s.h[1], 1u) | bit(s.h[2], 2u) | bit(s.h[3], 3u) | bit(s.h[4], 4u) | bit(s.h[5], 5u) | bit(q[0], 6u) | bit(q[1], 7u)
+        | bit(q[2], 8u) | bit(q[3], 9u) | bit(q[4], 10u) | bit(q[5], 11u) | bit(q[6], 12u) | bit(q[7], 13u) | bit(q[8], 14u);
+    let i = place(c, 8u); let e = place(c, 9u); let to = keeps | notes;
+    stock[i] = s.rock; stock[i + 1792u] = bitcast<i32>(s.kind);
+    for (var k = 0u; k < N; k++) { if on(to, k) { stock[i + 256u + k * 256u] = s.h[k]; } }
+    for (var j = 0u; j < 9u; j++) { if on(to, GOODS + j) { held[e + j * 256u] = q[j]; } }
+    let t = tile_of(c); if (notes & ~atomicLoad(&tiles[t].gets)) != 0u { atomicOr(&tiles[t].gets, notes); }
+}
+fn bit(amount: i32, k: u32) -> u32 { return select(0u, 1u << k, amount != 0); }
+/// Notes a layer that a pass before the running ones has just made, for this step too.
+fn appears(c: vec2<i32>, k: u32) {
+    atomicOr(&tiles[tile_of(c)].gets, 1u << k);
+    for (var j = -1; j <= 1; j++) { for (var i = -1; i <= 1; i++) { let o = c + i32(SIDE) * vec2(i, j); if inside(o) { atomicOr(&tiles[tile_of(o)].near, 1u << k); atomicOr(&tiles[tile_of(o)].keeps, 1u << k); } } }
+}
+fn vel_at(c: vec2<i32>) -> Faces {
+    var f = Faces(); if !inside(c) { return f; } let i = place(c, 12u);
+    for (var k = 0u; k < N; k++) { if on(sees, k) { f.x[k] = vel[i + k * 256u]; f.y[k] = vel[i + 1536u + k * 256u]; } }
+    return f;
+}
+fn put_vel(c: vec2<i32>, f: Faces) {
+    let i = place(c, 12u);
+    for (var k = 0u; k < N; k++) { if on(keeps, k) { vel[i + k * 256u] = f.x[k]; vel[i + 1536u + k * 256u] = f.y[k]; } }
+}
+fn star_at(c: vec2<i32>) -> Faces {
+    var f = Faces(); if !inside(c) { return f; } let i = place(c, 12u);
+    for (var k = 0u; k < N; k++) { if on(sees, k) { f.x[k] = star[i + k * 256u]; f.y[k] = star[i + 1536u + k * 256u]; } }
+    return f;
+}
+fn put_star(c: vec2<i32>, f: Faces) {
+    let i = place(c, 12u);
+    for (var k = 0u; k < N; k++) { if on(keeps, k) { star[i + k * 256u] = f.x[k]; star[i + 1536u + k * 256u] = f.y[k]; } }
+}
+/// Moves of a sleeping tile are left over from its last step and must read as zero.
+fn moved_at(c: vec2<i32>) -> Moves {
+    var m = Moves(); if !inside(c) || tiles[tile_of(c)].stamp != awake.clock { return m; } let i = place(c, 12u);
+    for (var k = 0u; k < N; k++) { if on(sees, k) { m.x[k] = moved[i + k * 256u]; m.y[k] = moved[i + 1536u + k * 256u]; } }
+    return m;
+}
+fn put_moved(c: vec2<i32>, m: Moves) {
+    let i = place(c, 12u);
+    for (var k = 0u; k < N; k++) { if on(keeps, k) { moved[i + k * 256u] = m.x[k]; moved[i + 1536u + k * 256u] = m.y[k]; } }
+}
+/// Freight is written only where something moved, so what its own tile left out is old, not zero.
+fn freight_at(c: vec2<i32>) -> Freight {
+    var f = Freight(); let i = place(c, 14u); let notes = sees & atomicLoad(&tiles[tile_of(c)].near);
+    for (var j = 0u; j < 7u; j++) { if on(notes, GOODS + j) { f.x[j] = freight[i + j * 256u]; f.y[j] = freight[i + 1792u + j * 256u]; } }
+    return f;
+}
+fn put_freight(c: vec2<i32>, f: Freight) {
+    let i = place(c, 14u);
+    for (var j = 0u; j < 7u; j++) { if on(sees, GOODS + j) { freight[i + j * 256u] = f.x[j]; freight[i + 1792u + j * 256u] = f.y[j]; } }
+}
+
 // ---- which tiles run ----
 
 @compute @workgroup_size(1)
@@ -123,6 +207,7 @@ fn gather(@builtin(global_invocation_id) id: vec3<u32>) {
     let t = id.y * 65280u + id.x;
     let w = across(); let n = w * (p.size.y / SIDE);
     if t >= n { return; }
+    tiles[t].holds = atomicLoad(&tiles[t].gets);
     let x = i32(t % w); let y = i32(t / w);
     for (var j = -1; j <= 1; j++) { for (var i = -1; i <= 1; i++) {
         let a = x + i; let b = y + j;
@@ -138,7 +223,14 @@ fn gather(@builtin(global_invocation_id) id: vec3<u32>) {
 @compute @workgroup_size(256)
 fn age(@builtin(global_invocation_id) id: vec3<u32>) {
     let t = id.y * 65280u + id.x;
-    if t < across() * (p.size.y / SIDE) { atomicAdd(&tiles[t].calm, 1u); }
+    let w = across(); let high = p.size.y / SIDE;
+    if t >= w * high { return; }
+    atomicAdd(&tiles[t].calm, 1u);
+    if tiles[t].stamp != awake.clock { return; }
+    // Its notes are written afresh as it runs, so what has left is forgotten.
+    var notes = 0u;
+    for (var b = max(t / w, 1u) - 1u; b <= min(t / w + 1u, high - 1u); b++) { for (var a = max(t % w, 1u) - 1u; a <= min(t % w + 1u, w - 1u); a++) { notes |= tiles[b * w + a].holds; } }
+    atomicStore(&tiles[t].keeps, notes | atomicLoad(&tiles[t].near)); atomicStore(&tiles[t].near, notes); atomicStore(&tiles[t].gets, 0u);
 }
 
 @compute @workgroup_size(1)
@@ -153,10 +245,6 @@ fn cell_of(group: vec3<u32>, local: vec3<u32>) -> vec2<i32> {
 
 // ---- the one motion law ----
 
-fn vel_at(c: vec2<i32>) -> Faces { if inside(c) { return vel[at(c)]; } return Faces(); }
-fn star_at(c: vec2<i32>) -> Faces { if inside(c) { return star[at(c)]; } return Faces(); }
-/// A sleeping tile still holds its last flow, which was settled long ago, so only tiles running now count.
-fn moved_at(c: vec2<i32>) -> Moves { if inside(c) && tiles[tile_of(c)].stamp == awake.clock { return moved[at(c)]; } return Moves(); }
 
 /// What stands on a column, kg/m2.
 fn stood(s: Cell) -> f32 { return f32(s.kind >> 2u) * 0.25; }
@@ -187,8 +275,9 @@ fn carry(u: f32, near: vec4<f32>, q: vec4<f32>, depth: f32) -> f32 {
 fn drive(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: vec3<u32>) {
     let c = cell_of(g, l);
     if c.x < 0 { return; }
+    look(c);
     let ex = vec2(1, 0); let ey = vec2(0, 1);
-    let s = stock[at(c)]; let hs = held[at(c)];
+    let s = stock_at(c); let hs = held_at(c);
     let vc = vel_at(c); let ve = vel_at(c + ex); let vw = vel_at(c - ex); let vs = vel_at(c + ey); let vn = vel_at(c - ey);
     let mc = moved_at(c); let me = moved_at(c + ex); let mw = moved_at(c - ex); let ms = moved_at(c + ey); let mn = moved_at(c - ey);
     let mne = moved_at(c - ey + ex); let msw = moved_at(c - ex + ey);
@@ -196,7 +285,7 @@ fn drive(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: v
     var out = Faces();
     if inside(c + ex) {
         let t = near(c + ex, c);
-        let soggy = 0.4 * p.mats[WATER].rho * both_full(s, hs, t, held[at(c + ex)]);
+        let soggy = 0.4 * p.mats[WATER].rho * both_full(s, hs, t, held_at(c + ex));
         var above = (stood(t) - stood(s)) / UNIT; var zs = top(s); var zt = top(t);
         let both = s.h[LAVA] + t.h[LAVA] > 0 && s.h[MUD] + t.h[MUD] > 0;
         for (var i = 0u; i < N; i++) {
@@ -216,7 +305,7 @@ fn drive(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: v
     }
     if inside(c + ey) {
         let t = near(c + ey, c);
-        let soggy = 0.4 * p.mats[WATER].rho * both_full(s, hs, t, held[at(c + ey)]);
+        let soggy = 0.4 * p.mats[WATER].rho * both_full(s, hs, t, held_at(c + ey));
         var above = (stood(t) - stood(s)) / UNIT; var zs = top(s); var zt = top(t);
         let both = s.h[LAVA] + t.h[LAVA] > 0 && s.h[MUD] + t.h[MUD] > 0;
         for (var i = 0u; i < N; i++) {
@@ -234,7 +323,7 @@ fn drive(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: v
             above += rho * f32(t.h[k] - s.h[k]);
         }
     }
-    star[at(c)] = out;
+    put_star(c, out);
 }
 
 fn lava_c(h: i32, hot: i32) -> f32 { return SOLID_C + f32(hot) * 100.0 / max(p.mats[LAVA].rho * CP_LAVA * f32(h) * UNIT, 1e-3); }
@@ -501,23 +590,24 @@ fn touch(s: Cell, hs: array<i32, 9>, t: Cell, ht: array<i32, 9>, free: Speeds, w
 fn friction(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: vec3<u32>) {
     let c = cell_of(g, l);
     if c.x < 0 { return; }
+    look(c);
     let ex = vec2(1, 0); let ey = vec2(0, 1);
-    let s = stock[at(c)]; let u = star[at(c)]; let hs = held[at(c)]; let before = vel[at(c)];
+    let s = stock_at(c); let u = star_at(c); let hs = held_at(c); let before = vel_at(c);
     let e = star_at(c + ex); let n = star_at(c - ey); let ne = star_at(c - ey + ex);
     let so = star_at(c + ey); let w = star_at(c - ex); let sw = star_at(c - ex + ey);
     let most = COURANT * p.dx / p.dt;
     var out = Faces(); var free = Speeds();
     if inside(c + ex) {
         for (var k = 0u; k < N; k++) { free.v[k] = vec2(u.x[k], 0.25 * (u.y[k] + e.y[k] + n.y[k] + ne.y[k])); }
-        let r = touch(s, hs, near(c + ex, c), held[at(c + ex)], free, before.x);
+        let r = touch(s, hs, near(c + ex, c), held_at(c + ex), free, before.x);
         for (var k = 0u; k < N; k++) { out.x[k] = clamp(r.v[k].x, -most, most); }
     }
     if inside(c + ey) {
         for (var k = 0u; k < N; k++) { free.v[k] = vec2(u.y[k], 0.25 * (u.x[k] + so.x[k] + w.x[k] + sw.x[k])); }
-        let r = touch(s, hs, near(c + ey, c), held[at(c + ey)], free, before.y);
+        let r = touch(s, hs, near(c + ey, c), held_at(c + ey), free, before.y);
         for (var k = 0u; k < N; k++) { out.y[k] = clamp(r.v[k].x, -most, most); }
     }
-    vel[at(c)] = out;
+    put_vel(c, out);
 }
 
 fn wish(u: f32, a: i32, ha: i32, b: i32, hb: i32) -> f32 {
@@ -530,7 +620,8 @@ fn solid_top(s: Cell) -> i32 { return s.rock + s.h[0] + s.h[1] + s.h[2] + s.h[3]
 fn afford(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: vec3<u32>) {
     let c = cell_of(g, l);
     if c.x < 0 { return; }
-    let s = stock[at(c)]; let u = vel[at(c)];
+    look(c);
+    let s = stock_at(c); let u = vel_at(c);
     var out: array<f32, 6>; var drop = 0;
     for (var d = 0u; d < 4u; d++) {
         let o = c + STEPS[d];
@@ -538,7 +629,7 @@ fn afford(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: 
         let t = near(o, c);
         drop = max(drop, s.rock - solid_top(t));
         var v = u.x;
-        if d == 1u { v = u.y; } else if d == 2u { v = vel[at(o)].x; } else if d == 3u { v = vel[at(o)].y; }
+        if d == 1u { v = u.y; } else if d == 2u { v = vel_at(o).x; } else if d == 3u { v = vel_at(o).y; }
         var zs = s.rock; var zt = t.rock;
         for (var k = 0u; k < N; k++) {
             if d < 2u { out[k] += max(wish(v[k], zs, s.h[k], zt, t.h[k]), 0.0); }
@@ -560,13 +651,14 @@ fn afford(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: 
 fn settle(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: vec3<u32>) {
     let c = cell_of(g, l);
     if c.x < 0 { return; }
-    let s = stock[at(c)]; let u = vel[at(c)]; let mine = share[at(c)]; let hs = held[at(c)];
+    look(c);
+    let s = stock_at(c); let u = vel_at(c); let mine = share[at(c)]; let hs = held_at(c);
     var out = Moves(); var load = Freight(); var any = false;
     for (var d = 0u; d < 2u; d++) {
         let o = c + select(vec2(0, 1), vec2(1, 0), d == 0u);
         // Both sides must be running, or one would give what the other never books.
         if !inside(o) || tiles[tile_of(o)].stamp != awake.clock { continue; }
-        let t = near(o, c); let theirs = share[at(o)]; let ht = held[at(o)];
+        let t = near(o, c); let theirs = share[at(o)]; let ht = held_at(o);
         // Reset by hand: a bare declaration inside a loop kept the last direction's values.
         var m = array<i32, 6>(0, 0, 0, 0, 0, 0); var q = array<i32, 7>(0, 0, 0, 0, 0, 0, 0);
         var zs = s.rock; var zt = t.rock;
@@ -596,28 +688,29 @@ fn settle(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: 
         }
         if d == 0u { out.x = m; load.x = q; } else { out.y = m; load.y = q; }
     }
-    moved[at(c)] = out;
-    if any { freight[at(c)] = load; }
+    put_moved(c, out);
+    if any { put_freight(c, load); }
 }
 
 @compute @workgroup_size(16, 16)
 fn commit(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: vec3<u32>) {
     let c = cell_of(g, l);
     if c.x < 0 { return; }
-    let i = at(c); let m = moved[i]; let w = moved_at(c - vec2(1, 0)); let n = moved_at(c - vec2(0, 1));
-    let v = vel[i];
-    var s = stock[i]; var q = held[i]; var busy = false;
+    look(c);
+    let i = at(c); let m = moved_at(c); let w = moved_at(c - vec2(1, 0)); let n = moved_at(c - vec2(0, 1));
+    let v = vel_at(c);
+    var s = stock_at(c); var q = held_at(c); var busy = false;
     for (var k = 0u; k < N; k++) {
         s.h[k] += w.x[k] - m.x[k] + n.y[k] - m.y[k];
         busy = busy || max(abs(v.x[k]), abs(v.y[k])) > UNIT * f32(select(p.rest.z, p.rest.y, k == WATER));
     }
     // Cargo follows its carriers, so columns where nothing moved have none to look up.
     if (m.x[0] | m.x[1] | m.x[2] | m.x[3] | m.x[4] | m.x[5] | m.y[0] | m.y[1] | m.y[2] | m.y[3] | m.y[4] | m.y[5]) != 0 {
-        let f = freight[i];
+        let f = freight_at(c);
         for (var j = 0u; j < 7u; j++) { q[j] -= f.x[j] + f.y[j]; }
     }
-    if (w.x[0] | w.x[1] | w.x[2] | w.x[3] | w.x[4] | w.x[5]) != 0 { let f = freight[at(c - vec2(1, 0))]; for (var j = 0u; j < 7u; j++) { q[j] += f.x[j]; } }
-    if (n.y[0] | n.y[1] | n.y[2] | n.y[3] | n.y[4] | n.y[5]) != 0 { let f = freight[at(c - vec2(0, 1))]; for (var j = 0u; j < 7u; j++) { q[j] += f.y[j]; } }
+    if (w.x[0] | w.x[1] | w.x[2] | w.x[3] | w.x[4] | w.x[5]) != 0 { let f = freight_at(c - vec2(1, 0)); for (var j = 0u; j < 7u; j++) { q[j] += f.x[j]; } }
+    if (n.y[0] | n.y[1] | n.y[2] | n.y[3] | n.y[4] | n.y[5]) != 0 { let f = freight_at(c - vec2(0, 1)); for (var j = 0u; j < 7u; j++) { q[j] += f.y[j]; } }
     // Moving breaks bonds: the less slip it takes, the more brittle the stuff. New arrivals come loose.
     // Only sliding over the layer below counts: ground that rides along keeps its bonds.
     let west = vel_at(c - vec2(1, 0)); let north = vel_at(c - vec2(0, 1)); var bonds = 0u; var under = vec4(0.0);
@@ -657,7 +750,7 @@ fn commit(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: 
         q[BRINE] -= all; q[SALT] += all; q[SOAK] -= spill; s.h[WATER] += spill;
     }
     if top(s) > TOO_HIGH || max(q[HOT], max(abs(q[WARM]), q[THAW])) > TOO_HOT { book(STRAINED, 1u); }
-    stock[i] = s; held[i] = q;
+    put(c, s, q);
     // Only ground about to fall asleep needs to leave a note of what its answer rested on.
     if atomicLoad(&tiles[tile_of(c)].calm) + 2u >= p.rest.x { stance[i] = stance_of(s, q); }
     if busy { wake(c); }
@@ -704,7 +797,7 @@ fn press(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: v
     // Take last step's weight away before putting down this step's.
     let was = vec2<i32>(vec2(b.spot & 65535u, b.spot >> 16u) + l.xy);
     var before = 0u;
-    if inside(was) { before = stock[at(was)].kind >> 2u; stock[at(was)].kind &= 3u; }
+    if inside(was) { let i = kind_of(was); before = bitcast<u32>(stock[i]) >> 2u; stock[i] &= 3; }
     storageBarrier();
     // Cells whose middle lies under it, or the nearest one if it is smaller than a cell. Its weight always rests on its true area.
     let lo = vec2<i32>(ceil((b.at - b.half) / p.dx - 0.5)); let hi = max(vec2<i32>(ceil((b.at + b.half) / p.dx - 0.5)) - 1, lo);
@@ -718,7 +811,7 @@ fn press(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: v
     if l.x == 0u && l.y < 4u { atomicStore(&wall[l.y], 0u); }
     workgroupBarrier();
     if inside(c) {
-        s = near(c, mid); let q = held[at(c)];
+        s = near(c, mid); let q = held_at(c);
         for (var i = 0u; i < N; i++) { if s.h[i] > FILM { k = i; } }
         let deep = f32(top(s) - s.rock) * UNIT;
         // A point narrower than a cell goes through a skin of grains thinner than itself, such as its own chips.
@@ -743,8 +836,8 @@ fn press(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: v
                 // Only running tiles can be pushed along; the rest stands for the ground.
                 if tiles[tile_of(c)].stamp == awake.clock {
                     let e = c + vec2(1, 0); let d = c + vec2(0, 1); let unit = 0.5 * p.mats[k].rho * UNIT * p.dx * p.dx;
-                    if inside(e) { h.mass.x = unit * f32(s.h[k] + stock[at(e)].h[k]); h.flow.x = vel[at(c)].x[k]; }
-                    if inside(d) { h.mass.y = unit * f32(s.h[k] + stock[at(d)].h[k]); h.flow.y = vel[at(c)].y[k]; }
+                    if inside(e) { h.mass.x = unit * f32(s.h[k] + stock[place(e, 8u) + 256u + k * 256u]); h.flow.x = vel[place(c, 12u) + k * 256u]; }
+                    if inside(d) { h.mass.y = unit * f32(s.h[k] + stock[place(d, 8u) + 256u + k * 256u]); h.flow.y = vel[place(c, 12u) + 1536u + k * 256u]; }
                 }
             }
             // Slope of what it stands on. Counting the neighbours outside gives what presses on its sides too, and makes
@@ -829,9 +922,9 @@ fn press(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: v
     if mine {
         let now = props[j]; let pa = presses(now, fall_to * p.dt);
         weight = min(u32(pa * a.area / (p.g * p.dx * p.dx) * 4.0 + 0.5), 0x3fffffffu);
-        stock[at(c)].kind |= weight << 2u;
-        if h.mass.x > 0.0 { vel[at(c)].x[k] += kick.x; }
-        if h.mass.y > 0.0 { vel[at(c)].y[k] += kick.y; }
+        stock[kind_of(c)] |= bitcast<i32>(weight << 2u);
+        if h.mass.x > 0.0 { vel[place(c, 12u) + k * 256u] += kick.x; }
+        if h.mass.y > 0.0 { vel[place(c, 12u) + 1536u + k * 256u] += kick.y; }
         // Pressed harder than it can bear, bare rock breaks as deep as the thing went in: 2 rock to 3 rubble. A blow goes
         // as deep as its energy lasts, less what the rock takes up as a spring (it is about 400 times stiffer than strong).
         if k == N && pa > 0.0 {
@@ -840,14 +933,14 @@ fn press(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: v
         }
         if k == N && chip > 0.0 {
             let d = min(i32(chip * a.area / (p.dx * p.dx) / UNIT) / 2, s.rock / 2);
-            if d > 0 { stock[at(c)].rock -= 2 * d; stock[at(c)].h[RUBBLE] += 3 * d; book(CRACKED, u32(d)); wake(c); }
+            if d > 0 { let i = place(c, 8u); stock[i] -= 2 * d; stock[i + 256u] += 3 * d; appears(c, RUBBLE); book(CRACKED, u32(d)); wake(c); }
         }
     }
     props[j].area = select(0.0, chip, k == N);
     if weight > 0u && length(kick) > UNIT * f32(p.rest.z) { wake(c); }
     storageBarrier(); workgroupBarrier();
     // A changed weight can move sleeping ground.
-    if inside(was) && abs(i32(before) - i32(stock[at(was)].kind >> 2u)) > i32(before / 64u) + 1 { wake(was); }
+    if inside(was) && abs(i32(before) - i32(bitcast<u32>(stock[kind_of(was)]) >> 2u)) > i32(before / 64u) + 1 { wake(was); }
     if j == 0u && !there { things[n].spot = 0xffffffffu; }
     if j == 0u && there {
         // Broken rock does not spring back, so the thing starts again from the new surface.
@@ -869,7 +962,7 @@ fn warm(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: ve
     if t >= across() * (p.size.y / SIDE) { return; }
     let c = vec2<i32>(vec2(t % across(), t / across()) * SIDE + l.xy);
     let i = at(c); let dt = p.dt * f32(SLOW);
-    var s = stock[i]; var q = held[i];
+    var s = stock_at(c); var q = held_at(c);
     // Lava loses heat to snow, water or sky, then freezes from what it can no longer hold.
     if s.h[LAVA] > 0 {
         let temp = lava_c(s.h[LAVA], q[HOT]); let k = temp + 273.0; let a = p.air_c + 273.0;
@@ -949,16 +1042,16 @@ fn warm(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: ve
         s.h[WATER] += q[SOAK]; q[SALT] += q[BRINE]; q[SOAK] = 0; q[BRINE] = 0;
     }
     // Rest rebuilds bonds, each at its own rate.
-    var bonds = bitcast<u32>(q[BOND]);
+    var bonds = bitcast<u32>(q[BOND]); let v = vel_at(c);
     for (var k = 0u; k < N; k++) {
         if k == LAVA || k == WATER || s.h[k] < FILM || p.mats[k].heal == 0.0 { continue; }
-        if max(abs(vel[i].x[k]), abs(vel[i].y[k])) > UNIT * f32(p.rest.z) { continue; }
+        if max(abs(v.x[k]), abs(v.y[k])) > UNIT * f32(p.rest.z) { continue; }
         let b = bond(q[BOND], k) * 255.0;
         let up = u32(clamp(whole(b + (255.0 - b) * (1.0 - exp(-p.mats[k].heal * dt)), i + 13u * k), 0, 255));
         bonds = (bonds & ~(255u << byte_of(k))) | (up << byte_of(k));
     }
     q[BOND] = bitcast<i32>(bonds);
-    stock[i] = s; held[i] = q;
+    put(c, s, q);
 }
 
 // ---- water under the ground: slow too ----
@@ -969,7 +1062,7 @@ var<workgroup> creep: array<vec4<i32>, 256>;
 
 fn wet_at(c: vec2<i32>, up: i32) -> Wet {
     if !inside(c) { return Wet(0, 0, 0, 0, 0, 0, 0, -1, 0.0); }
-    var s = stock[at(c)]; s.rock += up; let q = held[at(c)]; let f = full(s, q[SOAK], q[CEMENT]); let loose = s.h[RUBBLE] + s.h[SAND];
+    var s = stock_at(c); s.rock += up; let q = held_at(c); let f = full(s, q[SOAK], q[CEMENT]); let loose = s.h[RUBBLE] + s.h[SAND];
     // Mud and lava seal the ground. Open water presses on ground that is already full.
     let open = select(0, 1, s.h[WATER] > FILM && s.h[MUD] + s.h[LAVA] <= FILM && (loose == 0 || f > 0.98));
     // Cement narrows the gaps (Kozeny and Carman): flow goes as gaps cubed over solid squared.
@@ -1021,7 +1114,7 @@ fn seep(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: ve
 }
 /// Settle one column's gains and losses of water (x) and dissolved rock (y).
 fn seat(c: vec2<i32>, gain: vec2<i32>, loss: vec2<i32>, open: bool, drink: bool) {
-    let i = at(c); var s = stock[i]; var q = held[i];
+    let i = at(c); var s = stock_at(c); var q = held_at(c);
     if open { s.h[WATER] -= loss.x; q[SALT] -= loss.y; } else { q[SOAK] -= loss.x; q[BRINE] -= loss.y; }
     q[SOAK] += gain.x; q[BRINE] += gain.y;
     let cap = gaps(s, q[CEMENT]);
@@ -1036,7 +1129,7 @@ fn seat(c: vec2<i32>, gain: vec2<i32>, loss: vec2<i32>, open: bool, drink: bool)
         let salt = select(min(cargo(q[BRINE], f32(spill) / f32(q[SOAK]), true, i + 43u), q[BRINE]), q[BRINE], spill == q[SOAK]);
         q[SOAK] -= spill; s.h[WATER] += spill; q[BRINE] -= salt; q[SALT] += salt;
     }
-    stock[i] = s; held[i] = q;
+    put(c, s, q);
 }
 
 // ---- may sleeping ground go on sleeping? ----
@@ -1090,19 +1183,19 @@ fn doze(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: ve
     if any(t >= p.size / SIDE) { return; }
     let c = vec2<i32>(t * SIDE + l.xy);
     if tiles[tile_of(c)].stamp == awake.clock { return; }
-    let s = stock[at(c)]; let q = held[at(c)];
+    let s = stock_at(c); let q = held_at(c);
     let was = stance[at(c)]; let now = stance_of(s, q);
     if abs(now.y - was.y) > 50 || (now.y < 0) != (was.y < 0) || abs(now.x - was.x) > 1000 { wake(c); return; }
     let e = c + vec2(1, 0); let b = c + vec2(0, 1);
-    if inside(e) && stirs(s, q, near(e, c), held[at(e)]) { wake(c); return; }
-    if inside(b) && stirs(s, q, near(b, c), held[at(b)]) { wake(c); }
+    if inside(e) && stirs(s, q, near(e, c), held_at(e)) { wake(c); return; }
+    if inside(b) && stirs(s, q, near(b, c), held_at(b)) { wake(c); }
 }
 
 @compute @workgroup_size(64)
 fn edit(@builtin(global_invocation_id) id: vec3<u32>) {
     if id.x >= arrayLength(&edits) { return; }
     let e = edits[id.x];
-    var s = stock[e.cell]; var q = held[e.cell];
+    let c = vec2<i32>(vec2(e.cell % p.size.x, e.cell / p.size.x)); var s = stock_at(c); var q = held_at(c);
     var hot = i32((e.hot_c - SOLID_C) * p.mats[LAVA].rho * CP_LAVA * f32(e.h[LAVA]) * UNIT / 100.0);
     if e.h[LAVA] < 0 {
         hot = -q[HOT];
@@ -1130,6 +1223,6 @@ fn edit(@builtin(global_invocation_id) id: vec3<u32>) {
     if e.warm > 0 { book(HEAT_IN, u32(e.warm)); } else { book(HEAT_OUT, u32(-e.warm)); }
     if e.bond != -1 { q[BOND] = e.bond; }
     if e.kind >= 0 { s.kind = (s.kind & ~3u) | u32(e.kind); }
-    stock[e.cell] = s; held[e.cell] = q;
-    wake(vec2<i32>(vec2(e.cell % p.size.x, e.cell / p.size.x)));
+    put(c, s, q);
+    wake(c);
 }

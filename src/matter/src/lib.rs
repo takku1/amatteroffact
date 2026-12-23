@@ -228,7 +228,7 @@ impl World {
         assert!((0..tiles).all(|t| (t % wide + 1 == wide || floors[t].abs_diff(floors[t + 1]) <= 500) && (t + wide >= tiles || floors[t].abs_diff(floors[t + wide]) <= 500)), "floors of neighbouring tiles may differ by at most 500 m");
         assert!(columns.iter().all(|c| c.rock as i64 + c.h.iter().map(|&a| a as i64).sum::<i64>() <= 1_600_000_000), "a column may reach at most 1600 m above its floor");
         assert!(columns.iter().all(|c| lava_heat(&params, c.h[LAVA], 1150.0) < 1.9e9), "lava this deep holds more heat than a column can count (390 m at 1150 C)");
-        let asleep: Vec<[i32; 3]> = floors.iter().map(|&f| [0, 0, f]).collect();
+        
         let slot = |i: u32, ty| wgpu::BindGroupLayoutEntry { binding: i, visibility: wgpu::ShaderStages::COMPUTE, count: None,
             ty: wgpu::BindingType::Buffer { ty, has_dynamic_offset: false, min_binding_size: None } };
         let store = |only| wgpu::BufferBindingType::Storage { read_only: only };
@@ -244,7 +244,11 @@ impl World {
         let empty = |bytes: usize| d.create_buffer(&wgpu::BufferDescriptor { label: None, size: bytes as u64, usage, mapped_at_creation: false });
         let filled = |bytes: &[u8], usage| d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytes, usage });
         let hot: Vec<[i32; 9]> = columns.iter().map(|c| [lava_heat(&params, c.h[LAVA], 1150.0) as i32, 0, 0, 0, 0, 0, 0, 0, 0]).collect();
-        let buffers = vec![filled(bytemuck::cast_slice(columns), usage), filled(bytemuck::cast_slice(&hot), usage), empty(n * 48), empty(n * 48),
+        // Each tile starts awake, with a note of the layers and goods in it.
+        let mut notes = vec![0; tiles];
+        for (i, (c, q)) in columns.iter().zip(&hot).enumerate() { for (b, &x) in c.h.iter().chain(q).enumerate() { notes[i / wide / 256 * wide + i / 16 % wide] |= ((x != 0) as i32) << b; } }
+        let asleep: Vec<[i32; 8]> = floors.iter().zip(&notes).map(|(&f, &b)| [0, 0, f, 0, b, 0, 0, 0]).collect();
+        let buffers = vec![filled(bytemuck::cast_slice(&planes(params.size[0], 8, bytemuck::cast_slice(columns), true)), usage), filled(bytemuck::cast_slice(&planes(params.size[0], 9, bytemuck::cast_slice(&hot), true)), usage), empty(n * 48), empty(n * 48),
             empty(n * 48), empty(n * 32), filled(bytemuck::cast_slice(&asleep), usage), empty(8 + tiles * 4), empty(168), empty(n * 8), empty(n * 56), empty(Self::MOST_THINGS * 80)];
         let uniform = filled(bytemuck::bytes_of(&params), wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST);
         let aimed = empty_indirect(d);
@@ -359,11 +363,14 @@ impl World {
         out
     }
 
-    pub fn columns(&self, gpu: &Gpu) -> Vec<Column> { let mut c: Vec<Column> = gpu.read(&self.buffers[0]); for c in &mut c { c.kind &= 3; } c }
+    fn records<T: Pod>(&self, gpu: &Gpu, buffer: usize) -> Vec<T> {
+        bytemuck::allocation::pod_collect_to_vec(&planes(self.params.size[0], std::mem::size_of::<T>() / 4, &gpu.read::<i32>(&self.buffers[buffer]), false))
+    }
+    pub fn columns(&self, gpu: &Gpu) -> Vec<Column> { let mut c: Vec<Column> = self.records(gpu, 0); for c in &mut c { c.kind &= 3; } c }
     /// What each column holds besides its layers. Index with `HOT` to `BOND`.
-    pub fn held(&self, gpu: &Gpu) -> Vec<[i32; 9]> { gpu.read(&self.buffers[1]) }
+    pub fn held(&self, gpu: &Gpu) -> Vec<[i32; 9]> { self.records(gpu, 1) }
     /// Face speeds, m/s: `[right, lower][layer]`.
-    pub fn speeds(&self, gpu: &Gpu) -> Vec<[[f32; LAYERS]; 2]> { gpu.read(&self.buffers[2]) }
+    pub fn speeds(&self, gpu: &Gpu) -> Vec<[[f32; LAYERS]; 2]> { self.records(gpu, 2) }
     /// Change the weather or any material number while running.
     pub fn set(&mut self, gpu: &Gpu, params: Params) {
         assert_eq!(self.params.size, params.size, "the world cannot change size");
@@ -397,6 +404,17 @@ impl World {
         let l = self.ledger(gpu);
         self.held(gpu).iter().map(|q| q[HOT] as i64 + q[WARM] as i64 + q[THAW] as i64).sum::<i64>() - l.heat_in + l.heat_out + 99 * l.melted + 2257 * l.steam - 108 * l.frozen
     }
+}
+
+/// Records of `words` numbers, one for each column, laid out as the GPU keeps them: every number on a plane of its own,
+/// 256 columns to a tile. Or back again.
+fn planes(wide: u32, words: usize, from: &[i32], to_gpu: bool) -> Vec<i32> {
+    let (wide, side) = (wide as usize, SIDE as usize); let mut out = vec![0; from.len()];
+    for i in 0..from.len() / words {
+        let (x, y) = (i % wide, i / wide); let first = (y / side * (wide / side) + x / side) * 256 * words + y % side * side + x % side;
+        for j in 0..words { let (a, b) = (i * words + j, first + j * 256); if to_gpu { out[b] = from[a]; } else { out[a] = from[b]; } }
+    }
+    out
 }
 
 fn empty_indirect(d: &wgpu::Device) -> wgpu::Buffer {

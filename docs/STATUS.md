@@ -6,11 +6,11 @@
 
 **Current phase:** Working prototype. All 51 tests pass; one more records a known fault and is skipped.
 
-**Active focus:** Solid things now stand, sink, float, slide and chip by one rule ([06](current/06-solid-things.md)). Next: things that turn and touch each other, packing of snow, and storing only the layers a column has ([07](current/07-execution.md)).
+**Active focus:** Solid things now stand, sink, float, slide and chip by one rule ([06](current/06-solid-things.md)). Next: things that turn and touch each other, packing of snow, and memory only for matter that exists ([08](current/08-storage.md#steps)).
 
 ## Architecture summary
 
-`src/matter` is a GPU engine in Rust and wgpu. The world is a grid of columns: rock under six loose layers, with heat, water, dissolved rock, cement and bonds. Fast passes move matter in tiles that are awake; slow passes run heat, minerals and groundwater everywhere. Every change moves whole units, so mass and heat are exact. Ground sleeps for as long as the motion law, asked again from rest, would leave it still. A solid thing is weight on the columns, and the same laws decide what happens.
+`src/matter` is a GPU engine in Rust and wgpu. The world is a grid of columns: rock under six loose layers, with heat, water, dissolved rock, cement and bonds. Fast passes move matter in tiles that are awake, touching only the layers that are there; slow passes run heat, minerals and groundwater everywhere. Every change moves whole units, so mass and modelled heat are exact. Ground sleeps while the motion law would leave it still, and a solid thing is weight on the columns under the same laws.
 
 ## Key decisions
 
@@ -25,6 +25,8 @@
 | 23 Dec 2026 | The contact solver allows for slips that turn, and starts from the last step | Wrong answers fell from 0.51% to none in 100,000 real stacks ([05](current/05-contacts.md#cost)) |
 | 23 Dec 2026 | Solver steps are written out, never looped over a varying count | Friction takes a third of the time: 1.21 to 0.39 ms ([07](current/07-execution.md)) |
 | 23 Dec 2026 | No special programs per situation yet | They save almost nothing while moving data is the limit ([07](current/07-execution.md)) |
+| 23 Dec 2026 | One plane per number, and empty layers are skipped | Same bits, 18 to 71% less time ([08](current/08-storage.md)) |
+| 23 Dec 2026 | A column is a way to store matter, not what matter is | Leaves room for gaps, repeats and volumes ([08](current/08-storage.md#the-storage-contract)) |
 | 23 Dec 2026 | Keep the six layers; no separate composition model yet | Rock, sand and cemented sand already share one rock and differ by structure ([02](current/02-mechanisms.md#composition-and-structure)) |
 | 23 Dec 2026 | Each tile has a floor height | Land can be any height; sea-level results are the same bits |
 | 23 Dec 2026 | Rounding is spread evenly in time, not random | Random rounding errors piled up like a random walk |
@@ -33,10 +35,10 @@
 
 ## Open problems
 
-1. **Little room in the budget:** 1.57 of 2 ms, for 1.0 million moving columns and for 1.1 million awake out of 16.8. The slowest 1% of steps go over. Most of it is moving data ([07](current/07-execution.md)).
-2. **Lava on mud turns square on coarse cells** ([05](current/05-contacts.md#known-faults-and-limits)).
-3. **Memory:** 308 bytes per column. Giving most of it only to awake tiles is not built.
-4. **Erosion** has not been compared with an experiment.
+1. **Six named layers in a fixed order.** No gaps, repeats, caves or overhangs. Filled tunnels will also need pressure ([08](current/08-storage.md#toward-matter-in-any-place)).
+2. **Lava falling steeply onto mud spreads square,** and finer cells do not cure it ([05](current/05-contacts.md#known-faults-and-limits)).
+3. **Memory:** 308 bytes per column. A page pool was measured and would cut it by more than half; it is not built ([08](current/08-storage.md#ways-to-save-memory-too)).
+4. **Erosion** has not been compared with an experiment. **Total energy** is tested never to rise, but not booked: only heat is.
 5. **Open sea** never sleeps.
 6. **Solid things** do not turn, touch each other or go under water. Snow does not pack under them ([06](current/06-solid-things.md#not-built-yet)).
 
@@ -58,4 +60,5 @@ Moved to `docs/archive/2026-12-23-before-matter-engine/`, which is kept locally 
 | [05 Contacts](current/05-contacts.md) | How layers drag each other: rule, method, proof, cost, faults |
 | [06 Solid things](current/06-solid-things.md) | Standing, sinking, floating, sliding, chipping: one rule, proof, gaps |
 | [07 Execution](current/07-execution.md) | Where the time goes, special programs, which limits are which, next architecture |
+| [08 Storage](current/08-storage.md) | Only the matter that exists: what is built, schemes compared, steps to free arrangements |
 | [03 Sources](current/03-sources.md) | What was read, and how closely |
