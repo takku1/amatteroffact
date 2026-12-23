@@ -16,6 +16,13 @@
 | [Layered shallow water with exchange, Audusse and others](https://arxiv.org/pdf/0901.3887) | Drag between layers solved all at once | Summary |
 | [Two-layer avalanche model, Fernández-Nieto et al. 2008](https://www.ipgp.fr/~mangeney/nietosubmarine2008.pdf) | Layered flow with dry friction | Summary |
 | [Contact solvers and unequal masses, 2021](https://air.unipr.it/retrieve/e177fbc7-51f0-50b0-e053-d805fe0adaee/IJNME_admm_2021.pdf) | Why one contact at a time converges badly | Summary |
+| [Group fused lasso, Wytock et al. 2014](https://proceedings.mlr.press/r12/university14f.html) | Same kind of equation as the contact solver | Summary |
+| [Quicksand, Khaldoun et al. 2005](https://www.nature.com/doifinder/10.1038/437635a) | People float at about the waist; force to pull a foot out | Summary |
+| [Soft Walks](https://arxiv.org/pdf/2104.10898) and [its follow-up, 2022](https://arxiv.org/pdf/2209.10215) | Characters and footprints on soft ground in real time | Summary |
+| [Forces in dry sand, Li et al. 2013](https://li.me.jhu.edu/wp-content/uploads/2013-Science.pdf) | A way to test bearing strength later | Summary |
+| [Register spilling, NVIDIA](https://developer.nvidia.com/blog/how-to-improve-cuda-kernel-performance-with-shared-memory-register-spilling/) | Why the first solver was slow | Summary |
+| [Megakernels Considered Harmful, 2013](https://research.nvidia.com/publication/2013-07_megakernels-considered-harmful-wavefront-path-tracing-gpus) | Special programs instead of one large one | Summary |
+| [Sparse material point framework, 2026](https://arxiv.org/pdf/2605.28525) | Memory only where there is matter | Summary |
 | [Tencent patent application US 2024/0338503](https://patents.justia.com/patent/20240338503) | Closest filed work | Summary; claims not read |
 | [Erosion rates, US Bureau of Reclamation](https://www.usbr.gov/damsafety/risk/BestPractices/Chapters/D1-ErosionOfRockAndSoil.pdf) | Wear rates; sand is poorly measured | Rate table |
 

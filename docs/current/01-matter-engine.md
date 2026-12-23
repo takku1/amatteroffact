@@ -2,7 +2,7 @@
 
 **One system for rock, rubble, sand, mud, lava, water, ice, snow and cement.** Materials differ only in their numbers. Mass and heat balance exactly. Ground at rest costs almost nothing.
 
-Code: `src/matter`. Results are from 23 December 2026 on the RTX 4090. 42 tests pass, and one records a known fault.
+Code: `src/matter`. Results are from 23 December 2026 on the RTX 4090. 51 tests pass, and one records a known fault.
 
 ![All materials after two minutes](images/island-3-later.png)
 
@@ -42,6 +42,10 @@ Not everything obeys one strength equation. Lava uses viscosity, groundwater use
 
 Nothing is scripted. In a test, a cemented bank stands dry, then falls after 105 s of fresh water.
 
+## Solid things
+
+A foot or a crate is weight on the columns, and nothing more. It stands on rock, sinks in mud and floats on water because of what is under it. [06](06-solid-things.md) has the proof and the gaps.
+
 ## Waking up
 
 **Sleeping means nothing would move, not that nothing is changing.** Heat, groundwater and minerals keep running on sleeping ground.
@@ -70,6 +74,7 @@ Tested against ground that never sleeps. Both start moving at the same check:
 | Dam break | 0.22% mean depth error | – |
 | Bonded bank height on 20, 10, 5 cm cells | 1.02, 0.96, 0.93 m | 0.90 m |
 | Snow riding on sliding sand | Both 1.962 m/s | 1.962 m/s |
+| 250 kg afloat in water | 0.2476 m deep | 0.2485 m |
 | Cemented bank height | 1.86 m | 1.80 m |
 | Slope slides, dry and soaked | 0.61, 0.31 | 0.60, 0.30 |
 | Snow slab lets go | 1.36 m | 1.36 m |
@@ -86,13 +91,14 @@ One step per frame at 120 fps. Budget: 2 ms.
 
 | World | Time |
 |---|---|
-| 1.0 million columns, all moving | 2.3 to 2.9 ms (over budget) |
-| 4.2 million, all moving | 11 ms (over budget) |
+| 1.0 million columns, all moving | **1.57 ms** |
+| 4.2 million, all moving | About 5.9 ms at best (over budget; the GPU was shared) |
 | 16.8 million (1 km²), all asleep | 0.29 to 0.40 ms |
 | 16.8 million, 0.28 million awake | 0.74 to 0.80 ms |
-| 16.8 million, 1.1 million awake | **1.83 to 2.02 ms** |
+| 16.8 million, 1.1 million awake | **1.57 ms** |
+| 64 solid things | 0.07 to 0.10 ms, plus the matter they stir |
 
-- **The usual case is right at the limit.** Slow steps go over it. The next mechanism must be paid for by a saving. [05](05-contacts.md#cost) has the spread.
+- **The usual case has little room left.** Slow steps go over the limit. The next mechanism must be paid for by a saving. [05](05-contacts.md#cost) has the spread.
 - **Memory:** 308 bytes per column, or 5.2 GB for 1 km². Sleeping ground needs only 76 of them.
 
 ## What the tests taught us

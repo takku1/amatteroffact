@@ -20,6 +20,8 @@ For each: the law, where it holds, what must be remembered, and how to prove it.
 | Dissolving, crystallising | First-order approach to a limit | Well-mixed water | Dissolved rock | Curve and full return |
 | Cementing | Strength rises with cement | See below | Cement, bonds | Bank at Culmann's height |
 | Healing | First-order at rest | Mud, snow | Bonds | 0.633 against 0.632 |
+| Bearing a load | None of its own: weight on the columns, then all the laws above | Thing at least a cell wide | None | Archimedes; eight grounds ([06](06-solid-things.md)) |
+| Chipping | Volume = energy ÷ strength | Rigid tool | None | 1.14 and 38.82 cm³ against 1.16 and 38.83 |
 | Erosion and settling | Wear above a threshold | Sand in open water | Silt | Books only; **no experiment yet** |
 
 ### Is the cement strength realistic?
@@ -40,7 +42,7 @@ Source: [Almajed and others, 2019](https://pmc.ncbi.nlm.nih.gov/articles/PMC6362
 |---|---|---|---|---|
 | **1. Ground temperature** | Heat conduction, one value per column | 1 number | Known depth of a frost front | Unlocks the next two |
 | **2. Frost and heat cracking** | Damage while −8 to −3 °C and wet; thermal stress for quenched rock | Damage in rock | Published sandstone frost tests | Makes rubble and scree without scripts |
-| **3. Snow and mud packing** | Density set by the largest past load | 1 number each | Snow density with depth | Footprints, firm paths |
+| **3. Snow and mud packing** | Density set by the largest past load | 1 number each | Snow density with depth | Footprints, firm paths. **Matters more now that things stand on it** |
 | **4. Fatigue and creep of rock** | Damage grows with load ÷ strength | Same damage number | Time to failure under constant load | Cliffs that fail late |
 | **5. Grain settling by size** | Settling speed by size | A second grain size | Layered deposits in a tank | Graded beds |
 
@@ -63,6 +65,21 @@ These last reasons are estimates from textbook sizes, not tests.
 ## Capillary rise: a maybe
 
 Water climbs centimetres to a metre in fine ground. The effect could matter for damp banks and salt crusts. It needs a rate that depends on how full the gaps are. Do it after ground temperature.
+
+## Composition and structure
+
+A second review proposed describing matter by what it is made of and how it is arranged, instead of by name. **The engine partly does this.** Rock, rubble, sand and cemented sand share one mineral and turn into each other with nothing lost. They differ in structure: how broken, how full of water, how cemented, how bonded. Strength is worked out from that each time and never stored.
+
+| Proposal | Answer |
+|---|---|
+| Structure decides behaviour | Yes, and already the rule here. The next number to add is packing (density) for snow and mud |
+| Replace the six layers with free mixtures | Not now. It would cost memory everywhere and need a new transport method |
+| Simulate atoms | No. Use published measurements of the bulk material |
+| Stiff for a moment, flowing over time (Maxwell) | Useful for ice and rock creep over years. Nothing in a game second needs it |
+| Phase fields (energy decides melting and crystals) | Too fine: they need cells thinner than a crystal front |
+| Tables or networks fitted to simulations | Only where a measured law is missing. None is at present |
+
+These are judgements from general knowledge and summaries, not tests.
 
 ## Rules for adding one
 

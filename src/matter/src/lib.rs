@@ -5,8 +5,6 @@
 //! units, so mass and heat are exact. Ground sleeps for as long as the motion law would leave it still.
 //! See `docs/current/01-matter-engine.md`.
 
-
-
 pub mod contact;
 
 use bytemuck::{Pod, Zeroable};
@@ -106,6 +104,38 @@ impl Params {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct Column { pub rock: i32, pub h: [i32; LAYERS], pub kind: u32 }
 
+/// A solid box that keeps its shape: a foot, a crate, a pick. There are no surface types. It is weight on whatever is
+/// under it, and the ground's own strength decides whether it stands, sinks, slides, floats or breaks something.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Pod, Zeroable)]
+pub struct Thing {
+    /// Middle of the underside, m from the corner of the world.
+    pub at: [f32; 2],
+    /// Height of the underside above the floor of the tile below it. Use `Thing::height` to read it.
+    pub z: i32,
+    pub mass: f32,
+    /// Right, down the map, and up, m/s.
+    pub speed: [f32; 3],
+    /// Friction of its own underside.
+    pub grip: f32,
+    /// Half its width each way, m.
+    pub half: [f32; 2],
+    /// What holds it up now, N.
+    pub bears: f32,
+    /// Kept by the engine, as are the last three: where it last put its weight, and the state of its contact spring.
+    pub spot: u32,
+    /// Force from whoever moves it, N. Stays until changed.
+    pub push: [f32; 3],
+    pub give: f32,
+    pub stiff: f32,
+    pub _pad: [f32; 3],
+}
+impl Thing {
+    pub fn new(at: [f32; 2], z: f64, size: [f32; 2], mass: f32) -> Self { Thing { at, z: units(z), mass, grip: 0.8, half: size.map(|s| s / 2.0), ..Default::default() } }
+    /// Height of the underside above its tile's floor, m, without the small sag of the contact spring.
+    pub fn height(&self) -> f64 { metres(self.z) + self.give as f64 }
+}
+
 /// Matter put into (positive) or taken from (negative) one column. New lava arrives at `hot_c`.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
@@ -170,8 +200,9 @@ pub struct World {
     aim: wgpu::BindGroup,
     aimed: wgpu::Buffer,
     uniform: wgpu::Buffer,
-    /// stock, held, vel, star, moved, share, tiles, awake, ledger, stance, freight
+    /// stock, held, vel, star, moved, share, tiles, awake, ledger, stance, freight, things
     buffers: Vec<wgpu::Buffer>,
+    things: u32,
 }
 
 /// Temperature of lava `h` deep that holds `hot`, C.
@@ -201,30 +232,51 @@ impl World {
         let slot = |i: u32, ty| wgpu::BindGroupLayoutEntry { binding: i, visibility: wgpu::ShaderStages::COMPUTE, count: None,
             ty: wgpu::BindingType::Buffer { ty, has_dynamic_offset: false, min_binding_size: None } };
         let store = |only| wgpu::BufferBindingType::Storage { read_only: only };
-        let entries: Vec<_> = (0..13).map(|i| slot(i, match i { 0 => wgpu::BufferBindingType::Uniform, i => store(i == 10) })).collect();
+        let entries: Vec<_> = (0..14).map(|i| slot(i, match i { 0 => wgpu::BufferBindingType::Uniform, i => store(i == 10) })).collect();
         let layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: None, entries: &entries });
         let aim_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: None, entries: &[slot(0, store(false))] });
         let lay = |groups: &[&wgpu::BindGroupLayout]| d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: groups, push_constant_ranges: &[] });
         let (plain, aiming) = (lay(&[&layout]), lay(&[&layout, &aim_layout]));
         let module = d.create_shader_module(wgpu::include_wgsl!("matter.wgsl"));
-        let pipes = AWAKE.iter().chain(&["reset", "gather", "age", "aim", "warm", "seep", "doze", "edit"]).map(|&name| (name, d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+        let pipes = AWAKE.iter().chain(&["reset", "gather", "age", "aim", "warm", "seep", "doze", "edit", "press"]).map(|&name| (name, d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
             label: Some(name), layout: Some(if name == "aim" { &aiming } else { &plain }), module: &module, entry_point: Some(name), compilation_options: Default::default(), cache: None }))).collect();
         let usage = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST;
         let empty = |bytes: usize| d.create_buffer(&wgpu::BufferDescriptor { label: None, size: bytes as u64, usage, mapped_at_creation: false });
         let filled = |bytes: &[u8], usage| d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytes, usage });
         let hot: Vec<[i32; 9]> = columns.iter().map(|c| [lava_heat(&params, c.h[LAVA], 1150.0) as i32, 0, 0, 0, 0, 0, 0, 0, 0]).collect();
         let buffers = vec![filled(bytemuck::cast_slice(columns), usage), filled(bytemuck::cast_slice(&hot), usage), empty(n * 48), empty(n * 48),
-            empty(n * 48), empty(n * 32), filled(bytemuck::cast_slice(&asleep), usage), empty(8 + tiles * 4), empty(168), empty(n * 8), empty(n * 56)];
+            empty(n * 48), empty(n * 32), filled(bytemuck::cast_slice(&asleep), usage), empty(8 + tiles * 4), empty(168), empty(n * 8), empty(n * 56), empty(Self::MOST_THINGS * 80)];
         let uniform = filled(bytemuck::bytes_of(&params), wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST);
         let aimed = empty_indirect(d);
         let aim = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &aim_layout, entries: &[wgpu::BindGroupEntry { binding: 0, resource: aimed.as_entire_binding() }] });
         let none = filled(&[0; 64], usage);
         let bind = bind_all(d, &layout, &uniform, &buffers, &none);
-        World { params, layout, pipes, bind, aim, aimed, uniform, buffers }
+        World { params, layout, pipes, bind, aim, aimed, uniform, buffers, things: 0 }
     }
 
     /// GPU memory per column, bytes, and how much of it is needed while at rest.
     pub const BYTES: (usize, usize) = (32 + 36 + 48 + 48 + 104 + 32 + 8, 32 + 36 + 8);
+
+    pub const MOST_THINGS: usize = 256;
+    /// Puts solid things in the world, in place of any already there. They must not overlap: things do not feel each other yet.
+    pub fn place(&mut self, gpu: &Gpu, list: &[Thing]) {
+        assert!(list.len() <= Self::MOST_THINGS, "at most {} things", Self::MOST_THINGS);
+        assert!(list.iter().all(|t| t.mass > 0.0 && t.half.iter().all(|&h| h > 0.0 && 2.0 * h <= 13.0 * self.params.dx)), "a thing needs weight, and may be at most 13 cells wide");
+        // Each new thing also lifts the weight its slot last put down. A slot left over lifts it and stays empty.
+        let old: Vec<Thing> = if self.things == 0 { vec![] } else { gpu.read(&self.buffers[11]) };
+        self.things = self.things.max(list.len() as u32);
+        let slots: Vec<Thing> = (0..self.things as usize).map(|i| Thing { spot: old.get(i).map_or(!0, |o| o.spot), ..list.get(i).copied().unwrap_or_default() }).collect();
+        if !slots.is_empty() { gpu.queue.write_buffer(&self.buffers[11], 0, bytemuck::cast_slice(&slots)); }
+    }
+    pub fn things(&self, gpu: &Gpu) -> Vec<Thing> {
+        if self.things == 0 { return vec![]; }
+        let mut all: Vec<Thing> = gpu.read(&self.buffers[11]); all.retain(|t| t.mass > 0.0); all
+    }
+    /// Changes the force on one thing, N.
+    pub fn push(&self, gpu: &Gpu, thing: usize, force: [f32; 3]) {
+        assert!(thing < self.things as usize, "no such thing");
+        gpu.queue.write_buffer(&self.buffers[11], thing as u64 * 80 + 48, bytemuck::bytes_of(&force));
+    }
 
     pub fn edits(&self, gpu: &Gpu, list: &[Edit]) -> Edits {
         let mut seen: Vec<u32> = list.iter().map(|e| e.cell).collect();
@@ -267,6 +319,7 @@ impl World {
         let (all, blocks) = ((x * y).div_ceil(256), [x.div_ceil(8), y.div_ceil(8)]);
         let every = Some([all.min(255), all.div_ceil(255)]);
         let mut list = vec![("reset", Some([1, 1])), ("gather", every), ("age", every), ("aim", Some([1, 1]))];
+        if self.things > 0 { list.push(("press", Some([self.things, 1]))); }
         list.extend(AWAKE.map(|name| (name, None)));
         list.extend([("warm", Some([256, (x * y).div_ceil(64).div_ceil(256)])), ("seep", Some(blocks)), ("doze", Some(blocks))]);
         list
@@ -306,7 +359,7 @@ impl World {
         out
     }
 
-    pub fn columns(&self, gpu: &Gpu) -> Vec<Column> { gpu.read(&self.buffers[0]) }
+    pub fn columns(&self, gpu: &Gpu) -> Vec<Column> { let mut c: Vec<Column> = gpu.read(&self.buffers[0]); for c in &mut c { c.kind &= 3; } c }
     /// What each column holds besides its layers. Index with `HOT` to `BOND`.
     pub fn held(&self, gpu: &Gpu) -> Vec<[i32; 9]> { gpu.read(&self.buffers[1]) }
     /// Face speeds, m/s: `[right, lower][layer]`.

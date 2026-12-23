@@ -1,6 +1,6 @@
-//! How touching bodies slow and drag each other, in double precision. The GPU's `slide()` is the same method; this
-//! copy is the reference it is tested against. Nothing here knows about layers or materials: a body has mass and
-//! speed, a contact has a hold and a drag. See `docs/current/05-contacts.md`.
+//! How touching bodies slow and drag each other, in double precision. The GPU's `slide()` solves the same equations by a
+//! faster method; this is the reference it is tested against. Nothing here knows about layers or materials: a body has
+//! mass and speed, a contact has a hold and a drag. See `docs/current/05-contacts.md`.
 
 pub type V = [f64; 2];
 fn add(a: V, b: V, k: f64) -> V { [a[0] + k * b[0], a[1] + k * b[1]] }

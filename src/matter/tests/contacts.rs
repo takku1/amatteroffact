@@ -32,20 +32,24 @@ fn wild_stack(d: &mut Dice) -> Vec<Body> {
         hold: if d.roll() < 0.2 { 0.0 } else { d.spread(1e-2, 1e4) }, drag: if d.roll() < 0.5 { 0.0 } else { d.spread(1e-2, 1e6) } }).collect()
 }
 
-/// The engine's own `slide()`, run on stacks of our choosing.
+/// The engine's own `slide()`, run on stacks of our choosing. Empty places are left between the bodies at random, as
+/// missing layers leave them.
 fn slide(stacks: &[Vec<Body>]) -> Vec<Vec<V>> {
     let code = include_str!("../src/matter.wgsl").to_string() + "
         @group(0) @binding(20) var<storage, read> trial: array<Body>;
         @group(0) @binding(21) var<storage, read_write> answer: array<vec2<f32>>;
         @compute @workgroup_size(64) fn try_out(@builtin(global_invocation_id) id: vec3<u32>) {
-            var n = 0u; let at = (id.y * 4096u + id.x) * 6u;
+            let at = (id.y * 4096u + id.x) * 6u;
             if at >= arrayLength(&trial) { return; }
-            for (var i = 0u; i < 6u; i++) { if trial[at + i].mass > 0.0 { body[i] = trial[at + i]; n++; } }
-            slide(n);
-            for (var i = 0u; i < n; i++) { answer[at + i] = speed[i]; }
+            for (var i = 0u; i < 6u; i++) { body[i] = EMPTY; way[i] = vec3(0.0); if trial[at + i].mass > 0.0 { body[i] = trial[at + i]; } }
+            slide();
+            for (var i = 0u; i < 6u; i++) { answer[at + i] = speed[i]; }
         }";
     let d = &gpu().device;
-    let flat: Vec<[f32; 6]> = stacks.iter().flat_map(|s| (0..6).map(|i| s.get(i).map_or([0.0; 6], |b| [b.mass as f32, b.hold as f32, b.drag as f32, 0.0, b.free[0] as f32, b.free[1] as f32]))).collect();
+    let mut dice = Dice(5);
+    let places: Vec<Vec<usize>> = stacks.iter().map(|s| { let mut left = s.len(); (0..6).filter(|i| { let take = dice.roll() * ((6 - i) as f64) < left as f64; left -= take as usize; take }).collect() }).collect();
+    let mut flat = vec![[0.0f32; 6]; stacks.len() * 6];
+    for (j, (s, at)) in stacks.iter().zip(&places).enumerate() { for (b, i) in s.iter().zip(at) { flat[6 * j + i] = [b.mass as f32, b.hold as f32, b.drag as f32, 0.0, b.free[0] as f32, b.free[1] as f32]; } }
     let module = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: None, source: wgpu::ShaderSource::Wgsl(code.into()) });
     let pipe = d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor { label: None, layout: None, module: &module, entry_point: Some("try_out"), compilation_options: Default::default(), cache: None });
     let give = d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytemuck::cast_slice(&flat), usage: wgpu::BufferUsages::STORAGE });
@@ -56,7 +60,7 @@ fn slide(stacks: &[Vec<Body>]) -> Vec<Vec<V>> {
     { let mut pass = e.begin_compute_pass(&Default::default()); pass.set_pipeline(&pipe); pass.set_bind_group(0, &bind, &[]); pass.dispatch_workgroups(64, (stacks.len() as u32).div_ceil(4096), 1); }
     gpu().queue.submit([e.finish()]);
     let out: Vec<[f32; 2]> = gpu().read(&take);
-    stacks.iter().enumerate().map(|(j, s)| (0..s.len()).map(|i| out[6 * j + i].map(|v| v as f64)).collect()).collect()
+    places.iter().enumerate().map(|(j, at)| at.iter().map(|i| out[6 * j + i].map(|v| v as f64)).collect()).collect()
 }
 
 fn error(a: &[V], b: &[V]) -> f64 { a.iter().zip(b).map(|(a, b)| size([a[0] - b[0], a[1] - b[1]])).fold(0.0, f64::max) }
@@ -75,7 +79,7 @@ fn the_reference_obeys_the_laws() {
 /// The GPU agrees with the reference, and no stack ever leaves with more motion than it came with.
 #[test]
 fn the_solver_is_right_and_never_makes_energy() {
-    for (name, make, may_miss) in [("real", real_stack as fn(&mut Dice) -> Vec<Body>, 0.01), ("wild", wild_stack, 0.02)] {
+    for (name, make, may_miss) in [("real", real_stack as fn(&mut Dice) -> Vec<Body>, 0.0005), ("wild", wild_stack, 0.005)] {
         let mut dice = Dice(11); let stacks: Vec<_> = (0..100_000).map(|_| make(&mut dice)).collect();
         let (mut off, mut worst, mut gain) = (0, 0.0f64, 0.0f64);
         for (b, u) in stacks.iter().zip(slide(&stacks)) {

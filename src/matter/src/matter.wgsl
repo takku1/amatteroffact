@@ -36,7 +36,11 @@ struct Params {
                                     // z: share of sunlight that dries; w: how fast cement dissolves, 1/s
     dissolve: vec4<f32>,            // how fast each kind of rock dissolves, m/s
 }
+/// `kind` holds the kind of rock in its lowest two bits. Above them is the weight of whatever stands on the column.
 struct Cell { rock: i32, h: array<i32, 6>, kind: u32 }
+/// A solid thing, such as a foot, a crate or a pick: a box that keeps its shape. `z` is the height of its underside above
+/// the floor of the tile under its middle. `push` is the force from whoever moves it, N.
+struct Thing { at: vec2<f32>, z: i32, mass: f32, speed: vec3<f32>, grip: f32, half: vec2<f32>, bears: f32, spot: u32, push: vec3<f32>, give: f32, stiff: f32 }
 struct Faces { x: array<f32, 6>, y: array<f32, 6> }
 struct Moves { x: array<i32, 6>, y: array<i32, 6> }
 struct Freight { x: array<i32, 7>, y: array<i32, 7> }   // what those moves carry; only meaningful where something moved
@@ -58,6 +62,7 @@ struct Edit { cell: u32, rock: i32, h: array<i32, 6>, hot_c: f32, kind: i32, soa
 @group(0) @binding(10) var<storage, read> edits: array<Edit>;
 @group(0) @binding(11) var<storage, read_write> stance: array<vec2<i32>>;
 @group(0) @binding(12) var<storage, read_write> freight: array<Freight>;
+@group(0) @binding(13) var<storage, read_write> things: array<Thing>;
 @group(1) @binding(0) var<storage, read_write> aimed: array<u32, 3>;
 
 const UNIT = 1e-6;
@@ -153,6 +158,8 @@ fn star_at(c: vec2<i32>) -> Faces { if inside(c) { return star[at(c)]; } return 
 /// A sleeping tile still holds its last flow, which was settled long ago, so only tiles running now count.
 fn moved_at(c: vec2<i32>) -> Moves { if inside(c) && tiles[tile_of(c)].stamp == awake.clock { return moved[at(c)]; } return Moves(); }
 
+/// What stands on a column, kg/m2.
+fn stood(s: Cell) -> f32 { return f32(s.kind >> 2u) * 0.25; }
 fn top(s: Cell) -> i32 { return s.rock + s.h[0] + s.h[1] + s.h[2] + s.h[3] + s.h[4] + s.h[5]; }
 /// Depth of layer k on each side that stands above the higher of the two floors.
 fn meet(a: i32, ha: i32, b: i32, hb: i32) -> vec2<f32> {
@@ -190,7 +197,7 @@ fn drive(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: v
     if inside(c + ex) {
         let t = near(c + ex, c);
         let soggy = 0.4 * p.mats[WATER].rho * both_full(s, hs, t, held[at(c + ex)]);
-        var above = 0.0; var zs = top(s); var zt = top(t);
+        var above = (stood(t) - stood(s)) / UNIT; var zs = top(s); var zt = top(t);
         let both = s.h[LAVA] + t.h[LAVA] > 0 && s.h[MUD] + t.h[MUD] > 0;
         for (var i = 0u; i < N; i++) {
             let k = N - 1u - i; let rho = p.mats[k].rho + select(0.0, soggy, k < MUD);
@@ -210,7 +217,7 @@ fn drive(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: v
     if inside(c + ey) {
         let t = near(c + ey, c);
         let soggy = 0.4 * p.mats[WATER].rho * both_full(s, hs, t, held[at(c + ey)]);
-        var above = 0.0; var zs = top(s); var zt = top(t);
+        var above = (stood(t) - stood(s)) / UNIT; var zs = top(s); var zt = top(t);
         let both = s.h[LAVA] + t.h[LAVA] > 0 && s.h[MUD] + t.h[MUD] > 0;
         for (var i = 0u; i < N; i++) {
             let k = N - 1u - i; let rho = p.mats[k].rho + select(0.0, soggy, k < MUD);
@@ -270,8 +277,9 @@ fn prop(mu: f32, weight: f32, step: f32) -> f32 {
     return min((1.0 - ka) * step + 0.5 * (kp - ka) * weight, step);
 }
 /// Weight pressing on the layers below, kg/m2. Water is left out: it fills the gaps and lifts as much as it presses.
+/// So is a thing afloat on it.
 fn burden(s: Cell) -> f32 {
-    var w = 0.0;
+    var w = select(stood(s), 0.0, s.h[WATER] > FILM && s.h[SNOW] <= FILM);
     for (var k = 0u; k < N; k++) { if k != WATER { w += p.mats[k].rho * f32(s.h[k]) * UNIT; } }
     return w;
 }
@@ -301,92 +309,119 @@ fn stiff(a: Cell, ha: i32, b: Cell, hb: i32, u: f32) -> f32 {
 
 // ---- contacts: how touching bodies slow and drag each other. See docs/current/05-contacts.md ----
 
-/// A stack of touching bodies, bottom to top. Nothing here knows what they are made of. Each has a mass, the speed it
-/// would have if nothing touched it, and one contact with the body below, or for the first, with fixed ground:
-/// the most impulse that passes without slipping, and how much more passes for each m/s of slip.
+/// A stack of up to six touching bodies, bottom to top. Nothing here knows what they are made of. Each has a mass, the
+/// speed it would have if nothing touched it, and one contact with the body below, or with fixed ground: the most
+/// impulse that passes without slipping, and how much more passes for each m/s of slip. A place with no mass is empty:
+/// it holds on to what is below, so the next body up rests on that.
+///
+/// The steps below take their place in the stack as a plain number, never a counter. The numbers then stay in the
+/// GPU's registers. With a counter they went through slow memory, and friction took three times as long.
 struct Body { mass: f32, hold: f32, drag: f32, free: vec2<f32> }
+const EMPTY = Body(0.0, 1e15, 0.0, vec2(0.0));
 var<private> body: array<Body, 6>;
 var<private> speed: array<vec2<f32>, 6>;
 var<private> passed: array<vec2<f32>, 6>;   // impulse through each contact
-var<private> way: array<vec2<f32>, 6>;      // direction of slip; zero while it sticks
-var<private> push: array<vec2<f32>, 6>;     // what bears on each contact, and its inertia
-var<private> inertia: array<f32, 6>;
+var<private> way: array<vec3<f32>, 6>;      // direction of slip and its speed; zero while it sticks
+var<private> push: array<vec2<f32>, 6>;     // what bears on each contact,
+var<private> inertia: array<vec3<f32>, 6>;  // and the inertia behind it: xx, xy, yy. It differs with direction once something above slips
+var<private> feel: vec2<f32>;               // passed from place to place: the push, or the speed or impulse next door
+var<private> weigh: vec3<f32>;
+var<private> yes: bool;
 
-/// First guess: all contacts stick, except those with no hold. True if they can all bear their load: then nothing moves, exactly.
-fn guess(n: u32) -> bool {
-    var above = vec2(0.0); var still = true;
-    for (var j = 0u; j < n; j++) {
-        let i = n - 1u - j; let b = body[i];
-        above += b.mass * b.free;
-        still = still && dot(above, above) <= b.hold * b.hold;
-        way[i] = select(vec2(0.0), vec2(1.0, 0.0), b.hold == 0.0);
-        speed[i] = vec2(0.0);
-    }
-    return still;
+fn guess(i: u32) {
+    let b = body[i]; feel += b.mass * b.free;
+    yes = yes && dot(feel, feel) <= b.hold * b.hold;
+    way[i] = select(way[i], vec3(1.0, 0.0, 1.0), b.hold == 0.0);
 }
-/// From the top down: what each body and all it carries makes the one below feel.
-fn fold(n: u32) {
-    var feel = vec2(0.0); var k = 0.0;
-    for (var j = 0u; j < n; j++) {
-        let i = n - 1u - j; let b = body[i];
-        k += b.mass; let w = feel + b.mass * b.free;
-        inertia[i] = k; push[i] = w;
-        feel = w;
-        if any(way[i] != vec2(0.0)) { feel = (way[i] * b.hold * k + b.drag * w) / (k + b.drag); k = b.drag * k / (k + b.drag); }
+/// From the top down: what each body and all it carries makes the one below feel. A slipping contact resists more slip
+/// by `along`. It resists a turn of the slip by `turn`, since friction always points straight against it. Leaving the
+/// turn out also works, but takes many more rounds.
+fn fold(i: u32) {
+    let b = body[i]; let d = way[i];
+    var k = weigh + vec3(b.mass, 0.0, b.mass); let w = feel + b.mass * b.free;
+    inertia[i] = k; push[i] = w; feel = w;
+    if d.z > 0.0 {
+        let xx = d.x * d.x; let xy = d.x * d.y; let yy = d.y * d.y;
+        // Inertia along the slip, across it, and between the two.
+        let kd = k.x * xx + 2.0 * k.y * xy + k.z * yy; let kn = k.x * yy - 2.0 * k.y * xy + k.z * xx; let kx = (k.z - k.x) * xy + k.y * (xx - yy);
+        let along = b.drag; let turn = b.drag + b.hold / max(d.z, 1e-9);
+        let md = kd + along; let mn = kn + turn; let det = md * mn - kx * kx;
+        let wd = dot(w, d.xy) - b.hold; let wn = d.x * w.y - d.y * w.x;
+        feel = d.xy * (b.hold + along * (mn * wd - kx * wn) / det) + vec2(-d.y, d.x) * (turn / det * (md * wn - kx * wd));
+        let qd = along * (mn * kd - kx * kx) / det; let qn = turn / det * (md * kn - kx * kx); let qx = turn / det * along * kx;
+        k = vec3(qd * xx - 2.0 * qx * xy + qn * yy, (qd - qn) * xy + qx * (xx - yy), qd * yy + 2.0 * qx * xy + qn * xx);
     }
+    weigh = k;
 }
-/// From the ground up: the speeds, and which contacts stick. True if none changed its mind.
-fn unfold(n: u32) -> bool {
-    var under = vec2(0.0); var settled = true;
-    for (var i = 0u; i < n; i++) {
-        let b = body[i]; let w = push[i] - inertia[i] * under; let size = length(w);
-        var now = vec2(0.0); passed[i] = w;
-        if size > b.hold {
-            now = w / size; let slip = (size - b.hold) / (inertia[i] + b.drag);
-            passed[i] = now * (b.hold + b.drag * slip); under += now * slip;
-        }
-        speed[i] = under;
-        // With no hold, the direction of slip changes nothing.
-        let turn = now - way[i];
-        settled = settled && (dot(turn, turn) < 1e-6 || (b.hold == 0.0 && any(way[i] != vec2(0.0))));
-        way[i] = now;
+/// One Newton step for the slip speed z, where d = (z q + hold)^-1 w has length 1. 1/|d| is nearly straight in z, so
+/// three steps are plenty (More and Sorensen).
+fn reach(z: f32, q: vec3<f32>, hold: f32, w: vec2<f32>) -> f32 {
+    let m = z * q + vec3(hold, 0.0, hold); let det = m.x * m.z - m.y * m.y;
+    let d = vec2(m.z * w.x - m.y * w.y, m.x * w.y - m.y * w.x) / det;
+    let e = vec2(q.x * d.x + q.y * d.y, q.y * d.x + q.z * d.y);
+    let dd = dot(d, d);
+    return z + (sqrt(dd) - 1.0) * dd * det / dot(d, vec2(m.z * e.x - m.y * e.y, m.x * e.y - m.y * e.x));
+}
+/// From the ground up: the speeds, and which contacts stick. `yes` stays true if none changed its mind.
+fn unfold(i: u32) {
+    let b = body[i]; let k = inertia[i]; let under = feel;
+    let w = push[i] - vec2(k.x * under.x + k.y * under.y, k.y * under.x + k.z * under.y); let size = length(w);
+    var now = vec3(0.0); passed[i] = w;
+    if size > b.hold {
+        let q = k + vec3(b.drag, 0.0, b.drag); let z = reach(reach(reach((size - b.hold) / (q.x + q.z), q, b.hold, w), q, b.hold, w), q, b.hold, w);
+        let m = z * q + vec3(b.hold, 0.0, b.hold); let det = m.x * m.z - m.y * m.y;
+        now = vec3(normalize(vec2(m.z * w.x - m.y * w.y, m.x * w.y - m.y * w.x) / det), z);
+        passed[i] = now.xy * (b.hold + b.drag * z); feel = under + now.xy * z;
     }
-    return settled;
+    // A round already allows for the turn, so what it leaves wrong is the turn squared. With no hold, direction is nothing.
+    let turn = now.xy - way[i].xy;
+    yes = yes && (dot(turn, turn) < 1e-6 || (b.hold == 0.0 && way[i].z > 0.0));
+    way[i] = now;
+}
+/// Speeds straight from the impulses, so momentum is exact. What sticks to the ground is left exactly still.
+fn finish(i: u32, loose: bool) {
+    speed[i] = vec2(0.0);
+    if body[i].mass > 0.0 { if loose { speed[i] = body[i].free - (passed[i] - feel) / body[i].mass; } feel = passed[i]; }
+}
+/// Puts one contact right, as if the others were done.
+var<private> ease_below: f32;
+fn repair(i: u32) {
+    let b = body[i]; if b.mass == 0.0 { return; }
+    let own = 1.0 / b.mass; let ease = own + ease_below;
+    let r = speed[i] - feel + ease * passed[i]; let size = length(r);
+    var now = r / ease; way[i] = vec3(0.0);
+    if size > ease * b.hold { let z = (size - ease * b.hold) / (1.0 + ease * b.drag); way[i] = vec3(r / size, z); now = r * (1.0 - z / size) / ease; }
+    feel = speed[i] - (now - passed[i]) * own; passed[i] = now; ease_below = own;
 }
 
 /// Solves the whole stack at once. What one body gives, its neighbour gets, so contacts never make or lose momentum.
 /// One to three rounds nearly always settle it. If not, contacts are put right one by one before the next round, and an
 /// unsettled end has its impulses weakened if they would leave more motion than there was.
-fn slide(n: u32) {
-    if guess(n) { return; }
-    for (var round = 0u; round < 4u; round++) {
-        fold(n);
-        let settled = unfold(n);
-        // Speeds straight from the impulses, so momentum is exact. What sticks to the ground is left exactly still.
-        var loose = !settled;
-        for (var i = 0u; i < n; i++) {
-            loose = loose || any(way[i] != vec2(0.0));
-            var up = vec2(0.0); if i + 1u < n { up = passed[i + 1u]; }
-            if loose { speed[i] = body[i].free - (passed[i] - up) / body[i].mass; }
-        }
-        if settled { return; }
-        for (var i = 0u; i < n; i++) {
-            let b = body[i]; var ease = 1.0 / b.mass; var below = vec2(0.0);
-            if i > 0u { ease += 1.0 / body[i - 1u].mass; below = speed[i - 1u]; }
-            let r = speed[i] - below + ease * passed[i]; let size = length(r);
-            var now = r / ease; way[i] = vec2(0.0);
-            if size > ease * b.hold { way[i] = r / size; now = (r - way[i] * (size - ease * b.hold) / (1.0 + ease * b.drag)) / ease; }
-            let d = now - passed[i]; passed[i] = now;
-            speed[i] -= d / b.mass;
-            if i > 0u { speed[i - 1u] += d / body[i - 1u].mass; }
-        }
+/// If every contact can bear its load without slipping, nothing moves, exactly.
+fn slide() {
+    feel = vec2(0.0); yes = true;
+    guess(5u); guess(4u); guess(3u); guess(2u); guess(1u); guess(0u);
+    if yes { speed = array<vec2<f32>, 6>(); return; }
+    for (var round = 0u; round < 6u; round++) {
+        feel = vec2(0.0); weigh = vec3(0.0);
+        fold(5u); fold(4u); fold(3u); fold(2u); fold(1u); fold(0u);
+        feel = vec2(0.0); yes = true;
+        unfold(0u); unfold(1u); unfold(2u); unfold(3u); unfold(4u); unfold(5u);
+        let l0 = !yes || way[0].z > 0.0; let l1 = l0 || way[1].z > 0.0; let l2 = l1 || way[2].z > 0.0; let l3 = l2 || way[3].z > 0.0; let l4 = l3 || way[4].z > 0.0;
+        feel = vec2(0.0);
+        finish(5u, l4 || way[5].z > 0.0); finish(4u, l4); finish(3u, l3); finish(2u, l2); finish(1u, l1); finish(0u, l0);
+        if yes { return; }
+        feel = vec2(0.0); ease_below = 0.0;
+        repair(0u); repair(1u); repair(2u); repair(3u); repair(4u); repair(5u);
     }
+    feel = vec2(0.0);
+    finish(5u, true); finish(4u, true); finish(3u, true); finish(2u, true); finish(1u, true); finish(0u, true);
     // Weakening every impulse by the same share keeps them equal and opposite. This is the share at which motion energy
     // is back where it started; below it, energy is lost.
     var along = 0.0; var square = 0.0;
-    for (var i = 0u; i < n; i++) { let d = speed[i] - body[i].free; along -= body[i].mass * dot(body[i].free, d); square += body[i].mass * dot(d, d); }
+    for (var i = 0u; i < 6u; i++) { let d = speed[i] - body[i].free; along -= body[i].mass * dot(body[i].free, d); square += body[i].mass * dot(d, d); }
     let share = clamp(2.0 * along / max(square, 1e-20), 0.0, 1.0);
-    for (var i = 0u; i < n; i++) { speed[i] = mix(body[i].free, speed[i], share); }
+    for (var i = 0u; i < 6u; i++) { speed[i] = mix(body[i].free, speed[i], share); }
 }
 
 /// Six layer speeds: along the face and across it.
@@ -397,7 +432,8 @@ struct Speeds { v: array<vec2<f32>, 6> }
 struct Walk { rests: f32, zs: i32, zt: i32, load: f32, step: f32, sat: f32, cap: f32, give: f32, under: vec2<f32> }
 fn walk(s: Cell, hs: array<i32, 9>, t: Cell, ht: array<i32, 9>) -> Walk {
     let a = burden(s); let b = burden(t);
-    let snow = p.mats[SNOW].rho * f32(s.h[SNOW] + t.h[SNOW]); let water = p.mats[WATER].rho * f32(s.h[WATER] + t.h[WATER]);
+    // What stands on snow presses it down too.
+    let snow = p.mats[SNOW].rho * f32(s.h[SNOW] + t.h[SNOW]) + select(0.0, (stood(s) + stood(t)) / UNIT, s.h[SNOW] + t.h[SNOW] > FILM); let water = p.mats[WATER].rho * f32(s.h[WATER] + t.h[WATER]);
     return Walk(max(1.0 - water / max(snow, 1.0), 0.0), s.rock, t.rock, 0.5 * (a + b), a - b, both_full(s, hs, t, ht), 1e30, 0.0, vec2(0.0));
 }
 
@@ -439,17 +475,26 @@ fn contact(w: ptr<function, Walk>, k: u32, s: Cell, hs: array<i32, 9>, t: Cell, 
     return Body(mass, hold * dt, drag * dt, v);
 }
 
-/// Speeds after a step of all the layers that meet at one face.
-fn touch(s: Cell, hs: array<i32, 9>, t: Cell, ht: array<i32, 9>, free: Speeds) -> Speeds {
-    var w = walk(s, hs, t, ht); var n = 0u; var layer: array<u32, 6>; var out = Speeds();
-    for (var i = 0u; i < N; i++) {
-        let k = next_up(i, w); let b = contact(&w, k, s, hs, t, ht, free.v[k], p.dt);
-        if b.mass > 0.0 { body[n] = b; layer[n] = k; n++; }
+/// Puts layer k in place i of the stack. What slipped last step, by `was`, probably still does. `feel` is the speed below.
+fn stack(i: u32, k: u32, w: ptr<function, Walk>, s: Cell, hs: array<i32, 9>, t: Cell, ht: array<i32, 9>, v: vec2<f32>, was: f32) {
+    let b = contact(w, k, s, hs, t, ht, v, p.dt);
+    body[i] = EMPTY; way[i] = vec3(0.0);
+    if b.mass > 0.0 {
+        let slid = vec2(was, v.y) - feel; let fast = length(slid);
+        way[i] = select(vec3(0.0), vec3(slid / max(fast, 1e-20), fast), slid.x != 0.0);
+        feel += slid; body[i] = b;
     }
-    if n == 0u { return out; }
-    slide(n);
-    for (var i = 0u; i < n; i++) { out.v[layer[i]] = speed[i]; }
-    return out;
+}
+/// Speeds after a step of all the layers that meet at one face.
+fn touch(s: Cell, hs: array<i32, 9>, t: Cell, ht: array<i32, 9>, free: Speeds, was: array<f32, 6>) -> Speeds {
+    var w = walk(s, hs, t, ht); feel = vec2(0.0);
+    stack(0u, 0u, &w, s, hs, t, ht, free.v[0], was[0]); stack(1u, 1u, &w, s, hs, t, ht, free.v[1], was[1]);
+    stack(2u, 2u, &w, s, hs, t, ht, free.v[2], was[2]); stack(3u, 3u, &w, s, hs, t, ht, free.v[3], was[3]);
+    let snow_first = next_up(4u, w) == SNOW;
+    if snow_first { stack(4u, SNOW, &w, s, hs, t, ht, free.v[5], was[5]); stack(5u, WATER, &w, s, hs, t, ht, free.v[4], was[4]); }
+    else { stack(4u, WATER, &w, s, hs, t, ht, free.v[4], was[4]); stack(5u, SNOW, &w, s, hs, t, ht, free.v[5], was[5]); }
+    slide();
+    return Speeds(array(speed[0], speed[1], speed[2], speed[3], select(speed[4], speed[5], snow_first), select(speed[5], speed[4], snow_first)));
 }
 
 @compute @workgroup_size(16, 16)
@@ -457,19 +502,19 @@ fn friction(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l
     let c = cell_of(g, l);
     if c.x < 0 { return; }
     let ex = vec2(1, 0); let ey = vec2(0, 1);
-    let s = stock[at(c)]; let u = star[at(c)]; let hs = held[at(c)];
+    let s = stock[at(c)]; let u = star[at(c)]; let hs = held[at(c)]; let before = vel[at(c)];
     let e = star_at(c + ex); let n = star_at(c - ey); let ne = star_at(c - ey + ex);
     let so = star_at(c + ey); let w = star_at(c - ex); let sw = star_at(c - ex + ey);
     let most = COURANT * p.dx / p.dt;
     var out = Faces(); var free = Speeds();
     if inside(c + ex) {
         for (var k = 0u; k < N; k++) { free.v[k] = vec2(u.x[k], 0.25 * (u.y[k] + e.y[k] + n.y[k] + ne.y[k])); }
-        let r = touch(s, hs, near(c + ex, c), held[at(c + ex)], free);
+        let r = touch(s, hs, near(c + ex, c), held[at(c + ex)], free, before.x);
         for (var k = 0u; k < N; k++) { out.x[k] = clamp(r.v[k].x, -most, most); }
     }
     if inside(c + ey) {
         for (var k = 0u; k < N; k++) { free.v[k] = vec2(u.y[k], 0.25 * (u.x[k] + so.x[k] + w.x[k] + sw.x[k])); }
-        let r = touch(s, hs, near(c + ey, c), held[at(c + ey)], free);
+        let r = touch(s, hs, near(c + ey, c), held[at(c + ey)], free, before.y);
         for (var k = 0u; k < N; k++) { out.y[k] = clamp(r.v[k].x, -most, most); }
     }
     vel[at(c)] = out;
@@ -616,6 +661,202 @@ fn commit(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: 
     // Only ground about to fall asleep needs to leave a note of what its answer rested on.
     if atomicLoad(&tiles[tile_of(c)].calm) + 2u >= p.rest.x { stance[i] = stance_of(s, q); }
     if busy { wake(c); }
+}
+
+// ---- solid things ----
+
+// A thing is weight on top of the columns under it, and nothing more. Whether it stands, sinks or floats is left to the
+// motion law: matter that cannot hold the weight is squeezed out from under it, and water leaves until it floats.
+
+const REACH = 16u;                  // a thing and one cell around it must fit in this many cells
+/// One column under or beside a thing: height above its underside, depth over density of what lies on the rock, whether
+/// that is moving, the most it can press back (Pa), the area it bears on, its slope, whether it keeps a shape of its own, and
+/// how well the thing touches it, 0 to 1.
+struct Prop { top: f32, soft: f32, flows: f32, most: f32, area: f32, slope: vec2<f32>, firm: f32, touch: f32 }
+/// How it holds sideways: friction, stickiness (Pa), viscous drag (Pa s/m) and density if it is a liquid.
+struct Hold { mu: f32, stick: f32, thick: f32, liquid: f32, mass: vec2<f32>, flow: vec2<f32> }
+var<workgroup> props: array<Prop, 256>;
+var<workgroup> holds: array<Hold, 256>;
+var<workgroup> wall: array<atomic<u32>, 4>;   // is there a step too high to ride over: right, left, down, up
+var<workgroup> fall_to: f32;                  // vertical speed after the step
+var<workgroup> spring: vec3<f32>;             // stiffness, damping (both Pa/m), and sag after the last step
+var<workgroup> ease_off: f32;                 // how far the spring was let out this step
+var<workgroup> kick: vec2<f32>;               // change of speed of the loose matter it stands on
+var<workgroup> blow: f32;                     // energy spent on bare rock by a sudden stop, J/m2
+
+/// Pressure of one column once the thing has moved up by `rise`. The spring is only a means to find out which load the
+/// ground can bear. Its sag is taken out of the height that is reported.
+fn presses(a: Prop, rise: f32) -> f32 {
+    let sag = a.top - rise;
+    return select(0.0, clamp(a.touch * (spring.x * sag + spring.y * (sag - spring.z)), 0.0, a.most), sag > 0.0);
+}
+/// The contact law of slide() for a single contact: what a push `w` leaves after it met `hold` and `drag`.
+fn met(w: vec2<f32>, m: f32, hold: f32, drag: f32) -> vec2<f32> {
+    let size = length(w);
+    if size <= hold { return w; }
+    return w / size * (hold + drag * (size - hold) / (m + drag));
+}
+
+@compute @workgroup_size(16, 16)
+fn press(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: vec3<u32>, @builtin(local_invocation_index) j: u32) {
+    let n = g.x; var b = things[n]; let there = b.mass > 0.0;   // no mass: it has been taken away, and only its weight is left to lift
+    let mid = clamp(vec2<i32>(b.at / p.dx), vec2(0), vec2<i32>(p.size) - 1);
+    // Take last step's weight away before putting down this step's.
+    let was = vec2<i32>(vec2(b.spot & 65535u, b.spot >> 16u) + l.xy);
+    var before = 0u;
+    if inside(was) { before = stock[at(was)].kind >> 2u; stock[at(was)].kind &= 3u; }
+    storageBarrier();
+    // Cells whose middle lies under it, or the nearest one if it is smaller than a cell. Its weight always rests on its true area.
+    let lo = vec2<i32>(ceil((b.at - b.half) / p.dx - 0.5)); let hi = max(vec2<i32>(ceil((b.at + b.half) / p.dx - 0.5)) - 1, lo);
+    var first = lo; var last = hi;
+    for (var i = 0u; i < 2u; i++) { if 2.0 * b.half[i] < p.dx { first[i] = mid[i]; last[i] = mid[i]; } }
+    let c = first - 1 + vec2<i32>(l.xy);
+    let whole_area = 4.0 * b.half.x * b.half.y; let count = f32((last.x - first.x + 1) * (last.y - first.y + 1));
+    let mine = there && inside(c) && all(c >= first) && all(c <= last);
+    var a = Prop(-1e6, 0.0, 0.0, 0.0, 0.0, vec2(0.0), 0.0, 1.0); var h = Hold();
+    var s = Cell(); var k = N; let slab = b.mass * p.g / whole_area;
+    if l.x == 0u && l.y < 4u { atomicStore(&wall[l.y], 0u); }
+    workgroupBarrier();
+    if inside(c) {
+        s = near(c, mid); let q = held[at(c)];
+        for (var i = 0u; i < N; i++) { if s.h[i] > FILM { k = i; } }
+        let deep = f32(top(s) - s.rock) * UNIT;
+        // A point narrower than a cell goes through a skin of grains thinner than itself, such as its own chips.
+        if k < MUD && 2.0 * max(b.half.x, b.half.y) < p.dx && deep < min(b.half.x, b.half.y) { k = N; }
+        let ice = k == WATER && strength(WATER, s, q) > 0.0;
+        a.top = f32(top(s) - b.z) * UNIT;
+        if k < N {
+            a.soft = deep / p.mats[k].rho;
+            let v = vel_at(c); let w = vel_at(c - vec2(1, 0)); let n = vel_at(c - vec2(0, 1));
+            a.flows = f32(max(max(abs(v.x[k]), abs(v.y[k])), max(abs(w.x[k]), abs(n.y[k]))) > UNIT * f32(p.rest.z));
+        }
+        if mine {
+            a.area = whole_area / count;
+            a.firm = f32(k == N || k < MUD || k == SNOW || ice);
+            a.most = tall(0.84) * p.rock_pa[s.kind & 3u];
+            if k < N {
+                a.most = 1e30; if k >= MUD && k != SNOW && !ice { a.most = 3.0 * slab; }
+                h.mu = p.mats[k].mu; h.stick = p.mats[k].yield_pa + strength(k, s, q);
+                if k < MUD { h.mu *= wet_grip(full(s, q[SOAK], q[CEMENT])); }
+                if p.mats[k].mu == 0.0 && !ice { h.liquid = p.mats[k].rho; h.thick = 3.0 * p.mats[k].eta / max(f32(s.h[k]) * UNIT, 1e-3); }
+                if ice { h.mu = 0.05; }
+                // Only running tiles can be pushed along; the rest stands for the ground.
+                if tiles[tile_of(c)].stamp == awake.clock {
+                    let e = c + vec2(1, 0); let d = c + vec2(0, 1); let unit = 0.5 * p.mats[k].rho * UNIT * p.dx * p.dx;
+                    if inside(e) { h.mass.x = unit * f32(s.h[k] + stock[at(e)].h[k]); h.flow.x = vel[at(c)].x[k]; }
+                    if inside(d) { h.mass.y = unit * f32(s.h[k] + stock[at(d)].h[k]); h.flow.y = vel[at(c)].y[k]; }
+                }
+            }
+            // Slope of what it stands on. Counting the neighbours outside gives what presses on its sides too, and makes
+            // this exactly the push that the motion law gives the matter. A step in the rock is not a slope, and a steep side of
+            // loose ground leans on it no harder than a slope it can keep.
+            for (var i = 0u; i < 2u; i++) {
+                var o = vec2(0); o[i] = 1; var z = vec2(top(s));
+                for (var e = 0u; e < 2u; e++) {
+                    let d = c + select(-o, o, e == 1u); if !inside(d) { continue; }
+                    let t = near(d, mid); let most = i32(0.6 * p.dx / UNIT); let step = solid_top(t) - solid_top(s) + t.h[SNOW] - s.h[SNOW];
+                    if abs(t.rock - s.rock) < most { z[e] = top(t) - step + clamp(step, -most, most); }
+                }
+                a.slope[i] = f32(z.y - z.x) * UNIT / (2.0 * p.dx);
+            }
+        } else if all(c <= last + 1) && f32(solid_top(s) - b.z) * UNIT > 0.6 * p.dx {
+            let row = c.y >= first.y && c.y <= last.y; let line = c.x >= first.x && c.x <= last.x;
+            if row { atomicStore(&wall[select(1u, 0u, c.x > last.x)], 1u); }
+            if line { atomicStore(&wall[select(3u, 2u, c.y > last.y)], 1u); }
+        }
+    }
+    props[j] = a; holds[j] = h;
+    workgroupBarrier();
+    if j == 0u && there {
+        // The stiffest spring that the matter in and around the footprint can follow, and just enough damping to stop it
+        // without a bounce. Where matter flows the two share that limit, or they would shake each other. One spring for
+        // the whole thing: if each column had its own, thinning ground would stiffen it and make energy.
+        var soft = 0.0; var flows = false;
+        for (var i = 0u; i < 256u; i++) { soft = max(soft, props[i].soft); flows = flows || (props[i].area * props[i].flows > 0.0); }
+        let stiff = min(0.12 * (p.dx / p.dt) * (p.dx / p.dt) / max(soft, 1e-9), 1e9);
+        var damp = 2.0 * sqrt(stiff * b.mass / whole_area) / p.dt; if flows { damp = min(damp, stiff); }
+        // When the ground around changes, the spring keeps its load, not its length.
+        var kept = 1.0; if b.stiff > 0.0 { kept = b.stiff / stiff; }
+        ease_off = b.give * (1.0 - kept); b.stiff = stiff; spring = vec3(stiff, damp, b.give * kept);
+        for (var i = 0u; i < 256u; i++) { props[i].top -= ease_off; }
+        // It is stiff and stays level, so on ground that keeps a shape it rests on the high points. Liquids level themselves.
+        var high_point = -1e6;
+        for (var i = 0u; i < 256u; i++) { if props[i].area > 0.0 { high_point = max(high_point, props[i].top); } }
+        for (var i = 0u; i < 256u; i++) { if props[i].firm > 0.0 { props[i].touch = clamp(1.0 - (high_point - props[i].top) / (0.5 * p.dx), 0.0, 1.0); } }
+        // Vertical: the one speed at which its weight, its push and the ground agree. More speed down always meets more resistance.
+        let free = b.speed.z + (b.push.z / b.mass - p.g) * p.dt;
+        var low = free; var high = free;
+        for (var i = 0u; i < 256u; i++) { if props[i].area > 0.0 { high = max(high, props[i].top / p.dt); } }
+        for (var r = 0u; r < 26u; r++) {
+            let v = 0.5 * (low + high); var lift = 0.0;
+            for (var i = 0u; i < 256u; i++) { lift += presses(props[i], v * p.dt) * props[i].area; }
+            if b.mass * (v - free) < lift * p.dt { low = v; } else { high = v; }
+        }
+        fall_to = high;
+        // A blow is over long before the step is, so its force never shows. Its energy does.
+        var bare = 0.0; for (var i = 0u; i < 256u; i++) { if props[i].soft == 0.0 && presses(props[i], high * p.dt) > 0.0 { bare += props[i].area; } }
+        blow = 0.0; if bare > 0.0 && b.speed.z < 0.0 { blow = max(0.5 * b.mass * (b.speed.z * b.speed.z - high * high) / bare, 0.0); }
+        // Sideways: first against loose matter, which is pushed along, then against bare rock.
+        var force = b.push.xy; var hold = 0.0; var firm = 0.0; var drag = 0.0; var mass = vec2(0.0); var flow = vec2(0.0); var sag = 0.0; var total = 0.0;
+        for (var i = 0u; i < 256u; i++) {
+            let a = props[i]; if a.area == 0.0 { continue; }
+            let pa = presses(a, high * p.dt); if pa == 0.0 { continue; }
+            let h = holds[i]; force -= pa * a.area * a.slope; total += pa * a.area;
+            sag += pa * a.area * (a.top - high * p.dt);
+            let draft = select(0.0, pa / (max(h.liquid, 1.0) * p.g), h.liquid > 0.0); let side = 2.0 * (b.half.x + b.half.y) * draft / count;
+            let grip = (min(b.grip, select(h.mu, b.grip, h.stick > 0.0)) * pa) * f32(h.liquid == 0.0);
+            let holds_here = min(grip, h.mu * pa + h.stick) * a.area + select(0.0, h.stick * (a.area + 2.0 * side), h.liquid > 0.0);
+            if min(h.mass.x, h.mass.y) > 0.0 {
+                hold += holds_here; mass += h.mass; flow += h.mass * h.flow;
+                drag += h.thick * a.area + 0.25 * h.liquid * side * length(b.speed.xy - h.flow);
+            } else { firm += select(holds_here, b.grip * pa * a.area, h.stick + h.mu == 0.0 && h.liquid == 0.0); }
+        }
+        var v = b.speed.xy + force / b.mass * p.dt; kick = vec2(0.0);
+        if min(mass.x, mass.y) > 0.0 {
+            let m = 1.0 / (1.0 / b.mass + 1.0 / min(mass.x, mass.y));
+            let give = met((v - flow / mass) * m, m, hold * p.dt, drag * p.dt);
+            v -= give / b.mass; kick = give / mass;
+        }
+        v -= met(v * b.mass, b.mass, firm * p.dt, 0.0) / b.mass;
+        // A step too high to ride over stops it. It must be pushed or lifted over.
+        if (v.x > 0.0 && atomicLoad(&wall[0]) == 1u && b.at.x + b.half.x + v.x * p.dt > (f32(last.x) + 1.5) * p.dx) || (v.x < 0.0 && atomicLoad(&wall[1]) == 1u && b.at.x - b.half.x + v.x * p.dt < (f32(first.x) - 0.5) * p.dx) { v.x = 0.0; }
+        if (v.y > 0.0 && atomicLoad(&wall[2]) == 1u && b.at.y + b.half.y + v.y * p.dt > (f32(last.y) + 1.5) * p.dx) || (v.y < 0.0 && atomicLoad(&wall[3]) == 1u && b.at.y - b.half.y + v.y * p.dt < (f32(first.y) - 0.5) * p.dx) { v.y = 0.0; }
+        b.speed = vec3(v, high); b.bears = total; b.give = select(0.0, sag / max(total, 1e-9), total > 0.0);
+        b.at = clamp(b.at + v * p.dt, b.half, vec2<f32>(p.size) * p.dx - b.half);
+    }
+    workgroupBarrier();
+    var chip = 0.0; var weight = 0u;
+    if mine {
+        let now = props[j]; let pa = presses(now, fall_to * p.dt);
+        weight = min(u32(pa * a.area / (p.g * p.dx * p.dx) * 4.0 + 0.5), 0x3fffffffu);
+        stock[at(c)].kind |= weight << 2u;
+        if h.mass.x > 0.0 { vel[at(c)].x[k] += kick.x; }
+        if h.mass.y > 0.0 { vel[at(c)].y[k] += kick.y; }
+        // Pressed harder than it can bear, bare rock breaks as deep as the thing went in: 2 rock to 3 rubble. A blow goes
+        // as deep as its energy lasts, less what the rock takes up as a spring (it is about 400 times stiffer than strong).
+        if k == N && pa > 0.0 {
+            chip = max(blow / now.most - sqrt(now.area) / 800.0, 0.0);
+            if pa >= now.most { chip = max(chip, now.top - fall_to * p.dt - now.most / spring.x); }
+        }
+        if k == N && chip > 0.0 {
+            let d = min(i32(chip * a.area / (p.dx * p.dx) / UNIT) / 2, s.rock / 2);
+            if d > 0 { stock[at(c)].rock -= 2 * d; stock[at(c)].h[RUBBLE] += 3 * d; book(CRACKED, u32(d)); wake(c); }
+        }
+    }
+    props[j].area = select(0.0, chip, k == N);
+    if weight > 0u && length(kick) > UNIT * f32(p.rest.z) { wake(c); }
+    storageBarrier(); workgroupBarrier();
+    // A changed weight can move sleeping ground.
+    if inside(was) && abs(i32(before) - i32(stock[at(was)].kind >> 2u)) > i32(before / 64u) + 1 { wake(was); }
+    if j == 0u && !there { things[n].spot = 0xffffffffu; }
+    if j == 0u && there {
+        // Broken rock does not spring back, so the thing starts again from the new surface.
+        var deep = 0.0; for (var i = 0u; i < 256u; i++) { deep = max(deep, props[i].area); }
+        let now = clamp(vec2<i32>(b.at / p.dx), vec2(0), vec2<i32>(p.size) - 1);
+        b.z += i32(round((fall_to * p.dt + deep + ease_off) / UNIT)) + (tiles[tile_of(mid)].ground - tiles[tile_of(now)].ground) * 1000000;
+        b.spot = u32(max(first.x - 1, 0)) | (u32(max(first.y - 1, 0)) << 16u);
+        things[n] = b;
+    }
 }
 
 // ---- slow changes: heat, drying, minerals, healing. One tile in SLOW per step ----
@@ -807,7 +1048,7 @@ fn stirs(s: Cell, hs: array<i32, 9>, t: Cell, ht: array<i32, 9>) -> bool {
     if s.rock - solid_top(t) > stands(s.kind) + 1 || t.rock - solid_top(s) > stands(t.kind) + 1 { return true; }
     let soggy = 0.4 * p.mats[WATER].rho * both_full(s, hs, t, ht); let dt = p.dt * f32(SLOW); let fall = p.g * dt / p.dx * UNIT;
     let both = s.h[LAVA] + t.h[LAVA] > 0 && s.h[MUD] + t.h[MUD] > 0;
-    var above = 0.0; var zs = top(s); var zt = top(t); var free = Speeds();
+    var above = (stood(t) - stood(s)) / UNIT; var zs = top(s); var zt = top(t); var free = Speeds();
     for (var i = 0u; i < N; i++) {
         let k = N - 1u - i; let rho = p.mats[k].rho + select(0.0, soggy, k < MUD);
         zs -= s.h[k]; zt -= t.h[k];
@@ -888,7 +1129,7 @@ fn edit(@builtin(global_invocation_id) id: vec3<u32>) {
     q[WARM] += e.warm;
     if e.warm > 0 { book(HEAT_IN, u32(e.warm)); } else { book(HEAT_OUT, u32(-e.warm)); }
     if e.bond != -1 { q[BOND] = e.bond; }
-    if e.kind >= 0 { s.kind = u32(e.kind); }
+    if e.kind >= 0 { s.kind = (s.kind & ~3u) | u32(e.kind); }
     stock[e.cell] = s; held[e.cell] = q;
     wake(vec2<i32>(vec2(e.cell % p.size.x, e.cell / p.size.x)));
 }

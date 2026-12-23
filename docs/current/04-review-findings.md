@@ -50,7 +50,7 @@ Sand sliding at 1.9 m/s used to leave the snow on top of it hanging still. Every
 
 ## Next, in order
 
-1. Win back the time contacts cost when everything moves.
+1. ~~Win back the time contacts cost when everything moves.~~ Done ([07](07-execution.md)). Solid things, asked for since, are built ([06](06-solid-things.md)).
 2. Compare erosion with a published experiment.
 3. Store loose layers only for awake tiles, to cut memory.
 4. Prototype one case the layers cannot hold, such as a lava crust over flowing lava, and move matter there and back with nothing lost.
