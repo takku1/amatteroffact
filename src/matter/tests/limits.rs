@@ -37,15 +37,32 @@ fn heights_that_do_not_fit_are_refused() { units(3000.0); }
 
 /// 100 m of lava used to start at 663 C, because its heat did not fit, and froze at once.
 #[test]
+fn deep_lava_keeps_its_heat() {
+    for deep in [1.0, 60.0, 100.0, 380.0] {
+        let p = Params::new(16, 16, 1.0);
+        let w = World::new(gpu(), p, &[Column { rock: units(1.0), h: [0, 0, 0, units(deep), 0, 0], kind: 0 }; 256]);
+        let book = w.heat_book(gpu());
+        w.run(gpu(), &[], &[], 640);
+        let (c, q) = (w.columns(gpu())[0], w.held(gpu())[0]);
+        // It radiates for ten looks; the sky takes the same from any depth.
+        let k = 1150.0f64 + 273.0; let lost = 0.6 * 5.67e-8 * (k.powi(4) - 283.0f64.powi(4)) * 640.0 / 120.0;
+        let want = 1150.0 - lost / (2700.0 * 1200.0 * deep);
+        println!("lava {deep} m deep after 5 s: {:.4} C, exact {want:.4}", lava_c(&p, c.h[LAVA], q[HOT]));
+        assert!(c.h[LAVA] == units(deep) && (lava_c(&p, c.h[LAVA], q[HOT]) - want).abs() < 0.01);
+        assert_eq!(w.heat_book(gpu()), book);
+    }
+}
+
+#[test]
 #[should_panic(expected = "more heat than a column can count")]
 fn lava_too_deep_to_count_is_refused() {
-    World::new(gpu(), Params::new(16, 16, 1.0), &[Column { rock: units(1.0), h: [0, 0, 0, units(100.0), 0, 0], kind: 0 }; 256]);
+    World::new(gpu(), Params::new(16, 16, 1.0), &[Column { rock: units(1.0), h: [0, 0, 0, units(500.0), 0, 0], kind: 0 }; 256]);
 }
 
 /// Lava that piles up while running cannot be refused, so it is reported before the count wraps round.
 #[test]
 fn lava_that_grows_too_deep_is_reported() {
-    let w = World::new(gpu(), Params::new(16, 16, 1.0), &[Column { rock: units(1.0), h: [0, 0, 0, units(45.0), 0, 0], kind: 0 }; 256]);
+    let w = World::new(gpu(), Params::new(16, 16, 1.0), &[Column { rock: units(1.0), h: [0, 0, 0, units(385.0), 0, 0], kind: 0 }; 256]);
     let pour = w.edits(gpu(), &(0..256).map(|i| Edit::new(i).with(LAVA, 0.1)).collect::<Vec<_>>());
     w.run(gpu(), &[], &[&pour], 20);
     assert_eq!(w.ledger(gpu()).strained, 0);
@@ -78,10 +95,8 @@ fn sleeping_ground_cannot_be_fooled() {
     }
 }
 
-/// KNOWN FAULT. Snow on sliding sand should ride with it: its friction could speed it up at 4.4 m/s2 and the sand
-/// only gains 1.9. But every layer brakes against the fixed ground, not the layer below, so the snow hangs still.
+/// Snow on sliding sand rides with it: its friction could speed it up at 4.4 m/s2 and the sand only gains 1.9.
 #[test]
-#[ignore = "known fault: layers do not drag each other"]
 fn snow_rides_on_sliding_sand() {
     let mut p = Params::new(256, 16, 0.1);
     p.air_c = -5.0;

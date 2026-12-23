@@ -1,4 +1,5 @@
 //! `matter bench` times worlds of up to 16.8 million columns.
+//! `matter profile` times every GPU pass of a step.
 //! `matter island [folder]` runs every material in one scene and saves pictures.
 
 use matter::*;
@@ -10,8 +11,9 @@ fn main() {
     println!("{}", gpu.name);
     match args.first().map(String::as_str) {
         Some("bench") => bench(&gpu),
+        Some("profile") => profile(&gpu),
         Some("island") => island(&gpu, args.get(1).map_or(".", |s| s)),
-        _ => println!("usage: matter bench | matter island [folder]"),
+        _ => println!("usage: matter bench | matter profile | matter island [folder]"),
     }
 }
 
@@ -22,6 +24,24 @@ fn time(gpu: &Gpu, w: &World, every: &[&Edits]) -> f64 {
     let mut t: Vec<f64> = (0..9).map(|_| { let s = Instant::now(); w.run(gpu, &[], every, 32); gpu.wait(); s.elapsed().as_secs_f64() * 1e3 / 32.0 }).collect();
     t.sort_by(f64::total_cmp);
     t[4]
+}
+
+/// Two worlds: a million busy columns, and 1 km2 with a quarter awake or none.
+fn profile(gpu: &Gpu) {
+    let busy = { let n = 1024u32; let mut p = Params::new(n, n, 0.1); p.rest[0] = u32::MAX;
+        World::new(gpu, p, &(0..n * n).map(|i| { let (x, y) = ((i % n) as f64 * 0.1, (i / n) as f64 * 0.1); let b = 0.2 * (x * 0.9).sin() * (y * 0.7).cos();
+            Column { rock: units(1.0 + b), h: [0.1, 0.3 + b, 0.2, 0.2, 0.5 - b, 0.2].map(units), kind: 0 } }).collect::<Vec<_>>()) };
+    let n = 4096u32;
+    let big = World::new(gpu, Params::new(n, n, 0.25), &vec![Column { rock: units(1.0), h: [0.1, 0.3, 0.2, 0.0, 0.5, 0.0].map(units), kind: 0 }; (n * n) as usize]);
+    let poke = big.edits(gpu, &(0..4096).map(|i| Edit::new((i / 64 * SIDE + 8) * n + i % 64 * SIDE + 8)).collect::<Vec<_>>());
+    for (name, w, every) in [("1.0 M columns, all six layers moving", &busy, vec![]), ("16.8 M columns, 1.1 M awake", &big, vec![&poke]), ("16.8 M columns, asleep", &big, vec![])] {
+        w.run(gpu, &[], &every, 192);
+        gpu.wait();
+        let mut t = w.profile(gpu, &every, 640);
+        t.push(("TOTAL", (0..640).map(|i| t.iter().map(|p| p.1[i]).sum()).collect()));
+        println!("{name}: ms per step, median / 95% / 99% / worst of 640");
+        for (pass, mut v) in t { v.sort_by(f64::total_cmp); println!("  {pass:9} {:.4} / {:.4} / {:.4} / {:.4}", v[320], v[608], v[633], v[639]); }
+    }
 }
 
 fn bench(gpu: &Gpu) {
@@ -92,7 +112,7 @@ fn save(gpu: &Gpu, w: &World, path: &str) {
         let (x, y) = (px / 4, py / 4);
         let i = (y * n + x) as usize;
         let mut rgb = if c[i].kind == 3 { [150.0, 105.0, 85.0] } else { [95.0, 92.0, 95.0] };
-        let hot = q[i][HOT] as f64 * 100.0 / (2700.0 * 1200.0 * metres(c[i].h[LAVA].max(1)));
+        let hot = lava_c(&w.params, c[i].h[LAVA], q[i][HOT]);
         let glow = ((hot - 1000.0) / 150.0).clamp(0.0, 1.0);
         let paint = [([135.0, 120.0, 110.0], 0.05), ([222.0, 196.0, 135.0], 0.03), ([98.0, 70.0, 45.0], 0.03), ([200.0 + 55.0 * glow, 40.0 + 150.0 * glow, 20.0], 0.02), ([40.0, 105.0, 165.0], 0.5), ([245.0, 248.0, 255.0], 0.05)];
         for (k, (ink, full)) in paint.iter().enumerate() {

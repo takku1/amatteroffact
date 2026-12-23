@@ -5,6 +5,10 @@
 //! units, so mass and heat are exact. Ground sleeps for as long as the motion law would leave it still.
 //! See `docs/current/01-matter-engine.md`.
 
+
+
+pub mod contact;
+
 use bytemuck::{Pod, Zeroable};
 use wgpu::util::DeviceExt;
 
@@ -17,7 +21,7 @@ pub const WATER: usize = 4;
 pub const SNOW: usize = 5;
 
 /// What each column holds besides its layers, in the order `World::held` returns it.
-/// Lava heat; water heat (below zero means ice), both in 100 J/m2.
+/// Lava heat above its melting point; water heat (below zero means ice), both in 100 J/m2.
 pub const HOT: usize = 0;
 pub const WARM: usize = 1;
 /// Sand carried by open water, and rock dissolved in it.
@@ -118,10 +122,12 @@ pub fn bonded(b: u8) -> i32 { assert!(b < 255, "255 in every byte means leave al
 /// Everything booked so far, in units (heat in 100 J/m2). Rock is entry 6.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Ledger { pub added: [i64; 7], pub taken: [i64; 7], pub steam: i64, pub heat_in: i64, pub heat_out: i64, pub melted: i64, pub frozen: i64, pub cracked: i64,
-    /// Column-steps spent close to the largest number that fits: 1900 m above the floor, or 51 m of fresh lava. Should be 0.
+    /// Column-steps spent close to the largest number that fits: 1600 m above the floor, or 390 m of fresh lava. Should be 0.
     pub strained: i64 }
 
-fn lava_heat(p: &Params, h: i32, c: f64) -> f64 { c * p.mats[LAVA].rho as f64 * 1200.0 * metres(h) / 100.0 }
+/// Where lava turns to rock, C.
+pub const SOLID_C: f64 = 1000.0;
+fn lava_heat(p: &Params, h: i32, c: f64) -> f64 { (c - SOLID_C) * p.mats[LAVA].rho as f64 * 1200.0 * metres(h) / 100.0 }
 
 pub struct Edits { bind: wgpu::BindGroup, len: u32 }
 
@@ -133,14 +139,15 @@ impl Gpu {
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::HighPerformance, ..Default::default() })).expect("no GPU");
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-            required_limits: adapter.limits(), ..Default::default() }, None)).expect("no device");
+            required_limits: adapter.limits(), required_features: adapter.features() & wgpu::Features::TIMESTAMP_QUERY, ..Default::default() }, None)).expect("no device");
         let info = adapter.get_info();
         Gpu { device, queue, name: format!("{} ({:?})", info.name, info.backend) }
     }
 
     pub fn wait(&self) { self.device.poll(wgpu::Maintain::Wait); }
 
-    fn read<T: Pod>(&self, from: &wgpu::Buffer) -> Vec<T> {
+    /// Copies a whole buffer back from the GPU.
+    pub fn read<T: Pod>(&self, from: &wgpu::Buffer) -> Vec<T> {
         let to = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: None, size: from.size(), usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         let mut e = self.device.create_command_encoder(&Default::default());
@@ -167,6 +174,9 @@ pub struct World {
     buffers: Vec<wgpu::Buffer>,
 }
 
+/// Temperature of lava `h` deep that holds `hot`, C.
+pub fn lava_c(p: &Params, h: i32, hot: i32) -> f64 { SOLID_C + hot as f64 * 100.0 / (p.mats[LAVA].rho as f64 * 1200.0 * metres(h.max(1))) }
+
 impl World {
     /// Lava in `columns` starts at 1150 C, everything else cold.
     pub fn new(gpu: &Gpu, params: Params, columns: &[Column]) -> Self {
@@ -186,7 +196,7 @@ impl World {
         let wide = (params.size[0] / SIDE) as usize;
         assert!((0..tiles).all(|t| (t % wide + 1 == wide || floors[t].abs_diff(floors[t + 1]) <= 500) && (t + wide >= tiles || floors[t].abs_diff(floors[t + wide]) <= 500)), "floors of neighbouring tiles may differ by at most 500 m");
         assert!(columns.iter().all(|c| c.rock as i64 + c.h.iter().map(|&a| a as i64).sum::<i64>() <= 1_600_000_000), "a column may reach at most 1600 m above its floor");
-        assert!(columns.iter().all(|c| lava_heat(&params, c.h[LAVA], 1150.0) < 1.9e9), "lava this deep holds more heat than a column can count (51 m at 1150 C)");
+        assert!(columns.iter().all(|c| lava_heat(&params, c.h[LAVA], 1150.0) < 1.9e9), "lava this deep holds more heat than a column can count (390 m at 1150 C)");
         let asleep: Vec<[i32; 3]> = floors.iter().map(|&f| [0, 0, f]).collect();
         let slot = |i: u32, ty| wgpu::BindGroupLayoutEntry { binding: i, visibility: wgpu::ShaderStages::COMPUTE, count: None,
             ty: wgpu::BindingType::Buffer { ty, has_dynamic_offset: false, min_binding_size: None } };
@@ -251,21 +261,49 @@ impl World {
         pass.dispatch_workgroups(l.len.div_ceil(64), 1, 1);
     }
 
+    /// Every dispatch of one step, in order. `None` means as many groups as there are tiles awake.
+    fn passes(&self) -> Vec<(&'static str, Option<[u32; 2]>)> {
+        let [x, y] = self.params.size.map(|s| s / SIDE);
+        let (all, blocks) = ((x * y).div_ceil(256), [x.div_ceil(8), y.div_ceil(8)]);
+        let every = Some([all.min(255), all.div_ceil(255)]);
+        let mut list = vec![("reset", Some([1, 1])), ("gather", every), ("age", every), ("aim", Some([1, 1]))];
+        list.extend(AWAKE.map(|name| (name, None)));
+        list.extend([("warm", Some([256, (x * y).div_ceil(64).div_ceil(256)])), ("seep", Some(blocks)), ("doze", Some(blocks))]);
+        list
+    }
+    fn dispatch(&self, pass: &mut wgpu::ComputePass, name: &str, groups: Option<[u32; 2]>) {
+        pass.set_pipeline(&self.pipes[name]);
+        match groups { Some([x, y]) => pass.dispatch_workgroups(x, y, 1), None => pass.dispatch_workgroups_indirect(&self.aimed, 0) }
+    }
     fn step(&self, pass: &mut wgpu::ComputePass) {
-        let tiles = self.params.size[0] / SIDE * (self.params.size[1] / SIDE);
-        let all = tiles.div_ceil(256);
         pass.set_bind_group(0, &self.bind, &[]);
-        let mut go = |name: &str, x: u32, y: u32| { pass.set_pipeline(&self.pipes[name]); pass.dispatch_workgroups(x, y, 1); };
-        go("reset", 1, 1);
-        go("gather", all.min(255), all.div_ceil(255));
-        go("age", all.min(255), all.div_ceil(255));
         pass.set_bind_group(1, &self.aim, &[]);
-        pass.set_pipeline(&self.pipes["aim"]);
-        pass.dispatch_workgroups(1, 1, 1);
-        for name in AWAKE { pass.set_pipeline(&self.pipes[name]); pass.dispatch_workgroups_indirect(&self.aimed, 0); }
-        pass.set_pipeline(&self.pipes["warm"]);
-        pass.dispatch_workgroups(256, tiles.div_ceil(64).div_ceil(256), 1);
-        for name in ["seep", "doze"] { pass.set_pipeline(&self.pipes[name]); pass.dispatch_workgroups((self.params.size[0] / SIDE).div_ceil(8), (self.params.size[1] / SIDE).div_ceil(8), 1); }
+        for (name, groups) in self.passes() { self.dispatch(pass, name, groups); }
+    }
+
+    /// Runs `steps` steps and times every GPU pass of each, in ms. Slower than `run`, which lets passes share set-up.
+    pub fn profile(&self, gpu: &Gpu, every: &[&Edits], steps: u32) -> Vec<(&'static str, Vec<f64>)> {
+        assert!(gpu.device.features().contains(wgpu::Features::TIMESTAMP_QUERY), "this GPU cannot time passes");
+        let list = self.passes(); let n = 2 * list.len() as u32;
+        let set = gpu.device.create_query_set(&wgpu::QuerySetDescriptor { label: None, ty: wgpu::QueryType::Timestamp, count: n });
+        let to = gpu.device.create_buffer(&wgpu::BufferDescriptor { label: None, size: n as u64 * 8, usage: wgpu::BufferUsages::QUERY_RESOLVE | wgpu::BufferUsages::COPY_SRC, mapped_at_creation: false });
+        let mut out: Vec<_> = list.iter().map(|&(name, _)| (name, vec![])).collect();
+        for _ in 0..steps {
+            let mut e = gpu.device.create_command_encoder(&Default::default());
+            if !every.is_empty() { let mut pass = e.begin_compute_pass(&Default::default()); for l in every { self.apply(&mut pass, l); } }
+            for (i, &(name, groups)) in list.iter().enumerate() {
+                let i = 2 * i as u32;
+                let mut pass = e.begin_compute_pass(&wgpu::ComputePassDescriptor { label: None, timestamp_writes: Some(wgpu::ComputePassTimestampWrites { query_set: &set, beginning_of_pass_write_index: Some(i), end_of_pass_write_index: Some(i + 1) }) });
+                pass.set_bind_group(0, &self.bind, &[]);
+                pass.set_bind_group(1, &self.aim, &[]);
+                self.dispatch(&mut pass, name, groups);
+            }
+            e.resolve_query_set(&set, 0..n, &to, 0);
+            gpu.queue.submit([e.finish()]);
+            let t: Vec<u64> = gpu.read(&to);
+            for (o, t) in out.iter_mut().zip(t.chunks(2)) { o.1.push(t[1].saturating_sub(t[0]) as f64 * gpu.queue.get_timestamp_period() as f64 * 1e-6); }
+        }
+        out
     }
 
     pub fn columns(&self, gpu: &Gpu) -> Vec<Column> { gpu.read(&self.buffers[0]) }
@@ -300,7 +338,8 @@ impl World {
         m
     }
 
-    /// Heat on hand less every heat movement booked. Never changes.
+    /// Heat on hand less every heat movement booked. Never changes. Lava's heat is counted above its melting point;
+    /// the rest is a fixed amount for each unit of lava, so the mass book already covers it.
     pub fn heat_book(&self, gpu: &Gpu) -> i64 {
         let l = self.ledger(gpu);
         self.held(gpu).iter().map(|q| q[HOT] as i64 + q[WARM] as i64 + q[THAW] as i64).sum::<i64>() - l.heat_in + l.heat_out + 99 * l.melted + 2257 * l.steam - 108 * l.frozen

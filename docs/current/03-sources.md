@@ -14,6 +14,8 @@
 | [Snow fracture, Gaume et al. 2018](https://link.springer.com/10.1038/s41467-018-05181-w) | One model from solid to flowing | Summary |
 | [WarpFlow, 2026](https://egusphere.copernicus.org/preprints/2026/egusphere-2026-5446/) | Skipping quiet tiles on large floods | Read in part |
 | [Layered shallow water with exchange, Audusse and others](https://arxiv.org/pdf/0901.3887) | Drag between layers solved all at once | Summary |
+| [Two-layer avalanche model, Fernández-Nieto et al. 2008](https://www.ipgp.fr/~mangeney/nietosubmarine2008.pdf) | Layered flow with dry friction | Summary |
+| [Contact solvers and unequal masses, 2021](https://air.unipr.it/retrieve/e177fbc7-51f0-50b0-e053-d805fe0adaee/IJNME_admm_2021.pdf) | Why one contact at a time converges badly | Summary |
 | [Tencent patent application US 2024/0338503](https://patents.justia.com/patent/20240338503) | Closest filed work | Summary; claims not read |
 | [Erosion rates, US Bureau of Reclamation](https://www.usbr.gov/damsafety/risk/BestPractices/Chapters/D1-ErosionOfRockAndSoil.pdf) | Wear rates; sand is poorly measured | Rate table |
 

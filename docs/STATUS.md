@@ -2,9 +2,11 @@
 
 **Last updated:** 23 December 2026
 
-**Current phase:** Working prototype. All 29 tests pass; one more records a known fault and is skipped.
+**Main goal:** The ground is matter, not one solid hitbox. Whether you stand, sink, wade, swim, dig or chip must come from the material's properties and its state at that moment (wet, frozen, loose, cemented), never from a surface type.
 
-**Active focus:** Making layers drag each other ([04](current/04-review-findings.md#known-fault-layers-do-not-drag-each-other)), then ground temperature.
+**Current phase:** Working prototype. All 42 tests pass; one more records a known fault and is skipped.
+
+**Active focus:** Layers now drag each other ([05](current/05-contacts.md)). Next: win back the time it costs when everything moves, then compare erosion with an experiment.
 
 ## Architecture summary
 
@@ -18,6 +20,8 @@
 | 23 Dec 2026 | Best quality at 120 fps, 2 ms for physics | Your call |
 | 23 Dec 2026 | Shared bookkeeping, separate laws | One strength number does not fit every material ([02](current/02-mechanisms.md)) |
 | 23 Dec 2026 | Sleeping ground is checked with the motion law itself, not with thresholds on strength | The thresholds missed a friction change and were fooled by healing ([04](current/04-review-findings.md)) |
+| 23 Dec 2026 | All layers at a face are solved together, with equal and opposite pushes | Braking against the ground lost momentum. Other methods were further off ([05](current/05-contacts.md#methods-compared)) |
+| 23 Dec 2026 | Four solver rounds kept, although three are faster | Correct answers before speed |
 | 23 Dec 2026 | Each tile has a floor height | Land can be any height; sea-level results are the same bits |
 | 23 Dec 2026 | Rounding is spread evenly in time, not random | Random rounding errors piled up like a random walk |
 | 23 Dec 2026 | Skip deep compaction of sand and pressure melting | Under 2% and 0.01 °C at game depths ([02](current/02-mechanisms.md#not-worth-it-at-this-scale)) |
@@ -25,8 +29,9 @@
 
 ## Open problems
 
-1. **Layers do not drag each other.** Snow on sliding sand stays where it was.
-2. **Little budget left:** 1.77 to 1.93 of 2 ms with 1.1 million columns awake.
+0. **Nothing can stand on or push the ground yet.** The engine has the strengths and weights this needs, but no body that feels them or presses back. The main goal depends on it.
+1. **Over budget when everything moves:** 2.3 to 2.8 ms for 1.0 million columns, from 1.6. With 1.1 million awake out of 16.8 it is 1.83 to 2.02 of 2 ms, and slow steps go over.
+2. **Lava on mud turns square on coarse cells** ([05](current/05-contacts.md#known-faults-and-limits)).
 3. **Memory:** 308 bytes per column. Giving most of it only to awake tiles is not built.
 4. **Erosion** has not been compared with an experiment.
 5. **Open sea** never sleeps.
@@ -46,4 +51,5 @@ Moved to `docs/archive/2026-12-23-before-matter-engine/`, which is kept locally 
 | [01 Matter engine](current/01-matter-engine.md) | What it is, proof, speed, limits. **Start here** |
 | [02 Mechanisms](current/02-mechanisms.md) | Every physical effect: built, next, or not worth it |
 | [04 Review findings](current/04-review-findings.md) | The outside review, tested claim by claim: fixed, open, declined |
+| [05 Contacts](current/05-contacts.md) | How layers drag each other: rule, method, proof, cost, faults |
 | [03 Sources](current/03-sources.md) | What was read, and how closely |
