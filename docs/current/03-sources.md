@@ -1,0 +1,22 @@
+# 03 Sources
+
+**Read** means the relevant passage. **Summary** means only a search result's description, so check it before relying on it. The wider list on games, rendering and particles is in the local archive (not in this repository).
+
+| Source | Used for | How read |
+|---|---|---|
+| [Cemented sand, Almajed et al. 2019](https://pmc.ncbi.nlm.nih.gov/articles/PMC6362242) | Strength against cement content | Read; its literature figure was not readable |
+| [Damp sand cohesion, 2026](https://reference-global.com/article/10.2478/acee-2026-0018?tab=article) | Damp strength, 2.5 to 7 kPa | Table, through a summary |
+| [Sand and water on height fields, Su et al. 2023](https://par.nsf.gov/servlets/purl/10493926) | Closest existing work | Read in part |
+| [Two layers losing stability, Castro et al. 2010](https://www.igpm.rwth-aachen.de/Download/reports/pdf/IGPM314.pdf) and [Chertock et al.](https://chertock.wordpress.ncsu.edu/files/2018/05/CKQW.pdf) | Layered flows can become unstable at the smallest scale | Summary |
+| [Sandstone compaction, North Slope Alaska, 2011](https://file.scirp.org/Html/6810.html) | Gaps against depth: 0.47 at the surface, 0.29 per km | Summary |
+| [Ice growing in rock, 2023](https://tc.copernicus.org/preprints/tc-2023-120/tc-2023-120.pdf) | Frost-cracking temperatures | Summary |
+| [Snow-slab release, Guillet et al. 2023](https://www.arxiv.org/abs/2301.06296) | Bonds that break with slip | Summary |
+| [Snow fracture, Gaume et al. 2018](https://link.springer.com/10.1038/s41467-018-05181-w) | One model from solid to flowing | Summary |
+| [WarpFlow, 2026](https://egusphere.copernicus.org/preprints/2026/egusphere-2026-5446/) | Skipping quiet tiles on large floods | Read in part |
+| [Erosion rates, US Bureau of Reclamation](https://www.usbr.gov/damsafety/risk/BestPractices/Chapters/D1-ErosionOfRockAndSoil.pdf) | Wear rates; sand is poorly measured | Rate table |
+
+**From general knowledge, standard textbook forms:** Culmann, Dupuit, Darcy, Kozeny–Carman, Rankine, Mohr–Coulomb, Bingham, the infinite slope, latent heats and ice melting under pressure. Heat capacities, lava stiffening and snow density still need sources.
+
+**Looked for and not found:** a published fix for grid streaks in layered lava models. One paper opened for it turned out to be about a different problem. The two fixes in the engine came from removing one ingredient at a time.
+
+**Is the engine new?** Each law is established. I have not found all of them joined on one grid in real time with exact mass and heat, but the search was short.
