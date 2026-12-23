@@ -2,7 +2,7 @@
 //!
 //! Materials differ only in their numbers. Rigid, brittle, soft, frozen or soaked are
 //! outcomes of those numbers and of what each column remembers. Every change moves whole
-//! units, so mass and heat are exact. Ground sleeps for as long as its last answer holds.
+//! units, so mass and heat are exact. Ground sleeps for as long as the motion law would leave it still.
 //! See `docs/current/01-matter-engine.md`.
 
 use bytemuck::{Pod, Zeroable};
@@ -33,7 +33,8 @@ pub const BOND: usize = 8;
 /// Tile side, cells. World sides must be multiples of it.
 pub const SIDE: u32 = 16;
 
-pub fn units(m: f64) -> i32 { (m * 1e6).round() as i32 }
+/// Panics past 2147 m, which does not fit. Higher land needs `World::raised`.
+pub fn units(m: f64) -> i32 { assert!(m.abs() < 2147.0, "{m} m does not fit in one column; raise the tile's floor"); (m * 1e6).round() as i32 }
 pub fn metres(u: i32) -> f64 { u as f64 / 1e6 }
 
 /// The numbers that make a material what it is. `a` and `b` mean: sand, the bed
@@ -116,7 +117,11 @@ pub fn bonded(b: u8) -> i32 { assert!(b < 255, "255 in every byte means leave al
 
 /// Everything booked so far, in units (heat in 100 J/m2). Rock is entry 6.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Ledger { pub added: [i64; 7], pub taken: [i64; 7], pub steam: i64, pub heat_in: i64, pub heat_out: i64, pub melted: i64, pub frozen: i64, pub cracked: i64 }
+pub struct Ledger { pub added: [i64; 7], pub taken: [i64; 7], pub steam: i64, pub heat_in: i64, pub heat_out: i64, pub melted: i64, pub frozen: i64, pub cracked: i64,
+    /// Column-steps spent close to the largest number that fits: 1900 m above the floor, or 51 m of fresh lava. Should be 0.
+    pub strained: i64 }
+
+fn lava_heat(p: &Params, h: i32, c: f64) -> f64 { c * p.mats[LAVA].rho as f64 * 1200.0 * metres(h) / 100.0 }
 
 pub struct Edits { bind: wgpu::BindGroup, len: u32 }
 
@@ -165,12 +170,24 @@ pub struct World {
 impl World {
     /// Lava in `columns` starts at 1150 C, everything else cold.
     pub fn new(gpu: &Gpu, params: Params, columns: &[Column]) -> Self {
+        Self::raised(gpu, params, &vec![0; columns.len() / (SIDE * SIDE) as usize], columns)
+    }
+
+    /// The same, on land of any height. Each tile has a floor, in whole metres, and the rock in its columns is
+    /// measured from there. Give floors well below the rock: nothing can be dug deeper.
+    pub fn raised(gpu: &Gpu, params: Params, floors: &[i32], columns: &[Column]) -> Self {
         let d = &gpu.device;
         let n = columns.len();
         assert_eq!(n, (params.size[0] * params.size[1]) as usize);
         assert!(params.size.iter().all(|s| s % SIDE == 0), "world sides must be multiples of {SIDE}");
         assert!(columns.iter().all(|c| c.rock >= 0 && c.h.iter().all(|&a| a >= 0)), "negative depth");
         let tiles = n / (SIDE * SIDE) as usize;
+        assert_eq!(floors.len(), tiles, "one floor for each tile");
+        let wide = (params.size[0] / SIDE) as usize;
+        assert!((0..tiles).all(|t| (t % wide + 1 == wide || floors[t].abs_diff(floors[t + 1]) <= 500) && (t + wide >= tiles || floors[t].abs_diff(floors[t + wide]) <= 500)), "floors of neighbouring tiles may differ by at most 500 m");
+        assert!(columns.iter().all(|c| c.rock as i64 + c.h.iter().map(|&a| a as i64).sum::<i64>() <= 1_600_000_000), "a column may reach at most 1600 m above its floor");
+        assert!(columns.iter().all(|c| lava_heat(&params, c.h[LAVA], 1150.0) < 1.9e9), "lava this deep holds more heat than a column can count (51 m at 1150 C)");
+        let asleep: Vec<[i32; 3]> = floors.iter().map(|&f| [0, 0, f]).collect();
         let slot = |i: u32, ty| wgpu::BindGroupLayoutEntry { binding: i, visibility: wgpu::ShaderStages::COMPUTE, count: None,
             ty: wgpu::BindingType::Buffer { ty, has_dynamic_offset: false, min_binding_size: None } };
         let store = |only| wgpu::BufferBindingType::Storage { read_only: only };
@@ -180,14 +197,14 @@ impl World {
         let lay = |groups: &[&wgpu::BindGroupLayout]| d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: groups, push_constant_ranges: &[] });
         let (plain, aiming) = (lay(&[&layout]), lay(&[&layout, &aim_layout]));
         let module = d.create_shader_module(wgpu::include_wgsl!("matter.wgsl"));
-        let pipes = AWAKE.iter().chain(&["reset", "gather", "age", "aim", "warm", "seep", "edit"]).map(|&name| (name, d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+        let pipes = AWAKE.iter().chain(&["reset", "gather", "age", "aim", "warm", "seep", "doze", "edit"]).map(|&name| (name, d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
             label: Some(name), layout: Some(if name == "aim" { &aiming } else { &plain }), module: &module, entry_point: Some(name), compilation_options: Default::default(), cache: None }))).collect();
         let usage = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST;
         let empty = |bytes: usize| d.create_buffer(&wgpu::BufferDescriptor { label: None, size: bytes as u64, usage, mapped_at_creation: false });
         let filled = |bytes: &[u8], usage| d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytes, usage });
-        let hot: Vec<[i32; 9]> = columns.iter().map(|c| [(1150.0 * params.mats[LAVA].rho as f64 * 1200.0 * metres(c.h[LAVA]) / 100.0) as i32, 0, 0, 0, 0, 0, 0, 0, 0]).collect();
+        let hot: Vec<[i32; 9]> = columns.iter().map(|c| [lava_heat(&params, c.h[LAVA], 1150.0) as i32, 0, 0, 0, 0, 0, 0, 0, 0]).collect();
         let buffers = vec![filled(bytemuck::cast_slice(columns), usage), filled(bytemuck::cast_slice(&hot), usage), empty(n * 48), empty(n * 48),
-            empty(n * 48), empty(n * 32), empty(tiles * 8), empty(8 + tiles * 4), empty(160), empty(n * 16), empty(n * 56)];
+            empty(n * 48), empty(n * 32), filled(bytemuck::cast_slice(&asleep), usage), empty(8 + tiles * 4), empty(168), empty(n * 8), empty(n * 56)];
         let uniform = filled(bytemuck::bytes_of(&params), wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST);
         let aimed = empty_indirect(d);
         let aim = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &aim_layout, entries: &[wgpu::BindGroupEntry { binding: 0, resource: aimed.as_entire_binding() }] });
@@ -197,12 +214,13 @@ impl World {
     }
 
     /// GPU memory per column, bytes, and how much of it is needed while at rest.
-    pub const BYTES: (usize, usize) = (32 + 36 + 48 + 48 + 104 + 32 + 16, 32 + 36 + 16);
+    pub const BYTES: (usize, usize) = (32 + 36 + 48 + 48 + 104 + 32 + 8, 32 + 36 + 8);
 
     pub fn edits(&self, gpu: &Gpu, list: &[Edit]) -> Edits {
         let mut seen: Vec<u32> = list.iter().map(|e| e.cell).collect();
         seen.sort_unstable();
         assert!(!list.is_empty() && seen.windows(2).all(|w| w[0] != w[1]) && seen[seen.len() - 1] < self.params.size[0] * self.params.size[1], "an edit list needs distinct columns inside the world");
+        assert!(list.iter().all(|e| lava_heat(&self.params, e.h[LAVA], e.hot_c as f64) < 1.9e9), "lava this deep holds more heat than a column can count");
         let b = gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytemuck::cast_slice(list), usage: wgpu::BufferUsages::STORAGE });
         Edits { bind: bind_all(&gpu.device, &self.layout, &self.uniform, &self.buffers, &b), len: list.len() as u32 }
     }
@@ -247,8 +265,7 @@ impl World {
         for name in AWAKE { pass.set_pipeline(&self.pipes[name]); pass.dispatch_workgroups_indirect(&self.aimed, 0); }
         pass.set_pipeline(&self.pipes["warm"]);
         pass.dispatch_workgroups(256, tiles.div_ceil(64).div_ceil(256), 1);
-        pass.set_pipeline(&self.pipes["seep"]);
-        pass.dispatch_workgroups((self.params.size[0] / SIDE).div_ceil(8), (self.params.size[1] / SIDE).div_ceil(8), 1);
+        for name in ["seep", "doze"] { pass.set_pipeline(&self.pipes[name]); pass.dispatch_workgroups((self.params.size[0] / SIDE).div_ceil(8), (self.params.size[1] / SIDE).div_ceil(8), 1); }
     }
 
     pub fn columns(&self, gpu: &Gpu) -> Vec<Column> { gpu.read(&self.buffers[0]) }
@@ -267,7 +284,7 @@ impl World {
 
     pub fn ledger(&self, gpu: &Gpu) -> Ledger {
         let v: Vec<i64> = gpu.read(&self.buffers[8]);
-        Ledger { added: v[0..7].try_into().unwrap(), taken: v[7..14].try_into().unwrap(), steam: v[14], heat_in: v[15], heat_out: v[16], melted: v[17], frozen: v[18], cracked: v[19] }
+        Ledger { added: v[0..7].try_into().unwrap(), taken: v[7..14].try_into().unwrap(), steam: v[14], heat_in: v[15], heat_out: v[16], melted: v[17], frozen: v[18], cracked: v[19], strained: v[20] }
     }
 
     /// Mass on hand less mass booked in, in micrograms-per-m2 steps (kg/m3 x micrometres). Never changes.
@@ -277,7 +294,7 @@ impl World {
         let mut m = 100 * l.steam as i128 * rho(WATER) - (l.added[6] - l.taken[6]) as i128 * rho(LAVA);
         for k in 0..LAYERS { m -= (l.added[k] - l.taken[k]) as i128 * rho(k); }
         for (c, q) in c.iter().zip(&q) {
-            m += (c.rock + q[SALT] + q[BRINE] + q[CEMENT]) as i128 * rho(LAVA) + q[SILT] as i128 * rho(SAND) + q[SOAK] as i128 * rho(WATER);
+            m += (c.rock as i128 + (q[SALT] + q[BRINE] + q[CEMENT]) as i128) * rho(LAVA) + q[SILT] as i128 * rho(SAND) + q[SOAK] as i128 * rho(WATER);
             for k in 0..LAYERS { m += c.h[k] as i128 * rho(k); }
         }
         m

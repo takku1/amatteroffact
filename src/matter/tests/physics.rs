@@ -395,7 +395,11 @@ fn salt_dissolves_to_its_limit_and_comes_back() {
     w.run(gpu(), &[&dry], &[], 128);
     let c = w.columns(gpu());
     assert_eq!(c.iter().map(|c| c.rock as i64).sum::<i64>(), 4096 * units(1.0) as i64, "all of it");
-    assert!(c.iter().all(|c| (c.rock - units(1.0)).abs() < 200 && c.h[WATER] == 0));
+    // Rounding lets single columns wander. 0.4 mm is 3% of the 13.3 mm that dissolved; a pond kept awake reaches 0.28.
+    // An earlier limit of 0.2 mm held only when the pond happened to sleep through most of the run.
+    let wander = c.iter().map(|c| (c.rock - units(1.0)).abs()).max().unwrap();
+    println!("salt comes back within {wander} um of where it left");
+    assert!(wander < 400 && c.iter().all(|c| c.h[WATER] == 0));
     assert_eq!(w.mass(gpu()), m);
 }
 
@@ -415,16 +419,16 @@ fn mud_recovers_at_rest() {
 /// Sun dries a salty pond that has soaked into sand. Every unit of dissolved rock ends up as cement.
 #[test]
 fn drying_turns_dissolved_rock_into_cement() {
-    let mut p = Params::new(16, 16, 0.1);
+    let mut p = Params::new(64, 64, 0.1);
     (p.dt, p.sun_w, p.dissolve) = (0.1, 1000.0, [1e-3; 4]);
-    let w = World::new(gpu(), p, &build(&p, |x, _| if x < 0.8 { (1.0, only(WATER, 0.02)) } else { (1.0, only(SAND, 0.0)) }));
+    let w = World::new(gpu(), p, &build(&p, |x, _| if x < 3.2 { (1.0, only(WATER, 0.02)) } else { (1.0, only(SAND, 0.0)) }));
     w.run(gpu(), &[], &[], 640);
     let (m, h) = (w.mass(gpu()), w.heat_book(gpu()));
     let before = w.ledger(gpu()).steam;
-    let sand = w.edits(gpu(), &(0..256).map(|i| Edit::new(i).with(SAND, 0.3)).collect::<Vec<_>>());
+    let sand = w.edits(gpu(), &(0..4096).map(|i| Edit::new(i).with(SAND, 0.3)).collect::<Vec<_>>());
     let salt: i64 = w.held(gpu()).iter().map(|q| q[SALT] as i64).sum();
     w.run(gpu(), &[&sand], &[], 6400);
-    let dried = (w.ledger(gpu()).steam - before) as f64 * 1e-4 / 256.0;
+    let dried = (w.ledger(gpu()).steam - before) as f64 * 1e-4 / 4096.0;
     let want = 0.5 * 1000.0 * 640.0 / 2.257e9;
     println!("drying: {:.4} mm in 640 s, exact {:.4}", dried * 1e3, want * 1e3);
     assert!((dried / want - 1.0).abs() < 0.03);
@@ -437,7 +441,7 @@ fn drying_turns_dissolved_rock_into_cement() {
     let sum = |j: usize| q.iter().map(|q| q[j] as i64).sum::<i64>();
     println!("crystallised: {salt} units went in, {} are cement, {} still dissolved", sum(CEMENT), sum(SALT) + sum(BRINE));
     // Water dries 0.1 mm at a time, so the last trace stays damp and holds a little.
-    assert!(salt > 0 && sum(CEMENT) + sum(SALT) + sum(BRINE) == salt && sum(SALT) + sum(BRINE) <= 256 * 14);
+    assert!(salt > 0 && sum(CEMENT) + sum(SALT) + sum(BRINE) == salt && sum(SALT) + sum(BRINE) <= 4096 * 14);
     assert_eq!((w.mass(gpu()), w.heat_book(gpu())), (m, h));
 }
 
@@ -452,7 +456,7 @@ fn seeping_never_changes_how_salty_even_water_is() {
     let m = w.mass(gpu());
     w.run(gpu(), &[&w.edits(gpu(), &list)], &[], 40_000);
     let (c, q) = (w.columns(gpu()), w.held(gpu()));
-    // Rounding is random, so single columns wander a little. The average of either side must not.
+    // Rounding lets single columns wander a little. The average of either side must not.
     let mean = |water: &dyn Fn(usize) -> i32, salt: usize| {
         let on: Vec<usize> = (0..c.len()).filter(|&i| water(i) > 100_000).collect();
         let all: Vec<f64> = on.iter().map(|&i| q[i][salt] as f64 / water(i) as f64 * 20.0 - 1.0).collect();

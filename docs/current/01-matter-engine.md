@@ -2,7 +2,7 @@
 
 **One system for rock, rubble, sand, mud, lava, water, ice, snow and cement.** Materials differ only in their numbers. Mass and heat balance exactly. Ground at rest costs almost nothing.
 
-Code: `src/matter`. Results are from 23 December 2026 on the RTX 4090. All 24 tests pass.
+Code: `src/matter`. Results are from 23 December 2026 on the RTX 4090. 29 tests pass, and one records a known fault.
 
 ![All materials after two minutes](images/island-3-later.png)
 
@@ -44,9 +44,11 @@ Nothing is scripted. In a test, a cemented bank stands dry, then falls after 130
 
 ## Waking up
 
-**Sleeping means the last answer still holds, not that nothing is changing.** Heat, groundwater and minerals keep running on sleeping ground.
+**Sleeping means nothing would move, not that nothing is changing.** Heat, groundwater and minerals keep running on sleeping ground.
 
-As a tile falls asleep, each column notes what its answer rested on: shape, water depth, strength and wet grip. Every 64 steps the engine compares. It wakes the tile if strength or grip fell by a fiftieth, or if shape or depth changed. The cause does not matter, so new mechanisms need no wake rule of their own.
+Every 64 steps the engine asks the motion law about sleeping ground: starting from rest, would any layer move? If so, the tile wakes. The cause does not matter, so new mechanisms need no wake rule of their own.
+
+Open water is the exception. It has no grip, so it would always move a little. It wakes when its depth changes by 0.05 mm or its bed by 1 mm.
 
 Tested against ground that never sleeps. Both start moving at the same check:
 
@@ -55,8 +57,10 @@ Tested against ground that never sleeps. Both start moving at the same check:
 | Ice melts | 62 | 62 |
 | Groundwater rises | 200 | 200 |
 | Cement dissolves | 94 | 94 |
-| Snow loses its hold | 60 | 60 |
+| Snow loses its hold | 59 | 59 |
 | Earth is piled on | 25 | 25 |
+| Friction is lowered while running | 1 | 1 |
+| Cement dissolves while mud above it heals | 17 | 17 |
 
 ## Checks
 
@@ -68,10 +72,10 @@ Tested against ground that never sleeps. Both start moving at the same check:
 | Cemented bank height | 1.86 m | 1.80 m |
 | Slope slides, dry and soaked | 0.61, 0.31 | 0.60, 0.30 |
 | Snow slab lets go | 1.36 m | 1.36 m |
-| Drying in 640 s | 0.1422 mm | 0.1418 mm |
+| Drying in 640 s | 0.1423 mm | 0.1418 mm |
 | Salt dissolved after 100 s | 0.633 | 0.632 |
 | Dissolved rock after drying | All kept: 99.5% is cement, the rest is in the last damp | – |
-| Salt carried through a bank | Average unchanged; single columns wander up to 1.9% | 0 |
+| Salt carried through a bank | Average unchanged; single columns wander up to 1.1% | 0 |
 | Round heaps, six cases | Within 0.5 m along and across the grid | Equal |
 | Energy, six stacks | Never rises | – |
 
@@ -81,14 +85,14 @@ One step per frame at 120 fps. Budget: 2 ms.
 
 | World | Time |
 |---|---|
-| 1.0 million columns, all moving | 1.76 ms |
-| 4.2 million, all moving | 6.8 ms (over budget) |
-| 16.8 million (1 km²), all asleep | 0.32 ms |
+| 1.0 million columns, all moving | 1.55 to 1.77 ms |
+| 4.2 million, all moving | 6.6 ms (over budget) |
+| 16.8 million (1 km²), all asleep | 0.34 to 0.36 ms |
 | 16.8 million, 0.28 million awake | 0.66 ms |
-| 16.8 million, 1.1 million awake | **1.89 ms** |
+| 16.8 million, 1.1 million awake | **1.77 to 1.93 ms** |
 
 - **It fits, with almost no room left.** The next mechanism must be paid for by a saving.
-- **Memory:** 316 bytes per column, or 5.3 GB for 1 km². Sleeping ground needs only 84 of them.
+- **Memory:** 308 bytes per column, or 5.2 GB for 1 km². Sleeping ground needs only 76 of them.
 
 ## What the tests taught us
 
@@ -96,12 +100,14 @@ One step per frame at 120 fps. Budget: 2 ms.
   1. Lava squeezed sand out sideways as if sand were liquid, and dug trenches for itself. Real grains carry uneven loads. Adding that cut roughness on the island from 16% to 3%.
   2. Heavy lava on lighter mud is unstable when layers cannot swap. The two now push with the lighter of their weights, as if sorted by density.
 - **Sleeping tiles replayed old flows.** Matter was lost or repeated in rare cases. Now only running tiles count.
-- **Rounding down starves small flows.** Slow seepage left its salt behind, up to 13%. Flows now round up or down at random, which is fair on average.
+- **Rounding down starves small flows.** Slow seepage left its salt behind, up to 13%. Flows now round up or down in turn, spread evenly in time. Random rounding was tried first: fair on average, but its errors piled up.
 - **Only carried goods that move are now stored and read.** That cut the busy case from 2.56 to 1.87 ms.
 - **The graphics driver (621.01) crashes on some valid shader loops.** The code marks where this shaped it.
 
 ## Limits
 
+- **Layers do not drag each other.** Each brakes against the fixed ground. See [04](04-review-findings.md#known-fault-layers-do-not-drag-each-other).
+- **Depth.** A column may reach 1600 m above its tile's floor, and fresh lava 51 m deep. More is refused at the start and reported (`Ledger::strained`) if it builds up later.
 - **Fixed stacking order.** No sand on snow, no lava under a crust, no caves or overhangs.
 - **Only lava and water have a temperature.** Ground cannot freeze or crack from heat.
 - **A choppy sea never sleeps.** It needs a cheaper wave method.
