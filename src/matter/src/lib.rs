@@ -153,13 +153,45 @@ pub fn bonded(b: u8) -> i32 { assert!(b < 255, "255 in every byte means leave al
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Ledger { pub added: [i64; 7], pub taken: [i64; 7], pub steam: i64, pub heat_in: i64, pub heat_out: i64, pub melted: i64, pub frozen: i64, pub cracked: i64,
     /// Column-steps spent close to the largest number that fits: 1600 m above the floor, or 390 m of fresh lava. Should be 0.
-    pub strained: i64 }
+    pub strained: i64,
+    /// Edits turned away for want of room. They added, took and booked nothing.
+    pub refused: i64 }
 
 /// Where lava turns to rock, C.
 pub const SOLID_C: f64 = 1000.0;
 fn lava_heat(p: &Params, h: i32, c: f64) -> f64 { (c - SOLID_C) * p.mats[LAVA].rho as f64 * 1200.0 * metres(h) / 100.0 }
 
-pub struct Edits { bind: wgpu::BindGroup, len: u32 }
+pub struct Edits { bind: wgpu::BindGroup, len: u32, room: u32 }
+
+/// How much matter a world has room for. Memory is given out in pages of 256 columns, only for what is there.
+/// When a step might need more than is left, the whole world pauses: nothing is lost, and `World::grow` lets it go on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Room {
+    /// Pages for layers (3 kB each) and for what they carry (1 kB each), awake or asleep.
+    pub layers: u32,
+    pub goods: u32,
+    /// Working pages for the layers (4 kB each) and the goods (2 kB each) of running tiles.
+    pub running: u32,
+    pub loads: u32,
+    /// Tiles that may run at once (8 kB each).
+    pub tiles: u32,
+}
+impl Room {
+    /// What slow passes and solid things may ask for on top, at most.
+    fn aside(size: [u32; 2], things: u32) -> [u32; 4] { let [x, y] = size.map(|s| s / SIDE); let slow = x.div_ceil(8) * y.div_ceil(8); [5 * slow + (9 * things).min(x * y), 16 * slow, 0, 0] }
+    /// Enough for every layer and good everywhere, all of it moving. Never pauses.
+    pub fn full(size: [u32; 2]) -> Self { let t = size[0] / SIDE * (size[1] / SIDE); let a = Self::aside(size, World::MOST_THINGS as u32); Room { layers: 6 * t + a[0], goods: 9 * t + a[1], running: 6 * t, loads: 7 * t, tiles: t } }
+    /// Enough for what is in `columns`, half as much again, and `awake` tiles running with about four layers and four goods.
+    pub fn enough(size: [u32; 2], columns: &[Column], awake: u32) -> Self {
+        let (full, a) = (Self::full(size), Self::aside(size, World::MOST_THINGS as u32));
+        let held: u32 = notes(size[0], columns, &vec![[0; 9]; columns.len()]).iter().map(|n| n.count_ones()).sum(); let awake = awake.min(full.tiles);
+        Room { layers: (held * 3 / 2 + 2 * awake + a[0]).min(full.layers), goods: (held + 4 * awake + a[1]).min(full.goods), running: 4 * awake, loads: 4 * awake, tiles: awake }
+    }
+    fn caps(&self) -> [u32; 4] { [self.layers, self.goods, self.running, self.loads] }
+}
+/// How full a world is: pages in use, in the order of `Room`, whether it has paused, and how many steps it has really taken.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Use { pub used: Room, pub paused: bool, pub steps: u32 }
 
 pub struct Gpu { pub device: wgpu::Device, pub queue: wgpu::Queue, pub name: String }
 
@@ -177,11 +209,12 @@ impl Gpu {
     pub fn wait(&self) { self.device.poll(wgpu::Maintain::Wait); }
 
     /// Copies a whole buffer back from the GPU.
-    pub fn read<T: Pod>(&self, from: &wgpu::Buffer) -> Vec<T> {
+    pub fn read<T: Pod>(&self, from: &wgpu::Buffer) -> Vec<T> { self.read_part(from, from.size()) }
+    fn read_part<T: Pod>(&self, from: &wgpu::Buffer, size: u64) -> Vec<T> {
         let to = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: None, size: from.size(), usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+            label: None, size, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         let mut e = self.device.create_command_encoder(&Default::default());
-        e.copy_buffer_to_buffer(from, 0, &to, 0, from.size());
+        e.copy_buffer_to_buffer(from, 0, &to, 0, size);
         self.queue.submit([e.finish()]);
         to.slice(..).map_async(wgpu::MapMode::Read, |r| r.expect("readback"));
         self.wait();
@@ -200,8 +233,10 @@ pub struct World {
     aim: wgpu::BindGroup,
     aimed: wgpu::Buffer,
     uniform: wgpu::Buffer,
-    /// stock, held, vel, star, moved, share, tiles, awake, ledger, stance, freight, things
+    /// stock, held, vel, star, moved, share, tiles, awake, ledger, stance, freight, things, pages, pools
     buffers: Vec<wgpu::Buffer>,
+    room: Room,
+    grown: u32,
     things: u32,
 }
 
@@ -216,7 +251,13 @@ impl World {
 
     /// The same, on land of any height. Each tile has a floor, in whole metres, and the rock in its columns is
     /// measured from there. Give floors well below the rock: nothing can be dug deeper.
-    pub fn raised(gpu: &Gpu, params: Params, floors: &[i32], columns: &[Column]) -> Self {
+    pub fn raised(gpu: &Gpu, params: Params, floors: &[i32], columns: &[Column]) -> Self { Self::build(gpu, params, floors, columns, Room::full(params.size), true) }
+
+    /// The same, with only so much room. It starts asleep, except where there is open water or lava; the motion law wakes
+    /// whatever would not lie still within 64 steps.
+    pub fn within(gpu: &Gpu, params: Params, floors: &[i32], columns: &[Column], room: Room) -> Self { Self::build(gpu, params, floors, columns, room, false) }
+
+    fn build(gpu: &Gpu, params: Params, floors: &[i32], columns: &[Column], room: Room, all_awake: bool) -> Self {
         let d = &gpu.device;
         let n = columns.len();
         assert_eq!(n, (params.size[0] * params.size[1]) as usize);
@@ -232,34 +273,70 @@ impl World {
         let slot = |i: u32, ty| wgpu::BindGroupLayoutEntry { binding: i, visibility: wgpu::ShaderStages::COMPUTE, count: None,
             ty: wgpu::BindingType::Buffer { ty, has_dynamic_offset: false, min_binding_size: None } };
         let store = |only| wgpu::BufferBindingType::Storage { read_only: only };
-        let entries: Vec<_> = (0..14).map(|i| slot(i, match i { 0 => wgpu::BufferBindingType::Uniform, i => store(i == 10) })).collect();
+        let entries: Vec<_> = (0..16).map(|i| slot(i, match i { 0 => wgpu::BufferBindingType::Uniform, i => store(i == 10) })).collect();
         let layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: None, entries: &entries });
         let aim_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: None, entries: &[slot(0, store(false))] });
         let lay = |groups: &[&wgpu::BindGroupLayout]| d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: groups, push_constant_ranges: &[] });
         let (plain, aiming) = (lay(&[&layout]), lay(&[&layout, &aim_layout]));
         let module = d.create_shader_module(wgpu::include_wgsl!("matter.wgsl"));
-        let pipes = AWAKE.iter().chain(&["reset", "gather", "age", "aim", "warm", "seep", "doze", "edit", "press"]).map(|&name| (name, d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+        let pipes = AWAKE.iter().chain(&["reset", "gather", "age", "aim", "warm", "seep", "doze", "ready", "edit", "clear", "press"]).map(|&name| (name, d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
             label: Some(name), layout: Some(if name == "aim" { &aiming } else { &plain }), module: &module, entry_point: Some(name), compilation_options: Default::default(), cache: None }))).collect();
         let usage = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST;
         let empty = |bytes: usize| d.create_buffer(&wgpu::BufferDescriptor { label: None, size: bytes as u64, usage, mapped_at_creation: false });
         let filled = |bytes: &[u8], usage| d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytes, usage });
         let hot: Vec<[i32; 9]> = columns.iter().map(|c| [lava_heat(&params, c.h[LAVA], 1150.0) as i32, 0, 0, 0, 0, 0, 0, 0, 0]).collect();
-        // Each tile starts awake, with a note of the layers and goods in it.
-        let mut notes = vec![0; tiles];
-        for (i, (c, q)) in columns.iter().zip(&hot).enumerate() { for (b, &x) in c.h.iter().chain(q).enumerate() { notes[i / wide / 256 * wide + i / 16 % wide] |= ((x != 0) as i32) << b; } }
-        let asleep: Vec<[i32; 8]> = floors.iter().zip(&notes).map(|(&f, &b)| [0, 0, f, 0, b, 0, 0, 0]).collect();
-        let buffers = vec![filled(bytemuck::cast_slice(&planes(params.size[0], 8, bytemuck::cast_slice(columns), true)), usage), filled(bytemuck::cast_slice(&planes(params.size[0], 9, bytemuck::cast_slice(&hot), true)), usage), empty(n * 48), empty(n * 48),
-            empty(n * 48), empty(n * 32), filled(bytemuck::cast_slice(&asleep), usage), empty(8 + tiles * 4), empty(168), empty(n * 8), empty(n * 56), empty(Self::MOST_THINGS * 80)];
+        // Each tile starts with a note of the layers and goods in it, and a page for each of them.
+        let notes = notes(params.size[0], columns, &hot); let caps = room.caps();
+        assert!(caps.iter().all(|&c| (1..1 << 22).contains(&c)) && room.tiles > 0, "room for at least one page of each kind, and at most 4 million");
+        let mut pages = vec![0u32; tiles * 32]; let mut used = [0u32; 4];
+        for (t, n) in notes.iter().enumerate() { for j in (0..15).filter(|j| n >> j & 1 == 1) { let k = (j >= 6) as usize; used[k] += 1; pages[t * 32 + j] = used[k]; } }
+        assert!(used[0] <= caps[0] && used[1] <= caps[1], "no room for what is already there: {used:?} pages");
+        let wet = |t: usize| notes[t] & (1 << WATER | 1 << LAVA) != 0;
+        let state: Vec<[i32; 10]> = (0..tiles).map(|t| [if all_awake || wet(t) { 0 } else { params.rest[0] as i32 }, 0, floors[t], 0, notes[t] as i32, 0, 0, 0, notes[t] as i32, 0]).collect();
+        // What each column's rest is judged by: height of what is solid, with snow, and depth of water.
+        let stance: Vec<[i32; 2]> = columns.iter().map(|c| [c.rock + c.h[..4].iter().sum::<i32>() + c.h[SNOW], c.h[WATER]]).collect();
+        let stock = { let mut v = spread(params.size[0], 2, columns.len() * 2, &(0..2).map(|j| (0..tiles as u32).map(|t| t * 2 + j).collect()).collect::<Vec<Vec<u32>>>(), |i, j| if j == 0 { columns[i].rock } else { columns[i].kind as i32 });
+            v.extend(spread(params.size[0], 6, (caps[0] as usize + 1) * 256, &of_pages(&pages, 0..6), |i, j| columns[i].h[j])); v };
+        let held = spread(params.size[0], 9, (caps[1] as usize + 1) * 256, &of_pages(&pages, 6..15), |i, j| hot[i][j]);
+        let room_for = |k: usize| (caps[k] as usize + 1) * 2048;
+        let buffers = vec![filled(bytemuck::cast_slice(&stock), usage), filled(bytemuck::cast_slice(&held), usage), empty(room_for(0)), empty(room_for(2)), empty(room_for(2)), empty(room.tiles as usize * 8192),
+            filled(bytemuck::cast_slice(&state), usage), empty(32 + tiles * 4), empty(176), filled(bytemuck::cast_slice(&stance), usage), empty(room_for(3)), empty(Self::MOST_THINGS * 80),
+            filled(bytemuck::cast_slice(&pages), usage), filled(bytemuck::cast_slice(&pools(params.size, caps, [0, 1, 2, 3].map(|k| (used[k] + 1..=caps[k]).collect()), 0)), usage)];
         let uniform = filled(bytemuck::bytes_of(&params), wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST);
         let aimed = empty_indirect(d);
         let aim = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &aim_layout, entries: &[wgpu::BindGroupEntry { binding: 0, resource: aimed.as_entire_binding() }] });
         let none = filled(&[0; 64], usage);
         let bind = bind_all(d, &layout, &uniform, &buffers, &none);
-        World { params, layout, pipes, bind, aim, aimed, uniform, buffers, things: 0 }
+        World { params, layout, pipes, bind, aim, aimed, uniform, buffers, room, grown: 0, things: 0 }
     }
 
-    /// GPU memory per column, bytes, and how much of it is needed while at rest.
-    pub const BYTES: (usize, usize) = (32 + 36 + 48 + 48 + 104 + 32 + 8, 32 + 36 + 8);
+    /// GPU memory this world has set aside, bytes.
+    pub fn bytes(&self) -> u64 { self.buffers.iter().map(|b| b.size()).sum() }
+
+    /// How full it is, whether it has paused for want of room, and how many steps it has taken.
+    pub fn usage(&self, gpu: &Gpu) -> Use {
+        let (a, p): (Vec<u32>, Vec<u32>) = (gpu.read_part(&self.buffers[7], 32), gpu.read_part(&self.buffers[13], 128));
+        let used = |k: usize| p[8 * k + 3] - (p[8 * k + 1] - p[8 * k].min(p[8 * k + 2]));
+        Use { used: Room { layers: used(0), goods: used(1), running: used(2), loads: used(3), tiles: a[1] }, paused: a[2] == 1, steps: a[0] - a[2] }
+    }
+
+    /// Makes more room, and lets a paused world go on exactly where it stopped. Edits prepared before must be made again.
+    pub fn grow(&mut self, gpu: &Gpu, room: Room) {
+        let (old, new) = (self.room.caps(), room.caps());
+        assert!(old.iter().zip(&new).all(|(a, b)| a <= b && *b < 1 << 22) && room.tiles >= self.room.tiles, "a world can only grow");
+        let p: Vec<u32> = gpu.read(&self.buffers[13]);
+        let free = [0, 1, 2, 3].map(|k| { let h = &p[8 * k..]; let head = h[0].min(h[2]); (head..h[1]).map(|i| p[32 + (h[4] + i % h[3]) as usize]).chain(old[k] + 1..=new[k]).collect() });
+        let n = self.params.size[0] as u64 * self.params.size[1] as u64; let page = |k: usize, bytes: u64| (new[k] as u64 + 1) * bytes;
+        let mut e = gpu.device.create_command_encoder(&Default::default());
+        for (b, size) in [(0, n * 8 + page(0, 1024)), (1, page(1, 1024)), (2, page(0, 2048)), (3, page(2, 2048)), (4, page(2, 2048)), (5, room.tiles as u64 * 8192), (10, page(3, 2048))] {
+            let to = gpu.device.create_buffer(&wgpu::BufferDescriptor { label: None, size, usage: self.buffers[b].usage(), mapped_at_creation: false });
+            e.copy_buffer_to_buffer(&self.buffers[b], 0, &to, 0, self.buffers[b].size()); self.buffers[b] = to;
+        }
+        gpu.queue.submit([e.finish()]);
+        self.buffers[13] = gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytemuck::cast_slice(&pools(self.params.size, new, free, self.things)), usage: self.buffers[13].usage() });
+        let none = gpu.device.create_buffer(&wgpu::BufferDescriptor { label: None, size: 64, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false });
+        self.bind = bind_all(&gpu.device, &self.layout, &self.uniform, &self.buffers, &none); self.room = room; self.grown += 1;
+    }
 
     pub const MOST_THINGS: usize = 256;
     /// Puts solid things in the world, in place of any already there. They must not overlap: things do not feel each other yet.
@@ -269,6 +346,8 @@ impl World {
         // Each new thing also lifts the weight its slot last put down. A slot left over lifts it and stays empty.
         let old: Vec<Thing> = if self.things == 0 { vec![] } else { gpu.read(&self.buffers[11]) };
         self.things = self.things.max(list.len() as u32);
+        gpu.queue.write_buffer(&self.buffers[7], 16, bytemuck::bytes_of(&self.things));
+        gpu.queue.write_buffer(&self.buffers[13], 24, bytemuck::bytes_of(&Room::aside(self.params.size, self.things)[0]));
         let slots: Vec<Thing> = (0..self.things as usize).map(|i| Thing { spot: old.get(i).map_or(!0, |o| o.spot), ..list.get(i).copied().unwrap_or_default() }).collect();
         if !slots.is_empty() { gpu.queue.write_buffer(&self.buffers[11], 0, bytemuck::cast_slice(&slots)); }
     }
@@ -288,7 +367,7 @@ impl World {
         assert!(!list.is_empty() && seen.windows(2).all(|w| w[0] != w[1]) && seen[seen.len() - 1] < self.params.size[0] * self.params.size[1], "an edit list needs distinct columns inside the world");
         assert!(list.iter().all(|e| lava_heat(&self.params, e.h[LAVA], e.hot_c as f64) < 1.9e9), "lava this deep holds more heat than a column can count");
         let b = gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytemuck::cast_slice(list), usage: wgpu::BufferUsages::STORAGE });
-        Edits { bind: bind_all(&gpu.device, &self.layout, &self.uniform, &self.buffers, &b), len: list.len() as u32 }
+        Edits { bind: bind_all(&gpu.device, &self.layout, &self.uniform, &self.buffers, &b), len: list.len() as u32, room: self.grown }
     }
 
     pub fn run(&self, gpu: &Gpu, once: &[&Edits], every: &[&Edits], steps: u32) {
@@ -312,9 +391,9 @@ impl World {
     }
 
     fn apply(&self, pass: &mut wgpu::ComputePass, l: &Edits) {
-        pass.set_pipeline(&self.pipes["edit"]);
+        assert_eq!(l.room, self.grown, "the world has grown since these edits were prepared; make them again");
         pass.set_bind_group(0, &l.bind, &[]);
-        pass.dispatch_workgroups(l.len.div_ceil(64), 1, 1);
+        for name in ["ready", "edit"] { pass.set_pipeline(&self.pipes[name]); pass.dispatch_workgroups(l.len.div_ceil(64), 1, 1); }
     }
 
     /// Every dispatch of one step, in order. `None` means as many groups as there are tiles awake.
@@ -323,7 +402,7 @@ impl World {
         let (all, blocks) = ((x * y).div_ceil(256), [x.div_ceil(8), y.div_ceil(8)]);
         let every = Some([all.min(255), all.div_ceil(255)]);
         let mut list = vec![("reset", Some([1, 1])), ("gather", every), ("age", every), ("aim", Some([1, 1]))];
-        if self.things > 0 { list.push(("press", Some([self.things, 1]))); }
+        if self.things > 0 { list.extend([("clear", Some([self.things, 1])), ("press", Some([self.things, 1]))]); }
         list.extend(AWAKE.map(|name| (name, None)));
         list.extend([("warm", Some([256, (x * y).div_ceil(64).div_ceil(256)])), ("seep", Some(blocks)), ("doze", Some(blocks))]);
         list
@@ -363,14 +442,24 @@ impl World {
         out
     }
 
-    fn records<T: Pod>(&self, gpu: &Gpu, buffer: usize) -> Vec<T> {
-        bytemuck::allocation::pod_collect_to_vec(&planes(self.params.size[0], std::mem::size_of::<T>() / 4, &gpu.read::<i32>(&self.buffers[buffer]), false))
+    /// Reads pages back into records of `W` numbers, one for each column. A page number of 0 stands for zeros.
+    fn records<const W: usize>(&self, gpu: &Gpu, buffer: usize, first: usize, pages: &[Vec<u32>]) -> Vec<[i32; W]> {
+        let data: Vec<i32> = gpu.read(&self.buffers[buffer]); let wide = self.params.size[0] as usize;
+        (0..wide * self.params.size[1] as usize).map(|i| { let (t, l) = tile_and_spot(wide, i); std::array::from_fn(|j| data[first + pages[j][t] as usize * 256 + l]) }).collect()
     }
-    pub fn columns(&self, gpu: &Gpu) -> Vec<Column> { let mut c: Vec<Column> = self.records(gpu, 0); for c in &mut c { c.kind &= 3; } c }
+    pub fn columns(&self, gpu: &Gpu) -> Vec<Column> {
+        let pages: Vec<u32> = gpu.read(&self.buffers[12]); let n = (self.params.size[0] * self.params.size[1]) as usize;
+        let own: Vec<Vec<u32>> = (0..2).map(|j| (0..n as u32 / 256).map(|t| t * 2 + j).collect()).collect();
+        self.records::<2>(gpu, 0, 0, &own).into_iter().zip(self.records::<6>(gpu, 0, 2 * n, &of_pages(&pages, 0..6))).map(|([rock, kind], h)| Column { rock, h, kind: kind as u32 & 3 }).collect()
+    }
     /// What each column holds besides its layers. Index with `HOT` to `BOND`.
-    pub fn held(&self, gpu: &Gpu) -> Vec<[i32; 9]> { self.records(gpu, 1) }
+    pub fn held(&self, gpu: &Gpu) -> Vec<[i32; 9]> { let pages: Vec<u32> = gpu.read(&self.buffers[12]); self.records(gpu, 1, 0, &of_pages(&pages, 6..15)) }
     /// Face speeds, m/s: `[right, lower][layer]`.
-    pub fn speeds(&self, gpu: &Gpu) -> Vec<[[f32; LAYERS]; 2]> { self.records(gpu, 2) }
+    pub fn speeds(&self, gpu: &Gpu) -> Vec<[[f32; LAYERS]; 2]> {
+        let pages: Vec<u32> = gpu.read(&self.buffers[12]);
+        let both: Vec<Vec<u32>> = (0..12).map(|j| (0..pages.len() / 32).map(|t| pages[t * 32 + j % 6] * 2 + j as u32 / 6).collect()).collect();
+        self.records::<12>(gpu, 2, 0, &both).into_iter().map(|v| std::array::from_fn(|d| std::array::from_fn(|k| f32::from_bits(v[d * 6 + k] as u32)))).collect()
+    }
     /// Change the weather or any material number while running.
     pub fn set(&mut self, gpu: &Gpu, params: Params) {
         assert_eq!(self.params.size, params.size, "the world cannot change size");
@@ -382,7 +471,7 @@ impl World {
 
     pub fn ledger(&self, gpu: &Gpu) -> Ledger {
         let v: Vec<i64> = gpu.read(&self.buffers[8]);
-        Ledger { added: v[0..7].try_into().unwrap(), taken: v[7..14].try_into().unwrap(), steam: v[14], heat_in: v[15], heat_out: v[16], melted: v[17], frozen: v[18], cracked: v[19], strained: v[20] }
+        Ledger { added: v[0..7].try_into().unwrap(), taken: v[7..14].try_into().unwrap(), steam: v[14], heat_in: v[15], heat_out: v[16], melted: v[17], frozen: v[18], cracked: v[19], strained: v[20], refused: v[21] }
     }
 
     /// Mass on hand less mass booked in, in micrograms-per-m2 steps (kg/m3 x micrometres). Never changes.
@@ -406,14 +495,26 @@ impl World {
     }
 }
 
-/// Records of `words` numbers, one for each column, laid out as the GPU keeps them: every number on a plane of its own,
-/// 256 columns to a tile. Or back again.
-fn planes(wide: u32, words: usize, from: &[i32], to_gpu: bool) -> Vec<i32> {
-    let (wide, side) = (wide as usize, SIDE as usize); let mut out = vec![0; from.len()];
-    for i in 0..from.len() / words {
-        let (x, y) = (i % wide, i / wide); let first = (y / side * (wide / side) + x / side) * 256 * words + y % side * side + x % side;
-        for j in 0..words { let (a, b) = (i * words + j, first + j * 256); if to_gpu { out[b] = from[a]; } else { out[a] = from[b]; } }
-    }
+/// Which tile column `i` is in, and its place there.
+fn tile_and_spot(wide: usize, i: usize) -> (usize, usize) { let side = SIDE as usize; let (x, y) = (i % wide, i / wide); (y / side * (wide / side) + x / side, y % side * side + x % side) }
+/// A bit for each layer and good in each tile.
+fn notes(wide: u32, columns: &[Column], held: &[[i32; 9]]) -> Vec<u32> {
+    let mut notes = vec![0; columns.len() / 256];
+    for (i, (c, q)) in columns.iter().zip(held).enumerate() { for (b, &x) in c.h.iter().chain(q).enumerate() { notes[tile_and_spot(wide as usize, i).0] |= ((x != 0) as u32) << b; } }
+    notes
+}
+/// The page each tile has for each of these numbers.
+fn of_pages(pages: &[u32], which: std::ops::Range<usize>) -> Vec<Vec<u32>> { which.map(|j| pages.iter().skip(j).step_by(32).copied().collect()).collect() }
+/// Lays numbers out on their pages. Page 0 stays empty where `pages` starts from 1.
+fn spread(wide: u32, words: usize, len: usize, pages: &[Vec<u32>], value: impl Fn(usize, usize) -> i32) -> Vec<i32> {
+    let mut out = vec![0; len];
+    for i in 0..pages[0].len() * 256 { let (t, l) = tile_and_spot(wide as usize, i); for j in 0..words { let x = value(i, j); if x != 0 { out[pages[j][t] as usize * 256 + l] = x; } } }
+    out
+}
+/// The four rings of free pages, with a head of 8 numbers each: see `Pool` in the shader.
+fn pools(size: [u32; 2], caps: [u32; 4], free: [Vec<u32>; 4], things: u32) -> Vec<u32> {
+    let mut out = vec![0; 32 + caps.iter().sum::<u32>() as usize]; let (mut first, extra) = (0, Room::aside(size, things));
+    for k in 0..4 { let n = free[k].len() as u32; out[8 * k..8 * k + 8].copy_from_slice(&[0, n, n, caps[k], first, 0, extra[k], 0]); out[32 + first as usize..][..n as usize].copy_from_slice(&free[k]); first += caps[k]; }
     out
 }
 

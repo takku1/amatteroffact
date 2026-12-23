@@ -86,7 +86,7 @@ So up to 0.5 ms could go for three slots, by this estimate. Measured later, it w
 | Filled tunnels need pressure | Mathematical | Solving each connected body of water together |
 | No caves, overhangs or covered objects | Representational | Several stacks per column, or volume cells |
 | Six fixed layers in a fixed order; no sand on snow on sand | Representational | Slots that name their material |
-| 308 bytes for every column, awake or not | Representational | Memory only for tiles in use |
+| Memory for every column, awake or not | Representational | **Done:** pages only for what is there ([08](08-storage.md#the-page-pool)) |
 | Most of the step is moving data | Implementation | **Much reduced:** empty layers are skipped |
 | 0.14 ms of friction arithmetic | Implementation | Special programs, after the data shrinks |
 | Friction in off-chip memory | Implementation | **Fixed** |

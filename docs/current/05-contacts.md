@@ -101,7 +101,7 @@ Median milliseconds per step on a quiet GPU. "Before" braked every layer against
 | **Six rounds, stricter (now)** | **0.00%** | **0.22%** | 0.39 ms |
 | Eight rounds, stricter still | 0.00% | 0.14% | 0.42 ms |
 
-- **Memory:** unchanged, 308 bytes per column.
+- **Memory:** unchanged by the solver.
 - **Sleep check:** uses the same contact law and costs 0.05 ms, from 0.02.
 
 ## Lava depth

@@ -4,13 +4,15 @@
 
 **Main goal:** The ground is matter, not one solid hitbox. Whether you stand, sink, wade, swim, dig or chip must come from the material's properties and its state at that moment (wet, frozen, loose, cemented), never from a surface type.
 
-**Current phase:** Working prototype. All 51 tests pass; one more records a known fault and is skipped.
+**Long-term:** Adaptive matter. Columns are the first way of writing matter down, not the last ([09](current/09-representations.md)).
 
-**Active focus:** Solid things now stand, sink, float, slide and chip by one rule ([06](current/06-solid-things.md)). Next: things that turn and touch each other, packing of snow, and memory only for matter that exists ([08](current/08-storage.md#steps)).
+**Current phase:** Working prototype. All 55 tests pass; one more records a known fault and is skipped.
+
+**Active focus:** Solid things now stand, sink, float, slide and chip by one rule ([06](current/06-solid-things.md)). Memory now follows matter ([08](current/08-storage.md#the-page-pool)). Next: layers without fixed names or order, then a sound energy account for the point method ([09](current/09-representations.md#next-in-this-order)).
 
 ## Architecture summary
 
-`src/matter` is a GPU engine in Rust and wgpu. The world is a grid of columns: rock under six loose layers, with heat, water, dissolved rock, cement and bonds. Fast passes move matter in tiles that are awake, touching only the layers that are there; slow passes run heat, minerals and groundwater everywhere. Every change moves whole units, so mass and modelled heat are exact. Ground sleeps while the motion law would leave it still, and a solid thing is weight on the columns under the same laws.
+`src/matter` is a GPU engine in Rust and wgpu. The world is a grid of columns: rock under six loose layers, with heat, water, dissolved rock, cement and bonds. Fast passes move matter in tiles that are awake, touching only the layers that are there, which are also all that takes memory; slow passes run heat, minerals and groundwater everywhere. Every change moves whole units, so mass and modelled heat are exact. Ground sleeps while the motion law would leave it still, and a solid thing is weight on the columns under the same laws.
 
 ## Key decisions
 
@@ -26,6 +28,8 @@
 | 23 Dec 2026 | Solver steps are written out, never looped over a varying count | Friction takes a third of the time: 1.21 to 0.39 ms ([07](current/07-execution.md)) |
 | 23 Dec 2026 | No special programs per situation yet | They save almost nothing while moving data is the limit ([07](current/07-execution.md)) |
 | 23 Dec 2026 | One plane per number, and empty layers are skipped | Same bits, 18 to 71% less time ([08](current/08-storage.md)) |
+| 23 Dec 2026 | Memory comes in pages from a pool; short of room, the world pauses whole | Nothing can be lost, and results stay the same bits ([08](current/08-storage.md#the-page-pool)) |
+| 23 Dec 2026 | No other method replaces the column engine until it shows a measured gain | Your call ([09](current/09-representations.md)) |
 | 23 Dec 2026 | A column is a way to store matter, not what matter is | Leaves room for gaps, repeats and volumes ([08](current/08-storage.md#the-storage-contract)) |
 | 23 Dec 2026 | Keep the six layers; no separate composition model yet | Rock, sand and cemented sand already share one rock and differ by structure ([02](current/02-mechanisms.md#composition-and-structure)) |
 | 23 Dec 2026 | Each tile has a floor height | Land can be any height; sea-level results are the same bits |
@@ -35,9 +39,9 @@
 
 ## Open problems
 
-1. **Six named layers in a fixed order.** No gaps, repeats, caves or overhangs. Filled tunnels will also need pressure ([08](current/08-storage.md#toward-matter-in-any-place)).
+1. **Six named layers in a fixed order.** No gaps, repeats, caves or overhangs. Prototypes exist outside the engine ([09](current/09-representations.md)).
 2. **Lava falling steeply onto mud spreads square,** and finer cells do not cure it ([05](current/05-contacts.md#known-faults-and-limits)).
-3. **Memory:** 308 bytes per column. A page pool was measured and would cut it by more than half; it is not built ([08](current/08-storage.md#ways-to-save-memory-too)).
+3. **Changing form creates 2.6% kinetic energy** in the prototype, and the point method does not close its energy account ([09](current/09-representations.md#energy-does-not-close)).
 4. **Erosion** has not been compared with an experiment. **Total energy** is tested never to rise, but not booked: only heat is.
 5. **Open sea** never sleeps.
 6. **Solid things** do not turn, touch each other or go under water. Snow does not pack under them ([06](current/06-solid-things.md#not-built-yet)).
@@ -61,4 +65,5 @@ Moved to `docs/archive/2026-12-23-before-matter-engine/`, which is kept locally 
 | [06 Solid things](current/06-solid-things.md) | Standing, sinking, floating, sliding, chipping: one rule, proof, gaps |
 | [07 Execution](current/07-execution.md) | Where the time goes, special programs, which limits are which, next architecture |
 | [08 Storage](current/08-storage.md) | Only the matter that exists: what is built, schemes compared, steps to free arrangements |
+| [09 Representations](current/09-representations.md) | The same matter in different forms: experiment, contract, methods, named rules to remove |
 | [03 Sources](current/03-sources.md) | What was read, and how closely |

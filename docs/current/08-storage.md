@@ -2,7 +2,7 @@
 
 Every column used to read and write six layers, though most hold two or three. Now a pass touches only the layers that are in or next to its tile. **The results are the same to the last bit, and a step takes 18 to 71% less time.**
 
-Memory is not saved yet. The way to do that has been measured and is described below, but not built.
+**Memory now follows the matter too.** Tiles own pages only for what is in them. A land of one million columns of sand, half of it under mud, needs 69 bytes per column instead of 318.
 
 Measured on 23 December 2026, RTX 4090. Prototypes were scratch work and are not in the repository.
 
@@ -13,7 +13,9 @@ Measured on 23 December 2026, RTX 4090. Prototypes were scratch work and are not
 - **One rule keeps it safe:** a plane outside the notes holds only zeros.
 - **One place in the code.** The laws ask for a column and hand it back. They do not know how it is stored. See "storage" in `src/matter/src/matter.wgsl`.
 
-There is no allocator and there are no special programs, so nothing depends on timing.
+- **Pages from a pool.** A tile takes a page when something appears and hands it back when it has gone. Working numbers get pages only while a tile runs.
+
+The times below are from before the pool, which is described [after them](#the-page-pool).
 
 | One million moving columns | Before | Now |
 |---|---|---|
@@ -35,7 +37,25 @@ There is no allocator and there are no special programs, so nothing depends on t
 
 My estimate had been up to 0.5 ms for three layers. Measured, it is 0.68 ms.
 
-## Ways to save memory too
+## The page pool
+
+| | Before | With the pool |
+|---|---|---|
+| 1.0 million columns, all six layers moving | 1.27 ms | 1.32 ms |
+| 16.8 million, 1.1 million awake | 1.00 | 1.02 |
+| 16.8 million, asleep | 0.23 | **0.21** |
+| Bytes per column, room for everything | 308 | 318 |
+| Bytes per column, 1 million of sand, half under mud, 256 tiles awake | 308 | **69** |
+
+So it costs 2 to 4% when busy and saves 10% at rest. The slowest steps varied too much between runs to compare: 1.8 to 2.3 ms.
+
+**How much room?** `World::new` still sets aside enough for everything. `World::within` takes a `Room`, and `Room::enough` works one out from what is there.
+
+**When room runs out, the whole world pauses.** Before anything moves, a step checks that there is room for all it could ask for. If not, it does nothing. `World::usage` tells you, and `World::grow` lets it go on. A test makes a world run short again and again: it ends in the same bits as one that never did. An edit without room is refused, and changes and books nothing. After growing, edit lists must be made again.
+
+**What changed in the results.** Five test worlds are the same to the last bit. The island is not, and the reason is two old faults. A tile that woke read the moves of its last run, however long ago. A running tile read old trial speeds from a sleeping neighbour. Both now read as zero. With only those two repairs, the old engine gives the same bits as the pool at every step checked.
+
+## Schemes compared before building it
 
 One workload for all: eight materials that spread to their neighbours, 4.2 million columns, 2 to 5 materials in each. All five ended in the same state with no mass lost.
 
@@ -57,7 +77,7 @@ Worst cases came with other programs running, so they say little.
 
 **Repeatability.** Which page a tile gets may differ between runs. The results do not, as long as no law ever looks at an address.
 
-By my estimate this brings a sleeping column from 308 to about 75 bytes, and a moving one to about 190.
+
 
 ## Toward matter in any place
 
@@ -70,7 +90,7 @@ A small prototype on the processor tried this:
 | 200,000 random digs, inserts, splits, joins and moves | Off by 0 units; pieces never overlap |
 | Side contacts between two columns of `a` and `b` pieces | Never more than `a + b − 1` |
 | Water in a cavern, poured into one chamber | Finds the same level in both, off by 0 |
-| The same with a low tunnel that fills to its roof | **Fails:** water is pushed into the rock |
+| The same with a low tunnel that fills to its roof | **Fails:** water is pushed into the rock. Since solved in a further prototype ([09](09-representations.md#pressure-in-filled-passages)) |
 
 What this shows:
 
@@ -89,10 +109,10 @@ What this shows:
 
 ### Steps
 
-1. **Page pool** for planes. Saves memory; the results must stay the same to the last bit.
+1. **Page pool** for planes. Done.
 2. **Slots that name their material,** with order from height. Replaces the three rules above by weight and strength.
 3. **Gaps,** with pressure for filled passages.
-4. **Volume cells** where columns do not fit, such as overhangs that lean or thin arches. Not studied yet: how to carry moving matter between the two forms.
+4. **Other forms** where columns do not fit, such as overhangs that lean or matter that rolls over. [09](09-representations.md) has a first experiment.
 
 ## Known before
 
@@ -101,5 +121,4 @@ Layered height maps with air gaps have been used to erode terrain into overhangs
 ## Not measured
 
 - **Memory traffic itself.** No hardware counters were available, so it is inferred from times and record sizes.
-- **Cost of taking and freeing pages** in the real engine. The workload above allotted every tile afresh each step, which is the worst case, but in a simpler program.
 - **Bricks of volume cells.** They need other laws of flow, so no fair comparison on the same workload was possible.

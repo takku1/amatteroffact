@@ -2,7 +2,7 @@
 
 **One system for rock, rubble, sand, mud, lava, water, ice, snow and cement.** Materials differ only in their numbers. Mass and heat balance exactly. Ground at rest costs almost nothing.
 
-Code: `src/matter`. Results are from 23 December 2026 on the RTX 4090. 51 tests pass, and one records a known fault.
+Code: `src/matter`. Results are from 23 December 2026 on the RTX 4090. 55 tests pass, and one records a known fault.
 
 ![All materials after two minutes](images/island-3-later.png)
 
@@ -91,15 +91,15 @@ One step per frame at 120 fps. Budget: 2 ms.
 
 | World | Time |
 |---|---|
-| 1.0 million columns, all six layers moving | **1.27 ms** |
+| 1.0 million columns, all six layers moving | **1.32 ms** |
 | 4.2 million, all six layers moving | 5.0 ms (over budget) |
 | 16.8 million (1 km²), all asleep | 0.23 to 0.28 ms |
 | 16.8 million, 0.28 million awake | 0.43 ms |
-| 16.8 million, 1.1 million awake | **1.00 ms** |
+| 16.8 million, 1.1 million awake | **1.02 ms** |
 | 64 solid things | 0.07 to 0.10 ms, plus the matter they stir |
 
-- **There is room again.** The slowest steps measured stayed under 2 ms. [08](08-storage.md) has the spread and how it was won. Other programs on the GPU can still push steps over.
-- **Memory:** 308 bytes per column, or 5.2 GB for 1 km². Sleeping ground needs only 76 of them.
+- **There is room again.** Usual steps stay well under 2 ms; the slowest single ones measured took 1.8 to 2.3. [08](08-storage.md) has the spread and how it was won. Other programs on the GPU can still push steps over.
+- **Memory:** up to 318 bytes per column with room for everything. With room only for what is there, 69 for sand and mud mostly at rest ([08](08-storage.md#the-page-pool)).
 
 ## What the tests taught us
 
