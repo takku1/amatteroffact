@@ -1,0 +1,114 @@
+First-touch support (attempts/first-touch.patch) on the shader of 379fd08. Tests for things: 7 pass, 3 fail:
+what_it_pushes_pushes_back, nothing_moves_by_itself, floats_at_its_own_weight_of_water.
+
+load 4 t/m2, step 1/120 s, cells 0.1 m, 2 s
+pass       ground motion   ground height   thing motion   thing height
+commit               0.0             0.0            0.0            0.0
+drive            40098.4             0.0            0.0            0.0
+friction        -40098.4             0.0            0.0            0.0
+press                0.0             0.0            0.0            0.0
+total now less start: 0.0 J
+  0.01 s: ground moves      0.0 J | thing at   1.500 m, z    1.500, give   0.000, vz  -0.00, bears     9810 N of 9810
+  0.11 s: ground moves      0.0 J | thing at   1.500 m, z    1.500, give   0.000, vz  -0.00, bears     9810 N of 9810
+  0.21 s: ground moves      0.0 J | thing at   1.500 m, z    1.500, give   0.000, vz  -0.00, bears     9810 N of 9810
+  0.31 s: ground moves      0.0 J | thing at   1.500 m, z    1.500, give   0.000, vz  -0.00, bears     9810 N of 9810
+  0.41 s: ground moves      0.0 J | thing at   1.500 m, z    1.500, give   0.000, vz  -0.00, bears     9810 N of 9810
+  0.51 s: ground moves      0.0 J | thing at   1.500 m, z    1.500, give   0.000, vz  -0.00, bears     9810 N of 9810
+  0.61 s: ground moves      0.0 J | thing at   1.500 m, z    1.500, give   0.000, vz  -0.00, bears     9810 N of 9810
+  0.71 s: ground moves      0.0 J | thing at   1.500 m, z    1.500, give   0.000, vz  -0.00, bears     9810 N of 9810
+  0.81 s: ground moves      0.0 J | thing at   1.500 m, z    1.500, give   0.000, vz  -0.00, bears     9810 N of 9810
+  0.91 s: ground moves      0.0 J | thing at   1.500 m, z    1.500, give   0.000, vz  -0.00, bears     9810 N of 9810
+  1.01 s: ground moves      0.0 J | thing at   1.500 m, z    1.500, give   0.000, vz  -0.00, bears     9810 N of 9810
+  1.11 s: ground moves      0.0 J | thing at   1.500 m, z    1.500, give   0.000, vz  -0.00, bears     9810 N of 9810
+  1.21 s: ground moves      0.0 J | thing at   1.500 m, z    1.500, give   0.000, vz  -0.00, bears     9810 N of 9810
+  1.31 s: ground moves      0.0 J | thing at   1.500 m, z    1.500, give   0.000, vz  -0.00, bears     9810 N of 9810
+  1.41 s: ground moves      0.0 J | thing at   1.500 m, z    1.500, give   0.000, vz  -0.00, bears     9810 N of 9810
+  1.51 s: ground moves      0.0 J | thing at   1.500 m, z    1.500, give   0.000, vz  -0.00, bears     9810 N of 9810
+  1.61 s: ground moves      0.0 J | thing at   1.500 m, z    1.500, give   0.000, vz  -0.00, bears     9810 N of 9810
+  1.71 s: ground moves      0.0 J | thing at   1.500 m, z    1.500, give   0.000, vz  -0.00, bears     9810 N of 9810
+  1.81 s: ground moves      0.0 J | thing at   1.500 m, z    1.500, give   0.000, vz  -0.00, bears     9810 N of 9810
+  1.91 s: ground moves      0.0 J | thing at   1.500 m, z    1.500, give   0.000, vz  -0.00, bears     9810 N of 9810
+
+load 16 t/m2, step 1/120 s, cells 0.1 m, 4 s
+pass       ground motion   ground height   thing motion   thing height
+commit         -128637.9          3144.2            0.0            0.0
+drive        207043753.6             0.0            0.0            0.0
+friction    -207568141.1             0.0            0.0            0.0
+press           655247.8             0.0         3035.0       -16487.1
+total now less start: -8085.4 J
+  0.01 s: ground moves    250.9 J | thing at   1.500 m, z    1.500, give   0.000, vz  -0.00, bears    39240 N of 39240
+  0.21 s: ground moves   3430.7 J | thing at   1.567 m, z    1.418, give   0.149, vz  -0.76, bears    39389 N of 39240
+  0.41 s: ground moves   6693.6 J | thing at   1.871 m, z    1.153, give   0.718, vz  -1.91, bears    39635 N of 39240
+  0.61 s: ground moves   1218.1 J | thing at   0.863 m, z    0.772, give   0.091, vz  -1.90, bears    39257 N of 39240
+  0.81 s: ground moves   1857.5 J | thing at   0.800 m, z    0.393, give   0.407, vz  -1.89, bears    39402 N of 39240
+  1.01 s: ground moves   1387.1 J | thing at   0.876 m, z    0.015, give   0.860, vz  -1.88, bears    39577 N of 39240
+  1.21 s: ground moves    887.2 J | thing at   0.905 m, z   -0.359, give   1.264, vz  -1.86, bears    39772 N of 39240
+  1.41 s: ground moves   3278.9 J | thing at   1.052 m, z   -0.728, give   1.780, vz  -1.84, bears    39512 N of 39240
+  1.61 s: ground moves   2117.7 J | thing at   1.139 m, z   -1.093, give   2.232, vz  -1.81, bears    39603 N of 39240
+  1.81 s: ground moves   2882.5 J | thing at   1.036 m, z   -1.453, give   2.489, vz  -1.79, bears    39607 N of 39240
+  2.01 s: ground moves   1663.6 J | thing at   0.860 m, z   -1.808, give   2.668, vz  -1.76, bears    39909 N of 39240
+  2.21 s: ground moves   1647.8 J | thing at   1.116 m, z   -2.156, give   3.272, vz  -1.72, bears    39878 N of 39240
+  2.41 s: ground moves   2939.9 J | thing at   1.579 m, z   -2.496, give   4.075, vz  -1.68, bears    39944 N of 39240
+  2.61 s: ground moves   2640.1 J | thing at   1.015 m, z   -2.828, give   3.844, vz  -1.64, bears    41086 N of 39240
+  2.81 s: ground moves   2876.8 J | thing at   1.136 m, z   -3.150, give   4.286, vz  -1.59, bears    40081 N of 39240
+  3.01 s: ground moves   1478.1 J | thing at   0.791 m, z   -3.462, give   4.254, vz  -1.53, bears    40093 N of 39240
+  3.21 s: ground moves   2146.0 J | thing at   1.256 m, z   -3.761, give   5.017, vz  -1.46, bears    40350 N of 39240
+  3.41 s: ground moves   2775.0 J | thing at   1.054 m, z   -4.047, give   5.101, vz  -1.41, bears    40129 N of 39240
+  3.61 s: ground moves   2252.7 J | thing at   0.932 m, z   -4.323, give   5.255, vz  -1.35, bears    40243 N of 39240
+  3.81 s: ground moves   3285.2 J | thing at   1.206 m, z   -4.586, give   5.792, vz  -1.29, bears    40308 N of 39240
+
+load 64 t/m2, step 1/120 s, cells 0.1 m, 4 s
+pass       ground motion   ground height   thing motion   thing height
+commit         -117003.2          2986.6            0.0            0.0
+drive       2846671291.0             0.0            0.0            0.0
+friction   -2847218806.5             0.0            0.0            0.0
+press           666980.6             0.0        30172.9       -96055.6
+total now less start: -60434.1 J
+  0.01 s: ground moves   5184.0 J | thing at   1.500 m, z    1.500, give   0.000, vz  -0.00, bears   156960 N of 156960
+  0.21 s: ground moves   3131.1 J | thing at   1.516 m, z    1.334, give   0.181, vz  -1.47, bears   156788 N of 156960
+  0.41 s: ground moves   5842.3 J | thing at   2.072 m, z    0.975, give   1.097, vz  -2.17, bears   157592 N of 156960
+  0.61 s: ground moves   1292.6 J | thing at   1.039 m, z    0.542, give   0.497, vz  -2.16, bears   157185 N of 156960
+  0.81 s: ground moves   1255.6 J | thing at   0.946 m, z    0.110, give   0.837, vz  -2.16, bears   157280 N of 156960
+  1.01 s: ground moves   1071.0 J | thing at   0.766 m, z   -0.322, give   1.088, vz  -2.16, bears   157461 N of 156960
+  1.21 s: ground moves   1825.1 J | thing at   0.753 m, z   -0.752, give   1.505, vz  -2.15, bears   158258 N of 156960
+  1.41 s: ground moves    160.0 J | thing at   0.575 m, z   -1.181, give   1.756, vz  -2.13, bears   160436 N of 156960
+  1.61 s: ground moves   1435.9 J | thing at   0.852 m, z   -1.606, give   2.457, vz  -2.12, bears   157772 N of 156960
+  1.81 s: ground moves   1164.6 J | thing at   1.084 m, z   -2.029, give   3.113, vz  -2.11, bears   157744 N of 156960
+  2.01 s: ground moves   1677.5 J | thing at   0.936 m, z   -2.450, give   3.386, vz  -2.10, bears   157480 N of 156960
+  2.21 s: ground moves   1676.2 J | thing at   0.778 m, z   -2.870, give   3.648, vz  -2.09, bears   158493 N of 156960
+  2.41 s: ground moves   2459.1 J | thing at   1.067 m, z   -3.287, give   4.354, vz  -2.08, bears   158166 N of 156960
+  2.61 s: ground moves    923.7 J | thing at   0.978 m, z   -3.702, give   4.679, vz  -2.07, bears   157884 N of 156960
+  2.81 s: ground moves   1374.2 J | thing at   0.772 m, z   -4.114, give   4.886, vz  -2.05, bears   158381 N of 156960
+  3.01 s: ground moves   2149.1 J | thing at   0.931 m, z   -4.523, give   5.454, vz  -2.04, bears   159122 N of 156960
+  3.21 s: ground moves   3130.6 J | thing at   1.134 m, z   -4.928, give   6.062, vz  -2.02, bears   158848 N of 156960
+  3.41 s: ground moves   1423.8 J | thing at   0.896 m, z   -5.331, give   6.227, vz  -2.00, bears   159074 N of 156960
+  3.61 s: ground moves   2538.6 J | thing at   1.174 m, z   -5.729, give   6.903, vz  -1.98, bears   158222 N of 156960
+  3.81 s: ground moves   1488.3 J | thing at   0.848 m, z   -6.123, give   6.970, vz  -1.96, bears   160947 N of 156960
+
+load 16 t/m2, step 1/240 s, cells 0.1 m, 4 s
+pass       ground motion   ground height   thing motion   thing height
+commit         -136358.2          3387.0            0.0            0.0
+drive         15639029.0             0.0            0.0            0.0
+friction     -15817806.0             0.0            0.0            0.0
+press           327816.7             0.0        11542.5        -2157.4
+total now less start: 25453.4 J
+  0.00 s: ground moves     64.1 J | thing at   1.500 m, z    1.500, give   0.000, vz  -0.00, bears    39240 N of 39240
+  0.20 s: ground moves   8926.2 J | thing at   1.594 m, z    1.378, give   0.216, vz  -1.44, bears    39957 N of 39240
+  0.40 s: ground moves   4223.8 J | thing at   0.987 m, z    0.969, give   0.018, vz  -2.66, bears    39261 N of 39240
+  0.60 s: ground moves    421.8 J | thing at   0.564 m, z    0.337, give   0.227, vz  -3.33, bears    40212 N of 39240
+  0.80 s: ground moves     16.6 J | thing at   0.563 m, z   -0.318, give   0.881, vz  -3.19, bears    43873 N of 39240
+  1.00 s: ground moves     12.5 J | thing at   0.562 m, z   -0.925, give   1.487, vz  -2.86, bears    47473 N of 39240
+  1.20 s: ground moves     10.4 J | thing at   0.563 m, z   -1.451, give   2.014, vz  -2.38, bears    49992 N of 39240
+  1.40 s: ground moves      6.3 J | thing at   0.562 m, z   -1.869, give   2.431, vz  -1.78, bears    52492 N of 39240
+  1.60 s: ground moves      8.6 J | thing at   0.563 m, z   -2.155, give   2.718, vz  -1.09, bears    53556 N of 39240
+  1.80 s: ground moves      8.7 J | thing at   0.562 m, z   -2.296, give   2.859, vz  -0.33, bears    54706 N of 39240
+  2.00 s: ground moves      9.2 J | thing at   0.562 m, z   -2.284, give   2.846, vz   0.44, bears    54678 N of 39240
+  2.20 s: ground moves     14.8 J | thing at   0.562 m, z   -2.119, give   2.681, vz   1.19, bears    53641 N of 39240
+  2.40 s: ground moves     10.3 J | thing at   0.562 m, z   -1.809, give   2.371, vz   1.88, bears    52014 N of 39240
+  2.60 s: ground moves      5.8 J | thing at   0.562 m, z   -1.373, give   1.935, vz   2.45, bears    49830 N of 39240
+  2.80 s: ground moves      8.5 J | thing at   0.563 m, z   -0.834, give   1.397, vz   2.90, bears    46496 N of 39240
+  3.00 s: ground moves      6.3 J | thing at   0.562 m, z   -0.222, give   0.785, vz   3.19, bears    43389 N of 39240
+  3.20 s: ground moves      4.3 J | thing at   0.562 m, z    0.430, give   0.133, vz   3.30, bears    39881 N of 39240
+  3.40 s: ground moves   3865.7 J | thing at   1.035 m, z    1.035, give   0.000, vz   2.54, bears        0 N of 39240
+  3.60 s: ground moves   3675.1 J | thing at   1.366 m, z    1.366, give   0.000, vz   0.91, bears        0 N of 39240
+  3.80 s: ground moves  11046.5 J | thing at   1.360 m, z    1.360, give   0.000, vz  -0.65, bears        0 N of 39240

@@ -452,6 +452,19 @@ impl World {
         for (name, groups) in self.passes() { self.dispatch(pass, name, groups); }
     }
 
+    /// Runs one step pass by pass, and calls `after` with the name of each pass that has just finished. Slow: for finding
+    /// out what each pass does to the world, such as to its energy.
+    pub fn step_by_step(&self, gpu: &Gpu, mut after: impl FnMut(&str)) {
+        for (name, groups) in self.passes() {
+            let mut e = gpu.device.create_command_encoder(&Default::default());
+            { let mut pass = e.begin_compute_pass(&Default::default()); pass.set_bind_group(0, &self.bind, &[]); pass.set_bind_group(1, &self.aim, &[]); self.dispatch(&mut pass, name, groups); }
+            gpu.queue.submit([e.finish()]);
+            after(name);
+        }
+    }
+    /// Face speeds after gravity and flow but before contact, as the last step left them. Only for tiles that ran.
+    pub fn free_speeds(&self, gpu: &Gpu) -> Vec<[[f32; LAYERS]; 2]> { self.faces(gpu, 3, 16) }
+
     /// Runs `steps` steps and times every GPU pass of each, in ms. Slower than `run`, which lets passes share set-up.
     pub fn profile(&self, gpu: &Gpu, every: &[&Edits], steps: u32) -> Vec<(&'static str, Vec<f64>)> {
         assert!(gpu.device.features().contains(wgpu::Features::TIMESTAMP_QUERY), "this GPU cannot time passes");
@@ -490,10 +503,11 @@ impl World {
     /// What each column holds besides its layers. Index with `HOT` to `BOND`.
     pub fn held(&self, gpu: &Gpu) -> Vec<[i32; 9]> { let pages: Vec<u32> = gpu.read(&self.buffers[12]); self.records(gpu, 1, 0, &of_pages(&pages, 6..15)) }
     /// Face speeds, m/s: `[right, lower][layer]`.
-    pub fn speeds(&self, gpu: &Gpu) -> Vec<[[f32; LAYERS]; 2]> {
+    pub fn speeds(&self, gpu: &Gpu) -> Vec<[[f32; LAYERS]; 2]> { self.faces(gpu, 2, 0) }
+    fn faces(&self, gpu: &Gpu, buffer: usize, first: usize) -> Vec<[[f32; LAYERS]; 2]> {
         let pages: Vec<u32> = gpu.read(&self.buffers[12]);
-        let both: Vec<Vec<u32>> = (0..12).map(|j| (0..pages.len() / 32).map(|t| pages[t * 32 + j % 6] * 2 + j as u32 / 6).collect()).collect();
-        self.records::<12>(gpu, 2, 0, &both).into_iter().map(|v| std::array::from_fn(|d| std::array::from_fn(|k| f32::from_bits(v[d * 6 + k] as u32)))).collect()
+        let both: Vec<Vec<u32>> = (0..12).map(|j| (0..pages.len() / 32).map(|t| pages[t * 32 + first + j % 6] * 2 + j as u32 / 6).collect()).collect();
+        self.records::<12>(gpu, buffer, 0, &both).into_iter().map(|v| std::array::from_fn(|d| std::array::from_fn(|k| f32::from_bits(v[d * 6 + k] as u32)))).collect()
     }
     /// Change the weather or any material number while running.
     pub fn set(&mut self, gpu: &Gpu, params: Params) {

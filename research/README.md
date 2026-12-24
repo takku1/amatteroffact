@@ -24,8 +24,11 @@ Everything runs on the processor, except `storage` and `steps`, which need a GPU
 | `py -3 intervals.py` | `intervals` | Pieces with gaps: tunnels, splits, joins | Units exact | 25 s |
 | `py -3 filled-passages.py` | `intervals` | Pressure in full passages, one line of cells | Units exact, nothing above the roof | 10 s |
 | `cargo run --release` | `storage` | Five ways to store matter on a GPU | Same end state | 1 min |
+| `cargo run --release --bin books -- 16 1 0.1 4` | `steps` | Energy that each GPU pass gives or takes, under a block | `press` gives none; it does | 1 min |
 | `cargo run --release --bin load` | `steps` | Does ground under a block come to rest, at three time steps | It should; at 1/120 s it does not | 1 min |
 | `cargo run --release --bin repeat` | `steps` | Twelve equal worlds side by side. Start three or four at once | No world parts; some do | 15 s |
+
+`steps/attempts` holds changes to the engine that were tried and rejected, as patches.
 
 Times are for 32 threads. Output is in each `results` folder, from 23 December 2026. **No output is stored for `converge`, `adaptive` and `first`:** their figures in doc 09 come from earlier versions of this code and have not been run again since the clean-up. Nothing is random except where a fixed seed is set.
 

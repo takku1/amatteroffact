@@ -30,7 +30,13 @@ impl Shot {
 /// One sample of the time series: time, the experiment's own probe, motion energy (J), fastest speed (m/s), tiles awake.
 pub struct Sample { pub t: f64, pub probe: f64, pub motion: f64, pub fastest: f64, pub awake: u32 }
 
-/// What happens between one picture and the next. `feed` goes in on every step.
+/// How many times finer than usual the time step is, to see whether an answer depends on it.
+static FINER: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+pub fn finer() -> u32 { *FINER.get_or_init(|| 1) }
+pub fn params(w: u32, h: u32, dx: f32) -> Params { let mut p = Params::new(w, h, dx); p.dt /= finer() as f32; p }
+
+/// What happens between one picture and the next. `feed` goes in once every usual step: a finer step splits the time
+/// between two feeds and leaves what is fed, and when, as it was.
 pub struct Stage { pub seconds: f64, pub feed: Vec<Vec<Edit>>, pub air: Option<f32>, pub push: Option<[f32; 3]>, pub set: Option<fn(&mut Params)>,
     /// Gravity swings by this share, this many times a second.
     pub shake: Option<(f32, f64)>,
@@ -52,7 +58,8 @@ fn quote(s: &str) -> String { format!("\"{}\"", s.replace('\\', "\\\\").replace(
 
 const SAMPLES: f64 = 60.0;
 
-pub fn run(gpu: &Gpu, folder: &str, only: Option<&str>) {
+pub fn run(gpu: &Gpu, folder: &str, only: Option<&str>, times: u32) {
+    FINER.set(times.max(1)).expect("set once");
     let list: Vec<Experiment> = first::list().into_iter().chain(lab::list()).chain(nature::list()).collect();
     let (mut ran, mut surprises, mut broken) = (0, vec![], vec![]);
     for (n, e) in list.into_iter().enumerate() {
@@ -84,14 +91,15 @@ fn one(gpu: &Gpu, folder: &str, name: &str, e: Experiment) -> (String, bool, Str
         if stage.air.is_some() || stage.set.is_some() { if let Some(air) = stage.air { p.air_c = air; } if let Some(f) = stage.set { f(&mut p); } w.set(gpu, p); }
         if let Some(f) = stage.push { for i in 0..s.things.len() { w.push(gpu, i, f); } }
         let lists: Vec<Edits> = stage.feed.iter().map(|l| w.edits(gpu, l)).collect(); let every: Vec<&Edits> = lists.iter().collect();
-        let parts = ((stage.seconds / gap).round() as u32).max(1); let all = (stage.seconds / p.dt as f64).round() as u32;
+        let parts = ((stage.seconds / gap).round() as u32).max(1); let each = finer(); let all = (stage.seconds / (p.dt * each as f32) as f64).round() as u32;
         for i in 0..parts {
-            let count = all * (i + 1) / parts - all * i / parts;
+            let count = (all * (i + 1) / parts - all * i / parts) * each;
             let start = Instant::now();
             if let Some((by, hz)) = stage.shake {
                 let half = ((0.5 / hz / p.dt as f64).round() as u32).max(1); let mut done = 0;
                 while done < count { let up = (done / half) % 2 == 0; w.set(gpu, Params { g: g * if up { 1.0 + by } else { 1.0 - by }, ..p }); let n = half.min(count - done); w.run(gpu, &[], &every, n); done += n; }
                 w.set(gpu, p);
+            } else if each > 1 && !every.is_empty() { for _ in 0..count / each { w.run(gpu, &every, &[], each); }
             } else if count > 0 { w.run(gpu, &[], &every, count); }
             gpu.wait(); busy += start.elapsed().as_secs_f64(); steps += count as u64; t += count as f64 * p.dt as f64;
             last = Shot::of(gpu, &w, t); series.push(sample(&p, &last));
@@ -127,7 +135,7 @@ fn one(gpu: &Gpu, folder: &str, name: &str, e: Experiment) -> (String, bool, Str
         ("fastest", format!("{peak:.4}")), ("speed_cap", format!("{cap:.3}")), ("steps", steps.to_string()), ("ms_per_step", format!("{:.4}", busy * 1e3 / steps.max(1) as f64)), ("times_real", format!("{:.1}", t / busy)),
         ("bytes", w.bytes().to_string()), ("pages_used", quote(&format!("{:?}", usage.used))), ("gpu", quote(&gpu.name)),
         ("state_hash", quote(&format!("{:016x}", shots[shots.len() - 1].print()))), ("start_hash", quote(&format!("{:016x}", shots[0].print()))), ("stages", format!("[{}]", stages.join(", "))),
-        ("rho", format!("{:?}", p.mats.map(|m| m.rho))), ("g", g.to_string()), ("params", quote(&format!("{:?}", s.p))), ("command", quote(&format!("cargo run --release -- experiments target/experiments {name}"))),
+        ("rho", format!("{:?}", p.mats.map(|m| m.rho))), ("g", g.to_string()), ("params", quote(&format!("{:?}", s.p))), ("command", quote(&format!("cargo run --release -- experiments target/experiments {name} {}", finer()))),
     ].iter().map(|(k, v)| format!("  \"{k}\": {v}")).collect::<Vec<_>>().join(",\n");
     std::fs::write(format!("{folder}/record.json"), format!("{{\n{record}\n}}\n")).expect("write record");
     (found, met, odd.join("; "))
@@ -143,7 +151,7 @@ pub fn edit(p: &Params, where_: impl Fn(f64, f64) -> bool, e: Edit) -> Vec<Edit>
 pub fn put(layer: usize, m: f64) -> Edit { Edit::new(0).with(layer, m) }
 /// `rate` m3/s of one material, spread over the columns named.
 pub fn source(p: &Params, where_: impl Fn(f64, f64) -> bool, layer: usize, rate: f64) -> Vec<Edit> {
-    let l = edit(p, where_, Edit::new(0)); let each = rate * p.dt as f64 / (l.len() as f64 * (p.dx as f64).powi(2));
+    let l = edit(p, where_, Edit::new(0)); let each = rate * (p.dt * finer() as f32) as f64 / (l.len() as f64 * (p.dx as f64).powi(2));
     assert!(units(each.abs()) > 0, "too thin a source: it rounds to nothing"); l.into_iter().map(|e| e.with(layer, each)).collect()
 }
 /// The right edge, where water leaves the world with the sand it has dropped there.

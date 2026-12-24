@@ -1,7 +1,7 @@
 //! `matter bench` times worlds of up to 16.8 million columns.
 //! `matter profile` times every GPU pass of a step.
 //! `matter island [folder]` runs every material in one scene and saves pictures.
-//! `matter experiments [folder] [name]` runs the experiments and saves raw states and records; `tools/experiments/atlas.py` draws them.
+//! `matter experiments [folder] [name] [finer]` runs the experiments and saves raw states and records, `finer` times finer in time than usual; `tools/experiments/atlas.py` draws them.
 
 mod experiments;
 
@@ -16,8 +16,8 @@ fn main() {
         Some("bench") => bench(&gpu),
         Some("profile") => profile(&gpu),
         Some("island") => island(&gpu, args.get(1).map_or(".", |s| s)),
-        Some("experiments") => experiments::run(&gpu, args.get(1).map_or("target/experiments", |s| s), args.get(2).map(String::as_str)),
-        _ => println!("usage: matter bench | matter profile | matter island [folder] | matter experiments [folder] [name]"),
+        Some("experiments") => experiments::run(&gpu, args.get(1).map_or("target/experiments", |s| s), args.get(2).map(String::as_str), args.get(3).map_or(1, |s| s.parse().expect("how many times finer"))),
+        _ => println!("usage: matter bench | matter profile | matter island [folder] | matter experiments [folder] [name] [finer]"),
     }
 }
 

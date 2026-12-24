@@ -6,7 +6,7 @@ const PI: f64 = std::f64::consts::PI;
 
 /// Three columns of dry sand, as tall as half, one and a half and four times their radius.
 fn column_collapse() -> Experiment {
-    let p = Params::new(320, 176, 0.1); let mid = [3.5, 10.5, 22.5]; let high = [0.4, 1.2, 3.2];
+    let p = params(320, 176, 0.1); let mid = [3.5, 10.5, 22.5]; let high = [0.4, 1.2, 3.2];
     let cols = build(&p, |x, y| { let n = (0..3).find(|&i| (x - mid[i]).hypot(y - 8.8) < 0.8); (0.5, only(SAND, n.map_or(0.0, |i| high[i])), 0) });
     ask(scene("column-collapse", p, cols, vec![wait(0.5), wait(1), wait(6)], 8.8, Box::new(move |p, s, _, _| {
         let all: Vec<(f64, f64)> = (0..3).map(|i| spread_of(p, &s[3], SAND, mid[i], 8.8, |x, _| (x - mid[i]).abs() < [3.5, 3.5, 8.5][i])).collect(); let got: Vec<f64> = all.iter().map(|a| a.0).collect();
@@ -17,7 +17,7 @@ fn column_collapse() -> Experiment {
 
 /// The same column on the Moon, on Earth and on a heavy planet.
 fn gravity(name: &'static str, title: &'static str, g: f32) -> Experiment {
-    let mut p = Params::new(128, 128, 0.1); p.g = g; let t = (9.81 / g as f64).sqrt();
+    let mut p = params(128, 128, 0.1); p.g = g; let t = (9.81 / g as f64).sqrt();
     let cols = build(&p, |x, y| (0.5, only(SAND, if (x - 6.4).hypot(y - 6.4) < 0.8 { 1.2 } else { 0.0 }), 0));
     ask(scene(name, p, cols, vec![wait(0.4 * t), wait(0.6 * t), wait(5.0 * t)], 6.4, Box::new(move |p, s, _, series| {
         let peak = series.iter().map(|s| s.motion).fold(0.0, f64::max); let stop = series.iter().filter(|s| s.motion > 0.01 * peak).map(|s| s.t).fold(0.0, f64::max);
@@ -28,7 +28,7 @@ fn gravity(name: &'static str, title: &'static str, g: f32) -> Experiment {
 
 /// Three equal ridges, turned 0, 22.5 and 45 degrees to the grid.
 fn turned_ridges() -> Experiment {
-    let p = Params::new(288, 96, 0.1); let turn = [0.0f64, 22.5, 45.0].map(|a| a.to_radians());
+    let p = params(288, 96, 0.1); let turn = [0.0f64, 22.5, 45.0].map(|a| a.to_radians());
     let place = move |x: f64, y: f64| { let n = (x / 9.6) as usize; let (u, v) = (x - 9.6 * (n as f64 + 0.5), y - 4.8); let (s, c) = turn[n.min(2)].sin_cos(); (n.min(2), u * c + v * s, -u * s + v * c) };
     let cols = build(&p, |x, y| { let (_, a, b) = place(x, y); (0.5, only(SAND, if a.abs() < 2.5 && b.abs() < 0.6 { 1.0 } else { 0.0 }), 0) });
     ask(scene("turned-ridges", p, cols, vec![wait(0.5), wait(5)], 4.8, Box::new(move |p, s, _, _| {
@@ -39,7 +39,7 @@ fn turned_ridges() -> Experiment {
 
 /// Sand poured without end on a small round table.
 fn pile_on_a_table() -> Experiment {
-    let p = Params::new(96, 96, 0.1); let r = |x: f64, y: f64| (x - 4.8).hypot(y - 4.8);
+    let p = params(96, 96, 0.1); let r = |x: f64, y: f64| (x - 4.8).hypot(y - 4.8);
     let cols = build(&p, |x, y| (if r(x, y) < 2.0 { 2.5 } else { 0.5 }, [0.0; 6], 0));
     let pour = || vec![source(&p, |x, y| r(x, y) < 0.3, SAND, 0.03), edit(&p, |x, y| r(x, y) > 3.0, put(SAND, -1.0))];
     ask(scene("pile-on-a-table", p, cols, vec![feed(60, pour()), feed(120, pour()), feed(240, pour())], 4.8, Box::new(move |p, s, _, series| {
@@ -52,7 +52,7 @@ fn pile_on_a_table() -> Experiment {
 
 /// Two equal bins with a narrow slot, one of sand and one of water.
 fn slot() -> Experiment {
-    let p = Params::new(128, 128, 0.1);
+    let p = params(128, 128, 0.1);
     let wall = |x: f64, y: f64| { let v = y % 6.4; (x < 4.4 && !(0.4..=5.6).contains(&v)) || x < 0.4 || ((4.0..4.4).contains(&x) && (v - 3.0).abs() > 0.4) };
     let cols = build(&p, |x, y| if wall(x, y) { (4.0, [0.0; 6], 0) } else { (0.5, only(if y < 6.4 { SAND } else { WATER }, if x < 4.0 { 2.0 } else { 0.0 }), 0) });
     let clear = || vec![edit(&p, |x, _| x > 4.6, Edit::new(0).with(SAND, -9.0).with(WATER, -9.0))];
@@ -65,7 +65,7 @@ fn slot() -> Experiment {
 
 /// A resting heap on a table that shakes up and down.
 fn shaken_heap() -> Experiment {
-    let p = Params::new(128, 128, 0.1);
+    let p = params(128, 128, 0.1);
     let cols = build(&p, |x, y| (0.5, only(SAND, (1.6 - 0.55 * (x - 6.4).hypot(y - 6.4)).max(0.0)), 0));
     let high = |p: &Params, s: &Shot| metres(column(p, s, 6.4, 6.4).h[SAND]);
     ask(scene("shaken-heap", p, cols, vec![wait(5), Stage { shake: Some((0.9, 5.0)), ..wait(20) }, wait(5)], 6.4, Box::new(move |p, s, _, _| {
@@ -75,7 +75,7 @@ fn shaken_heap() -> Experiment {
 
 /// Six materials let go at the top of the same steep chute.
 fn chute_race() -> Experiment {
-    let mut p = Params::new(256, 96, 0.25); p.air_c = -1.0; let kinds = [RUBBLE, SAND, MUD, LAVA, WATER, SNOW];
+    let mut p = params(256, 96, 0.25); p.air_c = -1.0; let kinds = [RUBBLE, SAND, MUD, LAVA, WATER, SNOW];
     let cols = build(&p, |x, y| { let v = y % 4.0; if !(0.5..=3.5).contains(&v) { return (4.0 + 0.8 * (60.0 - x).max(0.0), [0.0; 6], 0); } (1.0 + 0.8 * (60.0 - x).max(0.0), only(kinds[(y / 4.0) as usize], if x < 6.0 { 1.0 } else { 0.0 }), 0) });
     let front = move |p: &Params, s: &Shot, n: usize| (0..s.c.len()).filter(|&i| s.c[i].h[kinds[n]] > 20_000).map(|i| spot(p, i as u32)).filter(|&(_, y)| (y / 4.0) as usize == n).map(|(x, _)| x).fold(0.0, f64::max);
     ask(scene("chute-race", p, cols, vec![wait(2), wait(2), wait(6)], 6.0, Box::new(move |p, s, _, _| {
@@ -87,7 +87,7 @@ fn chute_race() -> Experiment {
 
 /// Sand poured on snow, and rubble on mud.
 fn wrong_order() -> Experiment {
-    let mut p = Params::new(128, 128, 0.1); p.air_c = -5.0;
+    let mut p = params(128, 128, 0.1); p.air_c = -5.0;
     let cols = build(&p, |_, y| (0.5, only(if y < 6.4 { SNOW } else { MUD }, 0.6), 0));
     let pour = || vec![edit(&p, |x, y| (x - 6.4).hypot(y - 3.2) < 1.0, put(SAND, 1e-3)), edit(&p, |x, y| (x - 6.4).hypot(y - 9.6) < 1.0, put(RUBBLE, 1e-3))];
     ask(scene("sand-on-snow", p, cols, vec![feed(2, pour()), feed(3, pour()), wait(10)], 3.2, Box::new(|p, s, _, _| {
@@ -100,7 +100,7 @@ fn wrong_order() -> Experiment {
 
 /// Fast shallow water meets slow deep water.
 fn hydraulic_jump() -> Experiment {
-    let p = Params::new(256, 48, 0.1);
+    let p = params(256, 48, 0.1);
     let cols = build(&p, |x, _| (if (24.0..24.4).contains(&x) { 1.12 } else { 1.0 + 0.1 * (12.0 - x).max(0.0) }, [0.0; 6], 0));
     let flow = || vec![source(&p, |x, _| x < 0.5, WATER, 2.4), outlet(&p)];
     ask(scene("hydraulic-jump", p, cols, vec![feed(5, flow()), feed(35, flow()), feed(60, flow())], 2.4, Box::new(|p, s, _, _| {
@@ -116,7 +116,7 @@ fn hydraulic_jump() -> Experiment {
 
 /// Water rocks in a long basin.
 fn seiche(name: &'static str, title: &'static str, g: f32, seconds: f64) -> Experiment {
-    let mut p = Params::new(256, 16, 0.1); (p.g, p.mats[WATER].manning, p.rest[0]) = (g, 0.0, u32::MAX);
+    let mut p = params(256, 16, 0.1); (p.g, p.mats[WATER].manning, p.rest[0]) = (g, 0.0, u32::MAX);
     let cols = build(&p, |x, _| (0.5, only(WATER, 1.0 + 0.03 * (PI * x / 25.6).cos()), 0));
     ask(scene(name, p, cols, vec![wait(0.25 * seconds), wait(0.25 * seconds), wait(0.5 * seconds)], 0.8, Box::new(|p, _, _, series| {
         let mut zero = vec![]; for w in series.windows(2) { let (a, b) = (w[0].probe - 1.0, w[1].probe - 1.0); if a * b < 0.0 { zero.push(w[0].t + (w[1].t - w[0].t) * a / (a - b)); } }
@@ -128,7 +128,7 @@ fn seiche(name: &'static str, title: &'static str, g: f32, seconds: f64) -> Expe
 
 /// A splash in deep water.
 fn short_waves() -> Experiment {
-    let mut p = Params::new(256, 256, 0.1); p.rest[0] = u32::MAX;
+    let mut p = params(256, 256, 0.1); p.rest[0] = u32::MAX;
     let r = |x: f64, y: f64| (x - 12.8).hypot(y - 12.8);
     let cols = build(&p, |x, y| (0.5, only(WATER, 5.0 + 0.3 * (-(r(x, y) / 0.6).powi(2)).exp()), 0));
     ask(scene("short-waves", p, cols, vec![wait(0.5), wait(0.5), wait(0.5)], 12.8, Box::new(|_, s, _, _| {
@@ -140,7 +140,7 @@ fn short_waves() -> Experiment {
 
 /// Reservoirs 1, 5, 20 and 80 m deep let go on a dry, smooth bed.
 fn dam_heights() -> Experiment {
-    let mut p = Params::new(512, 64, 0.25); p.mats[WATER].manning = 0.0; let deep = [1.0, 5.0, 20.0, 80.0];
+    let mut p = params(512, 64, 0.25); p.mats[WATER].manning = 0.0; let deep = [1.0, 5.0, 20.0, 80.0];
     let cols = build(&p, |x, y| if y % 4.0 < 0.5 { (120.0, [0.0; 6], 0) } else { (0.0, only(WATER, if x < 50.0 { deep[(y / 4.0) as usize] } else { 0.0 }), 0) });
     let front = |p: &Params, s: &Shot, n: usize| (0..p.size[0]).filter(|&i| s.c[((n * 16 + 9) as u32 * p.size[0] + i) as usize].h[WATER] > 20_000).map(|i| (i as f64 + 0.5) * p.dx as f64).fold(0.0, f64::max);
     ask(scene("dam-heights", p, cols, vec![wait(0.5), wait(0.5), wait(1.5)], 14.3, Box::new(move |p, s, _, _| {
@@ -151,7 +151,7 @@ fn dam_heights() -> Experiment {
 
 /// A current past a round pillar.
 fn pillar_wake() -> Experiment {
-    let mut p = Params::new(320, 128, 0.1); p.mats[WATER].manning = 0.01; let y0 = 6.4;
+    let mut p = params(320, 128, 0.1); p.mats[WATER].manning = 0.01; let y0 = 6.4;
     let cols = build(&p, |x, y| if (x - 7.0).hypot(y - y0 - 0.05) < 0.8 { (2.0, [0.0; 6], 0) } else { (1.0 - 0.001 * x, only(WATER, 0.4), 0) });
     let flow = || vec![source(&p, |x, _| x < 0.5, WATER, 4.0), edit(&p, |x, _| x > 31.8, put(WATER, -0.03))];
     ask(scene("pillar-wake", p, cols, vec![feed(20, flow()), feed(60, flow()), feed(60, flow())], y0, Box::new(|_, _, _, series| {
@@ -163,7 +163,7 @@ fn pillar_wake() -> Experiment {
 
 /// Thick syrup spreads from a round heap. The lava layer stands in for it: no heat loss, no strength.
 fn syrup() -> Experiment {
-    let mut p = Params::new(192, 192, 0.05); (p.mats[LAVA].eta, p.mats[LAVA].yield_pa, p.mats[LAVA].b, p.rest[0]) = (2000.0, 0.0, 0.0, u32::MAX);
+    let mut p = params(192, 192, 0.05); (p.mats[LAVA].eta, p.mats[LAVA].yield_pa, p.mats[LAVA].b, p.rest[0]) = (2000.0, 0.0, 0.0, u32::MAX);
     let cols = build(&p, |x, y| (0.5, only(LAVA, if (x - 4.8).hypot(y - 4.8) < 1.0 { 1.0 } else { 0.0 }), 0));
     let radius = |p: &Params, s: &Shot| (s.c.iter().filter(|c| c.h[LAVA] > 5000).count() as f64 * (p.dx as f64).powi(2) / PI).sqrt();
     let want = |t: f64| 0.894 * (9.81 * PI.powi(3) / (3.0 * 2000.0 / 2700.0) * t).powf(0.125);
@@ -175,7 +175,7 @@ fn syrup() -> Experiment {
 
 /// Oil let go at the bottom of a pond. The mud layer stands in for it: lighter than water, no strength.
 fn oil_under_water() -> Experiment {
-    let mut p = Params::new(128, 128, 0.1); (p.mats[MUD].rho, p.mats[MUD].yield_pa, p.mats[MUD].bond_pa, p.mats[MUD].eta, p.rest[0]) = (850.0, 0.0, 0.0, 0.5, u32::MAX);
+    let mut p = params(128, 128, 0.1); (p.mats[MUD].rho, p.mats[MUD].yield_pa, p.mats[MUD].bond_pa, p.mats[MUD].eta, p.rest[0]) = (850.0, 0.0, 0.0, 0.5, u32::MAX);
     let cols = build(&p, |x, y| { let oil = if (x - 6.4).hypot(y - 6.4) < 1.0 { 0.6 } else { 0.0 }; let mut h = only(MUD, oil); h[WATER] = 1.0 - oil; (0.5, h, 0) });
     let covered = |p: &Params, s: &Shot| { let _ = p; let (mut a, mut b) = (0.0, 0.0); for c in &s.c { if c.h[MUD] > 1000 { a += c.h[MUD] as f64; if c.h[WATER] > 10_000 { b += c.h[MUD] as f64; } } } b / a };
     ask(scene("oil-under-water", p, cols, vec![wait(2), wait(8), wait(50)], 6.4, Box::new(move |p, s, _, _| {
@@ -185,7 +185,7 @@ fn oil_under_water() -> Experiment {
 
 /// The same rain on rubble, sand, mud and rock.
 fn infiltration() -> Experiment {
-    let p = Params::new(128, 96, 0.1); let kinds = [Some(RUBBLE), Some(SAND), Some(MUD), None]; let lane = |y: f64| ((y / 2.4) as usize).min(3);
+    let p = params(128, 96, 0.1); let kinds = [Some(RUBBLE), Some(SAND), Some(MUD), None]; let lane = |y: f64| ((y / 2.4) as usize).min(3);
     let cols = build(&p, |x, y| if y % 2.4 < 0.3 { (3.0, [0.0; 6], 0) } else { let base = 1.0 + 0.05 * (12.8 - x); match kinds[lane(y)] { Some(k) => (base, only(k, 0.4), 0), None => (base + 0.4, [0.0; 6], 0) } });
     let rain = || vec![edit(&p, |_, y| y % 2.4 >= 0.3, put(WATER, 2e-6)), outlet(&p)];
     let in_lane = move |p: &Params, s: &Shot, n: usize| { let on: Vec<usize> = (0..s.c.len()).filter(|&i| { let (x, y) = spot(p, i as u32); lane(y) == n && y % 2.4 >= 0.3 && x < 12.0 }).collect(); let m = on.len() as f64; (on.iter().map(|&i| metres(s.q[i][SOAK])).sum::<f64>() / m * 1e3, on.iter().map(|&i| metres(s.c[i].h[WATER])).sum::<f64>() / m * 1e3) };
@@ -199,7 +199,7 @@ fn infiltration() -> Experiment {
 
 /// A steady stream over a flat bed of sand.
 fn bedforms() -> Experiment {
-    let p = Params::new(384, 48, 0.1);
+    let p = params(384, 48, 0.1);
     let cols = build(&p, |x, y| if x > 37.9 { (0.9, only(WATER, 0.35), 0) } else { (0.5 + 0.004 * (38.4 - x), { let mut h = only(SAND, if x < 36.0 { 0.4 + 0.004 * grit(7, x, y) } else { 0.4 }); h[WATER] = 0.35; h }, 0) });
     let flow = || vec![source(&p, |x, _| x < 0.5, WATER, 2.2), outlet(&p)];
     let relief = |p: &Params, s: &Shot| { let n = p.size[0] as usize; let z: Vec<f64> = (80..340).map(|x| metres(s.c[24 * n + x].h[SAND])).collect(); let m = z.len() as f64;
@@ -212,7 +212,7 @@ fn bedforms() -> Experiment {
 
 /// A river in bends through deep sand.
 fn meander() -> Experiment {
-    let p = Params::new(256, 160, 0.25); let mid = |x: f64| 20.0 + 5.0 * (2.0 * PI * x / 32.0).sin();
+    let p = params(256, 160, 0.25); let mid = |x: f64| 20.0 + 5.0 * (2.0 * PI * x / 32.0).sin();
     let cols = build(&p, |x, y| { let d = (y - mid(x)).abs(); let z = 3.0 - 0.012 * x; if x > 63.0 { return (z - 0.7 * (1.0 - ramp(d, 1.0, 3.0)), [0.0; 6], 0); } (0.5, only(SAND, z - 0.5 - 0.7 * (1.0 - ramp(d, 1.0, 3.0))), 0) });
     let flow = || vec![source(&p, |x, y| x < 1.0 && (y - mid(0.0)).abs() < 1.5, WATER, 1.6), outlet(&p)];
     // At the outer bends the river should move away from the middle line.
@@ -225,7 +225,7 @@ fn meander() -> Experiment {
 
 /// A round pillar standing in a sand bed under a current.
 fn pier_scour() -> Experiment {
-    let p = Params::new(224, 96, 0.1); let r = |x: f64, y: f64| (x - 7.0).hypot(y - 4.8);
+    let p = params(224, 96, 0.1); let r = |x: f64, y: f64| (x - 7.0).hypot(y - 4.8);
     let cols = build(&p, |x, y| if r(x, y) < 0.6 { (3.0, [0.0; 6], 0) } else if x > 21.9 { (1.5, only(WATER, 0.5), 0) } else { (0.5 + 0.002 * (22.4 - x), { let mut h = only(SAND, 1.0); h[WATER] = 0.5; h }, 0) });
     let flow = || vec![source(&p, |x, _| x < 0.5, WATER, 4.3), outlet(&p)];
     let dig = move |p: &Params, s: &Shot| { let far = metres(column(p, s, 12.0, 1.5).h[SAND]); let deep = (0..s.c.len()).filter(|&i| { let (x, y) = spot(p, i as u32); let d = r(x, y); d > 0.6 && d < 1.6 }).map(|i| metres(s.c[i].h[SAND])).fold(9.0, f64::min); far - deep };
@@ -237,7 +237,7 @@ fn pier_scour() -> Experiment {
 
 /// The same rubble and sand under a current.
 fn armour() -> Experiment {
-    let p = Params::new(192, 48, 0.1);
+    let p = params(192, 48, 0.1);
     let cols = build(&p, |x, _| if x > 18.7 { (0.8, only(WATER, 0.25), 0) } else { (0.5 + 0.03 * (19.2 - x), { let mut h = only(SAND, 0.15); h[RUBBLE] = 0.15; h[WATER] = 0.25; h }, 0) });
     let flow = || vec![source(&p, |x, _| x < 0.5, WATER, 2.4), outlet(&p)];
     ask(scene("gravel-and-sand", p, cols, vec![feed(60, flow()), feed(240, flow()), feed(900, flow())], 2.4, Box::new(|p, s, _, _| {
@@ -255,7 +255,7 @@ fn soaked_to(cols: &[Column], level: f64) -> Vec<Edit> {
 
 /// A bank beside a full pond. The pond is emptied fast or slowly.
 fn drawdown(name: &'static str, title: &'static str, seconds: f64) -> Experiment {
-    let mut p = Params::new(128, 32, 0.1); p.wet[0] = 0.0; p.mats[SAND].seep = 1e-2;
+    let mut p = params(128, 32, 0.1); p.wet[0] = 0.0; p.mats[SAND].seep = 1e-2;
     let cols = build(&p, |x, _| { let sand = (1.8 - 0.5 * (x - 5.0).max(0.0)).clamp(0.0, 1.8); let mut h = only(SAND, sand); h[WATER] = 1.5 - sand; (0.5, h, 0) });
     let first = soaked_to(&cols, 2.0); let rate = 1.5 * 128.0 * 32.0 * 0.01 / seconds;
     let drain = || vec![source(&p, |x, _| x > 12.0, WATER, -rate)];
@@ -268,7 +268,7 @@ fn drawdown(name: &'static str, title: &'static str, seconds: f64) -> Experiment
 
 /// A tower of damp sand as the tide comes in.
 fn sandcastle() -> Experiment {
-    let p = Params::new(128, 128, 0.1); let r = |x: f64, y: f64| (x - 6.4).hypot(y - 6.4);
+    let p = params(128, 128, 0.1); let r = |x: f64, y: f64| (x - 6.4).hypot(y - 6.4);
     let cols = build(&p, |x, y| (0.5, only(SAND, if r(x, y) < 0.9 { 1.0 } else { 0.4 }), 0));
     let first = edit(&p, everywhere, Edit { soak: units(0.035), ..Edit::new(0) });
     let tide = |mm_s: f64| vec![edit(&p, |x, y| r(x, y) > 5.0, put(WATER, mm_s * 1e-3 / 120.0 * 1.92))];
@@ -280,7 +280,7 @@ fn sandcastle() -> Experiment {
 
 /// Five loads on the same small plate.
 fn plate_loads() -> Experiment {
-    let p = Params::new(192, 48, 0.1); let mass = [500.0f32, 1000.0, 2000.0, 4000.0, 8000.0];
+    let p = params(192, 48, 0.1); let mass = [500.0f32, 1000.0, 2000.0, 4000.0, 8000.0];
     let cols = build(&p, |_, _| (0.5, only(SAND, 1.5), 0));
     let sunk = |s: &Shot| s.things.iter().map(|t| 2.0 - t.height()).collect::<Vec<_>>();
     ask(Scene { things: (0..5).map(|i| Thing::new([2.0 + 3.8 * i as f32, 2.4], 2.0, [0.5, 0.5], mass[i])).collect(), ..scene("plate-loads", p, cols, vec![wait(0.5), wait(2), wait(6)], 2.4, Box::new(move |_, s, _, _| {
@@ -290,7 +290,7 @@ fn plate_loads() -> Experiment {
 
 /// Ground water rises under a small building.
 fn rising_water() -> Experiment {
-    let p = Params::new(96, 96, 0.1); let cols = build(&p, |_, _| (0.5, only(SAND, 1.0), 0));
+    let p = params(96, 96, 0.1); let cols = build(&p, |_, _| (0.5, only(SAND, 1.0), 0));
     let up = || vec![edit(&p, everywhere, Edit { soak: 14, ..Edit::new(0) })];
     ask(Scene { things: vec![Thing::new([4.8, 4.8], 1.5, [1.2, 1.2], 2500.0)], ..scene("rising-water-table", p, cols, vec![feed(80, up()), feed(100, up()), feed(100, up())], 4.8, Box::new(|_, s, _, series| {
         let went = series.iter().find(|s| s.probe > 0.02).map(|s| (s.t * 14.0 * 120.0 * 1e-6 / 0.4 * 100.0).min(100.0));
@@ -300,7 +300,7 @@ fn rising_water() -> Experiment {
 
 /// A soaked slope in hard frost.
 fn frozen_ground() -> Experiment {
-    let mut p = Params::new(128, 32, 0.1); (p.air_c, p.wet[0]) = (-40.0, 0.0);
+    let mut p = params(128, 32, 0.1); (p.air_c, p.wet[0]) = (-40.0, 0.0);
     let cols = build(&p, |x, _| (0.5 + 0.2 * (9.0 - x).max(0.0), only(SAND, 0.3), 0)); let first = edit(&p, everywhere, Edit { soak: units(0.1), ..Edit::new(0) });
     let tilt = |p: &Params, s: &Shot| volume(p, s, SAND, |x, _| x > 9.5);
     let rain = || vec![edit(&p, |x, _| x < 9.0, Edit { soak: 6, ..Edit::new(0) })];
@@ -312,7 +312,7 @@ fn frozen_ground() -> Experiment {
 
 /// A pit dug below the water table.
 fn flooded_pit() -> Experiment {
-    let p = Params::new(96, 96, 0.1); let pit = |x: f64, y: f64| (x - 4.8).abs() < 2.8 && (y - 4.8).abs() < 2.8;
+    let p = params(96, 96, 0.1); let pit = |x: f64, y: f64| (x - 4.8).abs() < 2.8 && (y - 4.8).abs() < 2.8;
     let cols = build(&p, |x, y| (0.5, only(SAND, if pit(x, y) { 0.4 } else { 1.4 }), 0)); let first = soaked_to(&cols, 1.4);
     let level = |p: &Params, s: &Shot| { let c = column(p, s, 4.85, 4.85); metres(c.rock + c.h[SAND] + c.h[WATER]) - 0.5 };
     ask(Scene { first, ..scene("pit-below-water", p, cols, vec![wait(10), wait(590), wait(1800)], 4.8, Box::new(move |p, s, _, _| {
@@ -325,7 +325,7 @@ fn flooded_pit() -> Experiment {
 
 /// Still ponds 5, 20 and 100 cm deep in hard frost.
 fn pond_freezes() -> Experiment {
-    let mut p = Params::new(48, 48, 0.1); (p.air_c, p.dt) = (-20.0, 0.1); let deep = [0.05, 0.2, 1.0]; let lane = |x: f64| ((x / 1.6) as usize).min(2);
+    let mut p = params(48, 48, 0.1); (p.air_c, p.dt) = (-20.0, 0.1 / finer() as f32); let deep = [0.05, 0.2, 1.0]; let lane = |x: f64| ((x / 1.6) as usize).min(2);
     let cols = build(&p, |x, y| if x % 1.6 < 0.2 || !(0.2..4.6).contains(&y) { (2.0, [0.0; 6], 0) } else { (1.9 - deep[lane(x)], only(WATER, deep[lane(x)]), 0) });
     let thick = move |p: &Params, s: &Shot, n: usize| { let i = at(p, 0.9 + 1.6 * n as f64, 2.4); iced(&s.c[i], &s.q[i]) * metres(s.c[i].h[WATER]) * 1e3 };
     ask(scene("pond-freezes", p, cols, vec![wait(3600), wait(7200), wait(10800)], 2.4, Box::new(move |p, s, _, _| {
@@ -336,7 +336,7 @@ fn pond_freezes() -> Experiment {
 
 /// Lava 10, 30 and 100 cm deep in rock basins.
 fn lava_cools() -> Experiment {
-    let mut p = Params::new(48, 48, 0.1); p.dt = 0.1; let deep = [0.1, 0.3, 1.0]; let lane = |x: f64| ((x / 1.6) as usize).min(2);
+    let mut p = params(48, 48, 0.1); p.dt = 0.1 / finer() as f32; let deep = [0.1, 0.3, 1.0]; let lane = |x: f64| ((x / 1.6) as usize).min(2);
     let cols = build(&p, |x, y| if x % 1.6 < 0.2 || !(0.2..4.6).contains(&y) { (2.0, [0.0; 6], 0) } else { (1.9 - deep[lane(x)], only(LAVA, deep[lane(x)]), 0) });
     let set = move |p: &Params, s: &Shot, n: usize| (deep[n] - metres(s.c[at(p, 0.9 + 1.6 * n as f64, 2.4)].h[LAVA])) * 1e3;
     ask(scene("lava-cools", p, cols, vec![wait(1800), wait(3600), wait(9000)], 2.4, Box::new(move |p, s, _, _| {
@@ -347,7 +347,7 @@ fn lava_cools() -> Experiment {
 
 /// Hot water beside cold water, both still.
 fn hot_beside_cold() -> Experiment {
-    let mut p = Params::new(128, 32, 0.1); p.air_c = 20.0; let cols = build(&p, |_, _| (0.5, only(WATER, 0.5), 0));
+    let mut p = params(128, 32, 0.1); p.air_c = 20.0; let cols = build(&p, |_, _| (0.5, only(WATER, 0.5), 0));
     let heat = |c: f64| (0.5 * 1000.0 * 4186.0 * c / 100.0) as i32;
     let mut first = edit(&p, |x, _| x < 6.4, Edit { warm: heat(60.0), ..Edit::new(0) }); first.extend(edit(&p, |x, _| x >= 6.4, Edit { warm: heat(10.0), ..Edit::new(0) }));
     let gap = |p: &Params, s: &Shot| { let c = |x: f64| { let i = at(p, x, 1.6); s.q[i][WARM] as f64 * 100.0 / (metres(s.c[i].h[WATER]) * 1000.0 * 4186.0) }; c(5.5) - c(7.3) };
@@ -358,7 +358,7 @@ fn hot_beside_cold() -> Experiment {
 
 /// A trickle down a slope in deep frost.
 fn icing() -> Experiment {
-    let mut p = Params::new(128, 64, 0.25); p.air_c = -60.0;
+    let mut p = params(128, 64, 0.25); p.air_c = -60.0;
     let cols = build(&p, |x, y| (1.0 + 0.08 * (32.0 - x) + 0.15 * bumps(x * 2.0, y * 2.0) + 0.02 * (y - 8.0).powi(2), [0.0; 6], 0));
     let drip = || vec![source(&p, |x, y| x < 1.0 && (y - 8.0).abs() < 1.0, WATER, 0.01)];
     let ice = |p: &Params, s: &Shot| (0..s.c.len()).map(|i| iced(&s.c[i], &s.q[i]) * metres(s.c[i].h[WATER])).sum::<f64>() * (p.dx as f64).powi(2);
@@ -370,7 +370,7 @@ fn icing() -> Experiment {
 
 /// Ice 15, 30 and 60 m thick on a slope.
 fn glacier() -> Experiment {
-    let mut p = Params::new(256, 48, 2.0); p.air_c = -10.0; let thick = [15.0, 30.0, 60.0]; let lane = |y: f64| ((y / 32.0) as usize).min(2);
+    let mut p = params(256, 48, 2.0); p.air_c = -10.0; let thick = [15.0, 30.0, 60.0]; let lane = |y: f64| ((y / 32.0) as usize).min(2);
     let cols = build(&p, |x, y| { let z = 5.0 + 0.3 * (400.0 - x).max(0.0); if y % 32.0 < 4.0 { (z + 90.0, [0.0; 6], 0) } else { (z, only(WATER, if x < 200.0 { thick[lane(y)] * (1.0 - ramp(x, 150.0, 200.0)) } else { 0.0 }), 0) } });
     let first = (0..cols.len()).filter(|&i| cols[i].h[WATER] > 0).map(|i| Edit { warm: full_ice(metres(cols[i].h[WATER])), ..Edit::new(i as u32) }).collect();
     let front = move |p: &Params, s: &Shot, n: usize| (0..s.c.len()).filter(|&i| s.c[i].h[WATER] > 500_000).map(|i| spot(p, i as u32)).filter(|&(_, y)| lane(y) == n).map(|(x, _)| x).fold(0.0, f64::max);
@@ -384,7 +384,7 @@ fn glacier() -> Experiment {
 
 /// Towers 0.5, 2 and 8 m wide, all 20 m tall, of rock that can stand 16.
 fn towers() -> Experiment {
-    let p = Params::new(192, 64, 0.25); let mid = [6.0, 18.0, 36.0]; let half = [0.25, 1.0, 4.0]; let on = move |x: f64, y: f64| (0..3).find(|&i| (x - mid[i]).abs() < half[i] && (y - 8.0).abs() < half[i]);
+    let p = params(192, 64, 0.25); let mid = [6.0, 18.0, 36.0]; let half = [0.25, 1.0, 4.0]; let on = move |x: f64, y: f64| (0..3).find(|&i| (x - mid[i]).abs() < half[i] && (y - 8.0).abs() < half[i]);
     let cols = build(&p, |x, y| (if on(x, y).is_some() { 21.0 } else { 1.0 }, [0.0; 6], 2)); let high = move |p: &Params, s: &Shot, i: usize| metres(column(p, s, mid[i] + 0.01, 8.01).rock) - 1.0;
     ask(scene("towers", p, cols, vec![wait(2), wait(10), wait(30)], 8.0, Box::new(move |p, s, _, _| {
         let h: Vec<f64> = (0..3).map(|i| high(p, &s[3], i)).collect(); (format!("towers 0.5, 2 and 8 m wide end {} m tall", show(&h, 1)), h[0] + 1.0 < h[2])
@@ -393,7 +393,7 @@ fn towers() -> Experiment {
 
 /// Rain on a gently sloping plate of soluble rock.
 fn karst() -> Experiment {
-    let mut p = Params::new(192, 192, 0.25); p.dissolve = [2e-3; 4];
+    let mut p = params(192, 192, 0.25); p.dissolve = [2e-3; 4];
     let cols = build(&p, |x, y| (if x > 47.75 { 0.0 } else { 3.0 + 0.03 * (48.0 - x) + 0.03 * grit(11, x, y) + 0.03 * bumps(x * 2.0, y * 2.0) }, [0.0; 6], 1));
     // Drained water leaves its dissolved rock behind, so the drain is a pit that is kept empty of rock too.
     let rain = || vec![edit(&p, |x, _| x < 47.0, put(WATER, 1e-6)), edit(&p, |x, _| x > 47.75, Edit { rock: -1_000_000, ..put(WATER, -5.0) })];
@@ -406,7 +406,7 @@ fn karst() -> Experiment {
 
 /// Twenty cycles of frost and thaw on a wet cliff that can just stand.
 fn frost_cycles() -> Experiment {
-    let p = Params::new(64, 32, 0.1); let cols = build(&p, |x, _| (if x < 3.2 { 1.9 } else { 0.5 }, only(WATER, 0.02), 3));
+    let p = params(64, 32, 0.1); let cols = build(&p, |x, _| (if x < 3.2 { 1.9 } else { 0.5 }, only(WATER, 0.02), 3));
     let stages = std::iter::once(Stage { air: Some(-20_000.0), quiet: true, ..wait(1) }).chain((0..40).map(|i| Stage { air: Some(if i % 2 == 0 { 20.0 * 200.0 } else { -20.0 * 200.0 }), quiet: i != 9 && i != 39, ..wait(15) })).collect();
     ask(scene("frost-cycles", p, cols, stages, 1.6, Box::new(|p, s, l, _| {
         (format!("rubble after 20 cycles: {:.4} m3; {} units of rock cracked", volume(p, &s[2], RUBBLE, everywhere), l.cracked), l.cracked > 0)
@@ -417,7 +417,7 @@ fn frost_cycles() -> Experiment {
 
 /// The same 2 t block falls into dry sand at 2, 5, 10 and 20 m/s.
 fn impacts() -> Experiment {
-    let p = Params::new(256, 80, 0.1); let v = [2.0f32, 5.0, 10.0, 20.0];
+    let p = params(256, 80, 0.1); let v = [2.0f32, 5.0, 10.0, 20.0];
     let cols = build(&p, |_, _| (0.5, only(SAND, 2.0), 0));
     let depth = |s: &Shot| s.things.iter().map(|t| 2.5 - t.height()).collect::<Vec<_>>();
     ask(Scene { things: (0..4).map(|i| Thing { speed: [0.0, 0.0, -v[i]], ..Thing::new([3.2 + 6.4 * i as f32, 4.0], 2.5, [1.0, 1.0], 2000.0) }).collect(), ..scene("impacts", p, cols, vec![wait(0.1), wait(0.4), wait(4)], 4.0, Box::new(move |_, s, _, _| {
@@ -427,7 +427,7 @@ fn impacts() -> Experiment {
 
 /// Crates of six weights set down gently on half a metre of loose snow.
 fn on_snow() -> Experiment {
-    let mut p = Params::new(192, 64, 0.1); p.air_c = -5.0; let mass = [20.0f32, 50.0, 100.0, 150.0, 300.0, 600.0]; let cols = build(&p, |_, _| (0.5, only(SNOW, 0.5), 0));
+    let mut p = params(192, 64, 0.1); p.air_c = -5.0; let mass = [20.0f32, 50.0, 100.0, 150.0, 300.0, 600.0]; let cols = build(&p, |_, _| (0.5, only(SNOW, 0.5), 0));
     let high = |s: &Shot| s.things.iter().map(|t| t.height() - 0.5).fold(-99.0, f64::max);
     ask(Scene { things: (0..6).map(|i| Thing::new([1.6 + 3.2 * i as f32, 3.2], 1.0, [0.5, 0.5], mass[i])).collect(), ..scene("crates-on-snow", p, cols, vec![wait(0.5), wait(1.5), wait(8)], 3.2, Box::new(|_, s, _, series| {
         let z: Vec<f64> = s[3].things.iter().map(|t| t.height() - 0.5).collect(); let most = series.iter().map(|s| s.probe).fold(0.0, f64::max); let low = z.iter().fold(9.0f64, |a, &b| a.min(b));
@@ -437,7 +437,7 @@ fn on_snow() -> Experiment {
 
 /// Blocks with grip 0.3 on rock of six slopes.
 fn steep_rock() -> Experiment {
-    let p = Params::new(128, 192, 0.1); let slope = [0.2, 0.4, 0.55, 0.65, 0.8, 1.2]; let lane = |y: f64| ((y / 3.2) as usize).min(5);
+    let p = params(128, 192, 0.1); let slope = [0.2, 0.4, 0.55, 0.65, 0.8, 1.2]; let lane = |y: f64| ((y / 3.2) as usize).min(5);
     let cols = build(&p, |x, y| (0.5 + slope[lane(y)] * (12.8 - x), [0.0; 6], 0));
     let far = |s: &Shot| s.things.iter().map(|t| t.at[0] as f64 - 2.0).collect::<Vec<_>>();
     ask(Scene { things: (0..6).map(|i| Thing { grip: 0.3, ..Thing::new([2.0, 1.6 + 3.2 * i as f32], 0.5 + slope[i] * 11.05, [0.5, 0.5], 100.0) }).collect(), ..scene("blocks-on-steep-rock", p, cols, vec![wait(0.5), wait(0.5), wait(1)], 11.2, Box::new(move |_, s, _, _| {
@@ -447,7 +447,7 @@ fn steep_rock() -> Experiment {
 
 /// One crate pushed to and fro over damp sand, mud and snow.
 fn trodden_path() -> Experiment {
-    let mut p = Params::new(128, 96, 0.1); p.air_c = -5.0; let kinds = [SAND, MUD, SNOW]; let lane = |y: f64| ((y / 3.2) as usize).min(2);
+    let mut p = params(128, 96, 0.1); p.air_c = -5.0; let kinds = [SAND, MUD, SNOW]; let lane = |y: f64| ((y / 3.2) as usize).min(2);
     let cols = build(&p, |_, y| (0.5, only(kinds[lane(y)], 0.4), 0)); let first = edit(&p, |_, y| y < 3.2, Edit { soak: units(0.03), ..Edit::new(0) });
     let stages = std::iter::once(wait(1)).chain((0..12).map(|i| Stage { push: Some([if i % 2 == 0 { 400.0 } else { -400.0 }, 0.0, 0.0]), quiet: i != 1 && i != 11, ..wait(3) })).collect();
     let rut = move |p: &Params, s: &Shot| (0..3).map(|n| { let y = 1.6 + 3.2 * n as f64; let v: Vec<f64> = (50..90).map(|x| metres(column(p, s, x as f64 * 0.1 + 0.05, y).h[kinds[n]])).collect(); 0.4 - v.iter().sum::<f64>() / 40.0 }).collect::<Vec<_>>();
@@ -460,7 +460,7 @@ fn trodden_path() -> Experiment {
 
 /// Five quiet layers for twenty minutes.
 fn quiet_layers() -> Experiment {
-    let mut p = Params::new(64, 64, 0.1); p.air_c = 0.0; let cols = build(&p, |x, y| { let rock = 1.0 + 0.1 * bumps(x, y); (rock, [0.2, 0.2, 0.2, 0.0, 2.0 - rock - 0.6, 0.3], 0) });
+    let mut p = params(64, 64, 0.1); p.air_c = 0.0; let cols = build(&p, |x, y| { let rock = 1.0 + 0.1 * bumps(x, y); (rock, [0.2, 0.2, 0.2, 0.0, 2.0 - rock - 0.6, 0.3], 0) });
     let first = edit(&p, everywhere, Edit { soak: units(0.16), ..Edit::new(0) });
     let drift = { let start = cols.clone(); move |s: &Shot| s.c.iter().zip(&start).map(|(a, b)| (0..LAYERS).map(|k| (a.h[k] - b.h[k]).abs()).max().unwrap()).max().unwrap() as f64 }; let again = drift.clone();
     ask(Scene { first, ..scene("quiet-layers", p, cols, vec![wait(60), wait(300), wait(840)], 3.2, Box::new(move |_, s, _, _| {
@@ -470,7 +470,7 @@ fn quiet_layers() -> Experiment {
 
 /// A heap on a rise in the middle of a flood.
 fn island_in_flood() -> Experiment {
-    let p = Params::new(192, 128, 0.25); let r = |x: f64, y: f64| (x - 24.0).hypot(y - 16.0);
+    let p = params(192, 128, 0.25); let r = |x: f64, y: f64| (x - 24.0).hypot(y - 16.0);
     let heap = move |x: f64, y: f64| (1.5 - 0.5 * r(x, y)).max(0.0);
     let cols = build(&p, |x, y| (1.0 + 0.01 * (48.0 - x) + 2.5 * (1.0 - ramp(r(x, y), 5.0, 9.0)), only(SAND, heap(x, y)), 0)); let start = cols.clone();
     let flood = || vec![source(&p, |x, _| x < 1.0, WATER, 30.0), outlet(&p)];

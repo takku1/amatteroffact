@@ -4,7 +4,7 @@ use super::*;
 
 /// A cloudburst on bare hills with sandy hollows. Water finds its own streams and lakes.
 pub fn rain_on_hills() -> Scene {
-    let p = Params::new(256, 256, 0.25);
+    let p = params(256, 256, 0.25);
     let cols = build(&p, |x, y| { let r = 5.0 + 3.0 * bumps(x * 0.6, y * 0.6); (r, only(SAND, 0.4 - 0.25 * (r - 3.0)), 0) });
     let rain = || vec![edit(&p, everywhere, put(WATER, 1e-6))];
     Scene { name: "rain-on-hills", cols, first: vec![], things: vec![], stages: vec![feed(60, rain()), feed(300, rain()), wait(240)], row: 32.0, judge: Box::new(|_, s, _, _| {
@@ -15,7 +15,7 @@ pub fn rain_on_hills() -> Scene {
 
 /// A spring runs down a sandy valley into a lake.
 pub fn river_cuts_sand() -> Scene {
-    let p = Params::new(256, 160, 0.25);
+    let p = params(256, 160, 0.25);
     let mid = |x: f64| 20.0 + 4.0 * (x * 0.16).sin();
     let cols = build(&p, |x, y| {
         let bed = if x > 62.5 { 3.0 } else { 1.0 + 4.0 * (1.0 - ramp(x, 0.0, 52.0)) }; let d = (y - mid(x)).abs();
@@ -33,7 +33,7 @@ pub fn river_cuts_sand() -> Scene {
 
 /// A sand bar closes a valley. The lake behind it rises until it finds a way through.
 pub fn dam_bursts(name: &'static str, z: f64) -> Scene {
-    let p = Params::new(256, 160, 0.25 * z as f32); let t = z.sqrt();
+    let p = params(256, 160, 0.25 * z as f32); let t = z.sqrt();
     let cols = build(&p, |x, y| { let (x, y) = (x / z, y / z);
         let rock = 1.0 + 0.05 * (64.0 - x) + 0.03 * (y - 20.0).powi(2);
         let bar = (3.2 - 0.45 * (x - 30.0).abs() + 0.05 * (64.0 - 30.0) + 1.0 - rock - 0.25 * (1.0 - ramp((y - 20.0).abs(), 0.5, 2.0))).max(0.0);
@@ -49,7 +49,7 @@ pub fn dam_bursts(name: &'static str, z: f64) -> Scene {
 
 /// The same hillside of sand, too steep to stand once it is soaked. Rain falls on the lower half of the picture only.
 pub fn rain_landslide() -> Scene {
-    let p = Params::new(256, 160, 0.25);
+    let p = params(256, 160, 0.25);
     let cols = build(&p, |x, y| { let rock = 2.0 + 0.45 * (44.0 - x).max(0.0) + 0.15 * bumps(x, y); (rock, only(SAND, 0.6 * (1.0 - ramp(x, 40.0, 44.0))), 0) });
     let rain = || vec![edit(&p, |x, y| y > 20.0 && x < 44.0, put(WATER, 8e-6))];
     Scene { name: "rain-landslide", cols, first: vec![], things: vec![], stages: vec![feed(120, rain()), feed(240, rain())], row: 30.0, judge: Box::new(|p, s, _, _| {
@@ -60,7 +60,7 @@ pub fn rain_landslide() -> Scene {
 
 /// Snow falls on a bonded slab until the slope can no longer hold it.
 pub fn avalanche() -> Scene {
-    let mut p = Params::new(256, 160, 0.25); p.air_c = -5.0;
+    let mut p = params(256, 160, 0.25); p.air_c = -5.0;
     let cols = build(&p, |x, y| {
         let rock = 2.0 + 0.7 * (40.0 - x).max(0.0);
         (rock, only(SNOW, if x < 40.0 { 0.75 + 0.4 * (1.0 - ramp((y - 20.0).abs(), 6.0, 12.0)) } else { 0.5 }), 0)
@@ -76,7 +76,7 @@ pub fn avalanche() -> Scene {
 
 /// One 20 m cliff in three kinds of rock, strongest at the top of the picture, over a shallow sea.
 pub fn cliffs() -> Scene {
-    let p = Params::new(256, 240, 0.25);
+    let p = params(256, 240, 0.25);
     let cols = build(&p, |x, y| {
         let kind = 1 + ((y / 20.0) as u32).min(2); let high = x < 26.0 + 1.5 * bumps(3.0, y * 2.0);
         let rock = if high { 21.0 } else { 1.0 }; (rock, only(WATER, 2.0 - rock), kind)
@@ -89,7 +89,7 @@ pub fn cliffs() -> Scene {
 
 /// A steep bank of rubble lets go above a lake and throws up a wave.
 pub fn slide_into_lake() -> Scene {
-    let p = Params::new(256, 160, 0.25);
+    let p = params(256, 160, 0.25);
     let cols = build(&p, |x, y| {
         let rock = 1.0 + 0.5 * (20.0 - x).max(0.0) + 6.0 * ramp(x, 52.0, 64.0);
         let mut h = only(RUBBLE, (6.0 - 0.09 * (x - 11.0).powi(2) - 0.12 * (y - 20.0).powi(2)).max(0.0)); h[WATER] = 4.0 - rock - h[RUBBLE];
@@ -105,7 +105,7 @@ pub fn slide_into_lake() -> Scene {
 
 /// A big wave runs up a beach with dunes and loose crates.
 pub fn wave_on_beach() -> Scene {
-    let p = Params::new(256, 160, 0.25);
+    let p = params(256, 160, 0.25);
     let ground = |x: f64, y: f64| 1.0 + 3.2 * ramp(x, 14.0, 50.0) + 1.3 * (-((x - 46.0 - 1.5 * (y * 0.3).sin()) / 3.0).powi(2)).exp() * (0.75 + 0.25 * (y * 0.5).cos());
     let cols = build(&p, |x, y| { let g = ground(x, y); let rock = (g - 1.0).min(3.0); let mut h = only(SAND, g - rock); h[WATER] = (if x < 10.0 { 5.0 } else { 3.0 }) - g; (rock, h, 0) });
     let crate_at = |x: f32, y: f32, mass: f32| Thing::new([x, y], ground(x as f64, y as f64), [1.0, 1.0], mass);
@@ -119,7 +119,7 @@ pub fn wave_on_beach() -> Scene {
 
 /// Crates stand on a frozen pond. It thaws. The heavy ones go to the bottom and the light ones float.
 pub fn thaw() -> Scene {
-    let mut p = Params::new(128, 128, 0.1); p.air_c = -5.0;
+    let mut p = params(128, 128, 0.1); p.air_c = -5.0;
     let cols = build(&p, |x, y| { let r = 1.0 + 1.0 * ramp((x - 6.4).hypot(y - 6.4), 3.5, 6.0); (r, only(WATER, 1.6 - r), 0) });
     let first = (0..p.size[0] * p.size[1]).filter(|&i| cols[i as usize].h[WATER] > 0).map(|i| Edit { warm: full_ice(metres(cols[i as usize].h[WATER])), ..Edit::new(i) }).collect();
     let on = |x: f32, y: f32, mass: f32| Thing::new([x, y], 1.6, [1.0, 1.0], mass);
@@ -131,7 +131,7 @@ pub fn thaw() -> Scene {
 
 /// Lava comes down a hillside and across a river.
 pub fn lava_dams_river() -> Scene {
-    let p = Params::new(256, 160, 0.25);
+    let p = params(256, 160, 0.25);
     // The river runs left to right in a trench; the lava comes from the top of the picture.
     let cols = build(&p, |x, y| { let d = (y - 26.0).abs(); (2.0 + 0.02 * (64.0 - x) + 2.2 * ramp(d, 2.0, 6.0) + 0.16 * (20.0 - y).max(0.0) + 0.1 * bumps(x, y), [0.0; 6], 0) });
     let river = || source(&p, |x, y| x < 1.0 && (y - 26.0).abs() < 1.5, WATER, 1.5);
@@ -144,7 +144,7 @@ pub fn lava_dams_river() -> Scene {
 
 /// Mud breaks loose high in a gully, runs out and blocks a stream.
 pub fn mudflow() -> Scene {
-    let p = Params::new(256, 160, 0.25);
+    let p = params(256, 160, 0.25);
     let cols = build(&p, |x, y| {
         let gully = 3.0 * ramp((y - 20.0).abs(), 2.0, 9.0) * (1.0 - ramp(x, 28.0, 38.0)); let trench = 1.0 - ramp((x - 48.0).abs(), 1.5, 3.5);
         (2.0 + 0.3 * (36.0 - x).max(0.0) + gully - 0.8 * trench + 0.01 * (40.0 - y), only(MUD, if x < 14.0 { 2.5 - gully } else { 0.0 }), 0)
@@ -158,7 +158,7 @@ pub fn mudflow() -> Scene {
 
 /// The same 150 kg crate, pushed equally hard along seven troughs: rubble, dry, damp and soaked sand, mud, snow, water.
 pub fn tracks() -> Scene {
-    let mut p = Params::new(160, 160, 0.1); p.air_c = -1.0;
+    let mut p = params(160, 160, 0.1); p.air_c = -1.0;
     let lane = |y: f64| ((y / 2.28) as usize).min(6); let off = |y: f64| (y - (lane(y) as f64 + 0.5) * 2.28).abs();
     let kinds = [RUBBLE, SAND, SAND, SAND, MUD, SNOW, WATER];
     let cols = build(&p, |_, y| if off(y) < 1.0 { (1.0, only(kinds[lane(y)], 0.5), 0) } else { (1.6, [0.0; 6], 0) });
@@ -174,7 +174,7 @@ pub fn tracks() -> Scene {
 
 /// Four boulders slide down one hill of slope 0.5, on to rock, sand, mud and water.
 pub fn boulders() -> Scene {
-    let p = Params::new(256, 160, 0.25);
+    let p = params(256, 160, 0.25);
     let cols = build(&p, |x, y| {
         let hill = 2.0 + 0.5 * (30.0 - x).max(0.0); let k = [N_ROCK, SAND, MUD, WATER][((y / 10.0) as usize).min(3)];
         if x > 30.5 && (y % 10.0 - 5.0).abs() < 4.5 && k < LAYERS { (0.5, only(k, 1.5), 0) } else { (hill, [0.0; 6], 0) }
@@ -189,7 +189,7 @@ const N_ROCK: usize = LAYERS;
 
 /// A pond behind a sand bank. Nothing flows over it; the water creeps through.
 pub fn seepage() -> Scene {
-    let mut p = Params::new(96, 32, 0.1); p.mats[SAND].seep = 1e-2;
+    let mut p = params(96, 32, 0.1); p.mats[SAND].seep = 1e-2;
     let cols = build(&p, |x, _| { let mut h = only(SAND, (1.2 - 0.5 * ((x - 5.0).abs() - 0.3).max(0.0)).max(0.0)); if x < 5.0 { h[WATER] = 0.9 - h[SAND]; } (0.5, h, 0) });
     Scene { name: "seepage-through-bank", cols, first: vec![], things: vec![], stages: vec![wait(60), wait(840)], row: 1.6, judge: Box::new(|p, s, _, _| {
         let past = |s: &Shot| volume(p, s, WATER, |x, _| x > 7.5); let crest = metres(column(p, &s[2], 5.0, 1.6).h[SAND]);
@@ -199,7 +199,7 @@ pub fn seepage() -> Scene {
 
 /// A salty pond on sand dries in the sun and leaves a crust that binds the sand.
 pub fn salt_pond() -> Scene {
-    let mut p = Params::new(128, 128, 0.1); p.sun_w = 1e6;
+    let mut p = params(128, 128, 0.1); p.sun_w = 1e6;
     let cols = build(&p, |x, y| { let r = 1.0 + 0.6 * ramp((x - 6.4).hypot(y - 6.4) + 0.5 * bumps(x * 2.0, y * 2.0), 1.0, 6.0); let mut h = only(SAND, 0.2); h[WATER] = 1.4 - r - 0.2; (r, h, 0) });
     let first = (0..p.size[0] * p.size[1]).filter(|&i| cols[i as usize].h[WATER] > 0).map(|i| Edit { salt: cols[i as usize].h[WATER] / 10, ..Edit::new(i) }).collect();
     Scene { name: "salt-pond-dries", cols, first, things: vec![], stages: vec![wait(300), wait(1200)], row: 6.4, judge: Box::new(|p, s, _, _| {
@@ -210,7 +210,7 @@ pub fn salt_pond() -> Scene {
 
 /// A bluff of cemented sand. Rain on the lower half of the picture washes the cement out.
 pub fn cemented_bluff(name: &'static str, walled: bool) -> Scene {
-    let mut p = Params::new(128, 128, 0.1); (p.mats[SAND].cement_pa, p.wet) = (4e4, [0.0, 0.36, 0.5, 5e-2]);
+    let mut p = params(128, 128, 0.1); (p.mats[SAND].cement_pa, p.wet) = (4e4, [0.0, 0.36, 0.5, 5e-2]);
     let bluff = |x: f64, y: f64| x < 5.5 + 0.8 * (y * 1.1).sin();
     let cols = build(&p, |x, y| if walled && (y - 6.4).abs() < 0.3 { (1.7, [0.0; 6], 0) } else { (0.5, only(SAND, if bluff(x, y) { 1.2 } else { 0.0 }), 0) });
     let first = edit(&p, |x, y| bluff(x, y) && !(walled && (y - 6.4).abs() < 0.3), Edit { cement: units(0.048), bond: bonded(254), ..Edit::new(0) });
@@ -223,7 +223,7 @@ pub fn cemented_bluff(name: &'static str, walled: bool) -> Scene {
 
 /// Strong sun on a snowy mountain feeds streams and a lake.
 pub fn snowmelt() -> Scene {
-    let mut p = Params::new(256, 256, 0.25); (p.sun_w, p.air_c) = (3e5, 5.0);
+    let mut p = params(256, 256, 0.25); (p.sun_w, p.air_c) = (3e5, 5.0);
     let cols = build(&p, |x, y| {
         let r = (x - 32.0).hypot(y - 32.0); let a = (y - 32.0).atan2(x - 32.0);
         let rock = 1.0 + 10.0 * (-(r / 13.0).powi(2)).exp() * (1.0 + 0.12 * (a * 5.0).sin()) + 0.3 * bumps(x, y) + 1.5 * ramp(r, 24.0, 32.0);
@@ -237,7 +237,7 @@ pub fn snowmelt() -> Scene {
 
 /// Nine equal columns let go at once.
 pub fn heaps() -> Scene {
-    let mut p = Params::new(240, 240, 0.1); p.air_c = -1.0;
+    let mut p = params(240, 240, 0.1); p.air_c = -1.0;
     let which = |x: f64, y: f64| (y / 8.0) as usize * 3 + (x / 8.0) as usize; let near = |x: f64, y: f64| (x % 8.0 - 4.0).hypot(y % 8.0 - 4.0) < 1.2;
     let kinds = [RUBBLE, SAND, SAND, SAND, MUD, LAVA, WATER, SNOW, SNOW];
     let cols = build(&p, |x, y| (1.0, if near(x, y) { only(kinds[which(x, y)], 1.5) } else { [0.0; 6] }, 0));

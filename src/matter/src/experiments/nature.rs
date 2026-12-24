@@ -4,7 +4,7 @@ use super::*;
 
 /// A stream falls over a rock ledge on to sand.
 fn waterfall() -> Experiment {
-    let p = Params::new(224, 96, 0.25);
+    let p = params(224, 96, 0.25);
     let cols = build(&p, |x, y| { let rock = if x < 20.0 { 5.0 + 0.02 * (20.0 - x) + 0.05 * (y - 12.0).powi(2).min(20.0) } else { 0.5 + 0.01 * (56.0 - x) + 0.03 * (y - 12.0).powi(2) }; if x > 55.0 { (rock + 2.0, [0.0; 6], 0) } else { (rock, only(SAND, if x > 20.0 { 2.0 } else { 0.0 }), 0) } });
     let flow = || vec![source(&p, |x, y| x < 1.0 && (y - 12.0).abs() < 1.5, WATER, 1.5), outlet(&p)];
     let pool = |p: &Params, s: &Shot| 2.0 - (81..100).map(|i| metres(column(p, s, i as f64 * 0.25, 12.1).h[SAND])).fold(9.0, f64::min);
@@ -16,7 +16,7 @@ fn waterfall() -> Experiment {
 
 /// Rain on a smooth slope of soaked sand.
 fn rills() -> Experiment {
-    let p = Params::new(256, 192, 0.25);
+    let p = params(256, 192, 0.25);
     let cols = build(&p, |x, y| if x > 63.0 { (2.0 + 0.2 * (64.0 - x), [0.0; 6], 0) } else { (1.0 + 0.2 * (64.0 - x), only(SAND, 1.0 + 0.02 * grit(5, x, y)), 0) }); let first = edit(&p, |x, _| x < 63.0, Edit { soak: units(0.4), ..Edit::new(0) });
     let rain = || vec![edit(&p, |x, _| x < 62.0, put(WATER, 2e-6)), outlet(&p)];
     let relief = |p: &Params, s: &Shot| { let mut a = 0.0; for x in [32.0, 44.0, 56.0] { let z: Vec<f64> = (0..192).map(|y| metres(column(p, s, x, y as f64 * 0.25 + 0.1).h[SAND])).collect(); let m = z.iter().sum::<f64>() / 192.0; a += z.iter().map(|z| (z - m).powi(2)).sum::<f64>() / 576.0; } a.sqrt() * 1e3 };
@@ -28,7 +28,7 @@ fn rills() -> Experiment {
 
 /// Thirty waves, one every ten seconds, on a plain beach.
 fn many_waves() -> Experiment {
-    let p = Params::new(192, 64, 0.25);
+    let p = params(192, 64, 0.25);
     let cols = build(&p, |x, _| { let sand = 0.3 + 0.12 * (x - 12.0).max(0.0); let mut h = only(SAND, sand); h[WATER] = 2.5 - sand; (0.5, h, 0) });
     let start = cols.clone(); let mut stages = vec![];
     for i in 0..30 { stages.push(Stage { quiet: true, ..feed(1, vec![source(&p, |x, _| x < 3.0, WATER, 24.0)]) }); stages.push(Stage { quiet: true, ..feed(4, vec![source(&p, |x, _| x < 3.0, WATER, -6.0)]) }); stages.push(Stage { quiet: ![0, 9, 29].contains(&i), ..wait(5) }); }
@@ -40,7 +40,7 @@ fn many_waves() -> Experiment {
 
 /// A river that floods every minute, building into a lake.
 fn delta() -> Experiment {
-    let p = Params::new(256, 192, 0.25);
+    let p = params(256, 192, 0.25);
     let cols = build(&p, |x, y| { let d = (y - 24.0).abs(); let land = 1.0 - ramp(x, 24.0, 30.0); let bed = 1.0 + 2.6 * land + 0.02 * (24.0 - x).max(0.0); let sand = land * (0.8 + 0.6 * ramp(d, 2.0, 4.0)); let mut h = only(SAND, sand); if x > 24.0 { h[WATER] = 3.5 - bed - sand; } (if x > 62.0 { 3.5 } else { bed }, if x > 62.0 { [0.0; 6] } else { h }, 0) });
     let on = |q: f64, sand: f64| { let mut l = vec![source(&p, |x, y| x < 1.0 && (y - 24.0).abs() < 1.5, WATER, q), outlet(&p)]; l.push(source(&p, |x, y| (2.0..22.0).contains(&x) && (y - 24.0).abs() < 1.5, SAND, sand)); l };
     let stages = (0..10).flat_map(|i| [Stage { quiet: true, ..feed(20, on(6.0, 0.15)) }, Stage { quiet: ![0, 3, 9].contains(&i), ..feed(40, on(0.5, 0.02)) }]).collect();
@@ -53,7 +53,7 @@ fn delta() -> Experiment {
 
 /// Waves against a bluff of damp sand.
 fn bluff_and_waves() -> Experiment {
-    let p = Params::new(160, 96, 0.1); let edge = |y: f64| 9.0 + 0.4 * (y * 1.3).sin();
+    let p = params(160, 96, 0.1); let edge = |y: f64| 9.0 + 0.4 * (y * 1.3).sin();
     let cols = build(&p, |x, y| { let sand = if x > edge(y) { 1.5 } else { 0.25 }; let mut h = only(SAND, sand); h[WATER] = 0.7 - sand; (0.5, h, 0) });
     let mut first = edit(&p, |x, y| x > edge(y), Edit { soak: units(0.08), ..Edit::new(0) }); first.extend(edit(&p, |x, y| x <= edge(y), Edit { soak: units(0.1), ..Edit::new(0) }));
     let mut stages = vec![Stage { quiet: true, ..wait(20) }]; for i in 0..24 { stages.push(Stage { quiet: true, ..feed(0.5, vec![source(&p, |x, _| x < 1.0, WATER, 5.0)]) }); stages.push(Stage { quiet: true, ..feed(1.5, vec![source(&p, |x, _| x < 1.0, WATER, -5.0 / 3.0)]) }); stages.push(Stage { quiet: ![2, 11, 23].contains(&i), ..wait(3) }); }
@@ -65,7 +65,7 @@ fn bluff_and_waves() -> Experiment {
 
 /// Lava in five pulses, each setting before the next. It sheds heat 40 times faster than real.
 fn lava_shield() -> Experiment {
-    let mut p = Params::new(160, 160, 0.25); p.mats[LAVA].b = 24.0; let cols = build(&p, |x, y| (1.0 + 0.1 * bumps(x, y), [0.0; 6], 0)); let r = |x: f64, y: f64| (x - 20.0).hypot(y - 20.0);
+    let mut p = params(160, 160, 0.25); p.mats[LAVA].b = 24.0; let cols = build(&p, |x, y| (1.0 + 0.1 * bumps(x, y), [0.0; 6], 0)); let r = |x: f64, y: f64| (x - 20.0).hypot(y - 20.0);
     let stages = (0..5).flat_map(|i| [Stage { quiet: true, ..feed(20, vec![source(&p, |x, y| r(x, y) < 1.0, LAVA, 2.0)]) }, Stage { quiet: ![0, 2, 4].contains(&i), ..wait(100) }]).collect();
     let high = move |p: &Params, s: &Shot| (0..s.c.len()).filter(|&i| { let (x, y) = spot(p, i as u32); r(x, y) < 12.0 }).map(|i| top(&s.c[i])).fold(0.0, f64::max) - 1.0;
     ask(scene("lava-shield", p, cols, stages, 20.0, Box::new(move |p, s, l, _| {
@@ -75,7 +75,7 @@ fn lava_shield() -> Experiment {
 
 /// Lava breaks out on a snowy volcano above sand and a lake.
 fn volcano() -> Experiment {
-    let mut p = Params::new(384, 384, 0.5); p.air_c = -2.0; let r = |x: f64, y: f64| (x - 96.0).hypot(y - 96.0);
+    let mut p = params(384, 384, 0.5); p.air_c = -2.0; let r = |x: f64, y: f64| (x - 96.0).hypot(y - 96.0);
     let ground = move |x: f64, y: f64| { let r = r(x, y); let a = (y - 96.0).atan2(x - 96.0); 4.0 + 42.0 * (-(r / 38.0).powi(2)).exp() * (1.0 + 0.1 * (a * 7.0).sin() * ramp(r, 5.0, 30.0)) + 0.8 * bumps(x * 0.4, y * 0.4) - 3.0 * ramp(x, 150.0, 180.0) };
     let cols = build(&p, |x, y| { let z = ground(x, y); let mut h = [0.0; LAYERS]; h[SNOW] = 1.5 * ramp(z, 20.0, 28.0); h[SAND] = 1.0 * ramp(r(x, y), 45.0, 55.0); h[WATER] = 4.2 - z - h[SAND]; (z, h, 0) });
     let vent = || vec![source(&p, |x, y| (x - 99.0).hypot(y - 96.0) < 2.0, LAVA, 40.0)];
@@ -87,7 +87,7 @@ fn volcano() -> Experiment {
 
 /// A storm over a steep valley with a river, loose slopes and snow above.
 fn valley() -> Experiment {
-    let p = Params::new(512, 256, 0.5); let mid = |x: f64| 64.0 + 8.0 * (x * 0.04).sin();
+    let p = params(512, 256, 0.5); let mid = |x: f64| 64.0 + 8.0 * (x * 0.04).sin();
     let cols = build(&p, |x, y| { let d = (y - mid(x)).abs(); let floor = 4.0 + 0.03 * (256.0 - x); let side = 0.52 * (d - 7.0).max(0.0) * (1.0 + 0.12 * (x * 0.09).sin() * (d * 0.05).min(1.0)); let z = floor + side.min(28.0) + 0.3 * bumps(x * 0.5, y * 0.5);
         let mut h = [0.0; LAYERS]; h[SAND] = if d < 7.0 { 0.5 } else { 1.2 * (1.0 - ramp(side, 18.0, 24.0)) }; h[SNOW] = 0.8 * ramp(side, 22.0, 27.0); (z, h, 0) });
     let storm = |mm: f64| vec![edit(&p, |x, y| (90.0..150.0).contains(&x) && (y - mid(x)).abs() > 7.0, put(WATER, mm * 1e-6)), source(&p, |x, y| x < 1.0 && (y - mid(0.0)).abs() < 3.0, WATER, 12.0), outlet(&p)];
@@ -101,7 +101,7 @@ fn valley() -> Experiment {
 
 /// A lake 1 km across, 60 m deep, breaks through a ridge of sand on to a plain.
 fn megaflood() -> Experiment {
-    let p = Params::new(1024, 512, 2.0);
+    let p = params(1024, 512, 2.0);
     let cols = build(&p, |x, y| { let plain = 20.0 + 0.004 * (2048.0 - x) + 3.0 * bumps(x * 0.012, y * 0.012); let gap = 45.0 * (1.0 - ramp((y - 512.0).abs(), 30.0, 90.0)); let ridge = (70.0 - gap - 0.4 * (x - 700.0).abs()).max(0.0);
         let sand = 6.0 + ridge; let mut h = only(SAND, sand); h[WATER] = if x < 700.0 { 80.0 - plain - sand } else { 0.0 }; (if x < 8.0 || x > 2040.0 { 120.0 } else { plain }, if x < 8.0 || x > 2040.0 { [0.0; 6] } else { h }, 0) });
     ask(scene("megaflood", p, cols, vec![wait(60), wait(180), wait(360)], 512.0, Box::new(|p, s, _, series| {

@@ -2,22 +2,24 @@
 
 24 December 2026. Drawn from all 73 scenes of the [atlas](experiments/README.md), 58 of them run again at a half or quarter time step, and the experiments in [`research/`](../../research/README.md). No engine code was changed for this.
 
-**In short:** flowing water, sliding sand, heaps and lava hold up: a finer step gives the same answer. Three things do not: ground under a heavy load, ground water in coarse ground, and very deep water. All three do too much in one time step. Being thrown is a separate fault.
+**In short:** flowing water, sliding sand, heaps and lava hold up: a finer step gives the same answer. Three things do not: ground under a heavy thing, ground water in coarse ground, and very deep water.
+
+**Corrected the same day in [12](12-time-steps.md):** the shaking ground is a fault of the contact, not of the time step. Smaller steps only hide it.
 
 ## What to fix, in this order
 
 | | Fault | Cause | Fix to try |
 |---|---|---|---|
-| 1 | Ground under a heavy thing never comes to rest | Time step too long for it: **measured** | Smaller steps, only in tiles where ground fails under a load |
-| 2 | Things are thrown | Contact spring and support; still happens at a quarter step | Being worked on in [10](10-contact-state.md). Test it with fix 1 in place, or the two faults hide each other |
+| 1 | Ground under a heavy thing never comes to rest | The contact spring carries too little of the weight, and the block falls out of sight: **measured** ([12](12-time-steps.md#where-the-energy-comes-from)) | Solve block and ground together |
+| 2 | Things are thrown | The same hidden fall, coming back | The same. In work in [10](10-contact-state.md) |
 | 3 | Runs with things do not repeat | Last digit of the sideways speed: **measured**, not a race | Round that speed and the push on the ground to a fixed grid |
 | 4 | Ground water up to 7 times too slow in coarse ground, without a warning | A limit on flow per slow step: **measured** | Run it more often where the limit is hit, and count each time it is |
 | 5 | Ground water leaks up through mud | Water sealed under mud has no pressure of its own: from reading the code | Pressure in full ground, as in the [passage prototype](09-representations.md#pressure-in-filled-passages) |
-| 6 | Deep water breaks up | Speed limit of half a cell per step: **measured** | The same smaller steps as in 1 |
+| 6 | Deep water breaks up | Speed limit of half a cell per step, and no check on wave speed: **measured** | Smaller steps there, or an implicit solve |
 | 7 | Heat stays in its column | No such pass exists | Heat between columns, and insulating ice and crust |
 | 8 | Sand on snow, oil on water | Fixed order of layers | [Order by place](09-representations.md#next-in-this-order); the prototype still splinters |
 
-Fixes 1 and 6 are one mechanism. Fixes 4 and 5 touch the same pass.
+Fixes 1 and 2 are one. Fixes 4 and 5 touch the same pass.
 
 ## Which scenes hold up at a finer step
 
@@ -29,7 +31,7 @@ Fixes 1 and 6 are one mechanism. Fixes 4 and 5 touch the same pass.
 | Lava (10, 70), volcano (71), flood (63) | |
 
 - **The same answer is not the right answer.** The tall collapse (20) reaches 5.1 m at every step, where experiments give 3.4. That is a limit of the law, not of the step.
-- **Not comparable:** 01, 04, 05, 16, 17, 29 and 38 pour a fixed amount *per step*, so a finer step pours more. The scenes should give amounts per second.
+- **Repaired since:** 01, 04, 05, 16, 17, 29 and 38 poured a fixed amount *per step*, so a finer step poured more ([12](12-time-steps.md#seven-repaired-scenes)).
 - **Not run at a finer step:** 41, 42, 44, 48, 50 to 53, 55, 56, 60, 66, 68, 72 and 73.
 
 ## 1. Ground under a load
@@ -46,12 +48,12 @@ Motion left in the ground 4 to 5 s after a block is set down on 1 m of dry sand,
 
 - **In scene 58 the energy never stops growing:** 195,000 J after 4.5 s. At a quarter step it dies out.
 - **Why no test caught it:** mass and heat stay exact while this happens. Only a check that motion dies out can see it.
-- **With 0.2 m cells** it is mostly gone, but one of 18 runs still kept 2,074 J. So a smaller step helps, and is not proven to be enough.
+- **With 0.2 m cells** it is mostly gone, but one of 18 runs still kept 2,074 J. A smaller step only stiffens the contact spring; it does not cure this ([12](12-time-steps.md#the-cause)).
 - **A simple rule failed:** wave speed × step / cell does not predict which runs go wrong.
 
 ## 2. Things thrown
 
-At a quarter step the ground is calm, yet a block still ends 269 m up in 58, and crates rise 2.8 m in 59 instead of 22 m. So the smaller step helps but does not cure it.
+At a quarter step the ground is calm, yet a block still ends 269 m up in 58, and crates rise 2.8 m in 59 instead of 22 m. So a smaller step does not cure it.
 
 ## 3. Runs that do not repeat
 

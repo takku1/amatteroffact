@@ -1,0 +1,61 @@
+--- a/src/matter/src/matter.wgsl
++++ b/src/matter/src/matter.wgsl
+@@ -862,6 +862,7 @@
+ var<workgroup> wall: array<atomic<u32>, 4>;   // is there a step too high to ride over: right, left, down, up
+ var<workgroup> fall_to: f32;                  // vertical speed after the step
+ var<workgroup> spring: vec3<f32>;             // stiffness, damping (both Pa/m), and sag after the last step
++var<workgroup> rests_on: vec3<f32>;           // pressure that carries its weight, share of the pressure needed, and rise it is taken at
+ var<workgroup> ease_off: f32;                 // how far the spring was let out this step
+ var<workgroup> kick: vec2<f32>;               // change of speed of the loose matter it stands on
+ var<workgroup> blow: f32;                     // energy spent on bare rock by a sudden stop, J/m2
+@@ -870,8 +871,10 @@
+ /// ground can bear. Its sag is taken out of the height that is reported.
+ fn presses(a: Prop, rise: f32) -> f32 {
+     let sag = a.top - rise;
+-    return select(0.0, clamp(a.touch * (spring.x * sag + spring.y * (sag - spring.z)), 0.0, a.most), sag > 0.0);
++    return select(0.0, clamp(a.touch * (rests_on.x + spring.x * sag + spring.y * (sag - spring.z)), 0.0, a.most), sag > 0.0);
+ }
++/// What it does press with, once the speed is known.
++fn bears_on(a: Prop) -> f32 { return rests_on.y * presses(a, rests_on.z); }
+ /// The contact law of slide() for a single contact: what a push `w` leaves after it met `hold` and `drag`.
+ fn met(w: vec2<f32>, m: f32, hold: f32, drag: f32) -> vec2<f32> {
+     let size = length(w);
+@@ -969,6 +972,9 @@
+         for (var i = 0u; i < 256u; i++) { if props[i].firm > 0.0 { props[i].touch = clamp(1.0 - (high_point - props[i].top) / (0.5 * p.dx), 0.0, 1.0); } }
+         // Vertical: the one speed at which its weight, its push and the ground agree. More speed down always meets more resistance.
+         let free = b.speed.z + (b.push.z / b.mass - p.g) * p.dt;
++        // Its weight is carried from the first touch. Only what goes beyond that is left to the spring, so at rest it does not sag.
++        var under = 0.0; for (var i = 0u; i < 256u; i++) { under += props[i].area * props[i].touch; }
++        rests_on = vec3(b.mass * p.g / max(under, 1e-9), 1.0, 0.0);
+         var low = free; var high = free;
+         for (var i = 0u; i < 256u; i++) { if props[i].area > 0.0 { high = max(high, props[i].top / p.dt); } }
+         for (var r = 0u; r < 26u; r++) {
+@@ -977,14 +983,17 @@
+             if b.mass * (v - free) < lift * p.dt { low = v; } else { high = v; }
+         }
+         fall_to = high;
++        // Where touching and not touching meet, it needs only a part of what the ground could give.
++        var most_lift = 0.0; for (var i = 0u; i < 256u; i++) { most_lift += presses(props[i], low * p.dt) * props[i].area; }
++        rests_on.z = low * p.dt; rests_on.y = clamp(b.mass * (high - free) / max(most_lift * p.dt, 1e-20), 0.0, 1.0);
+         // A blow is over long before the step is, so its force never shows. Its energy does.
+-        var bare = 0.0; for (var i = 0u; i < 256u; i++) { if props[i].soft == 0.0 && presses(props[i], high * p.dt) > 0.0 { bare += props[i].area; } }
++        var bare = 0.0; for (var i = 0u; i < 256u; i++) { if props[i].soft == 0.0 && bears_on(props[i]) > 0.0 { bare += props[i].area; } }
+         blow = 0.0; if bare > 0.0 && b.speed.z < 0.0 { blow = max(0.5 * b.mass * (b.speed.z * b.speed.z - high * high) / bare, 0.0); }
+         // Sideways: first against loose matter, which is pushed along, then against bare rock.
+         var force = b.push.xy; var hold = 0.0; var firm = 0.0; var drag = 0.0; var mass = vec2(0.0); var flow = vec2(0.0); var sag = 0.0; var total = 0.0;
+         for (var i = 0u; i < 256u; i++) {
+             let a = props[i]; if a.area == 0.0 { continue; }
+-            let pa = presses(a, high * p.dt); if pa == 0.0 { continue; }
++            let pa = bears_on(a); if pa == 0.0 { continue; }
+             let h = holds[i]; force -= pa * a.area * a.slope; total += pa * a.area;
+             sag += pa * a.area * (a.top - high * p.dt);
+             let draft = select(0.0, pa / (max(h.liquid, 1.0) * p.g), h.liquid > 0.0); let side = 2.0 * (b.half.x + b.half.y) * draft / count;
+@@ -1011,7 +1020,7 @@
+     workgroupBarrier();
+     var chip = 0.0; var weight = 0u;
+     if mine {
+-        let now = props[j]; let pa = presses(now, fall_to * p.dt);
++        let now = props[j]; let pa = bears_on(now);
+         weight = min(u32(pa * a.area / (p.g * p.dx * p.dx) * 4.0 + 0.5), 0x3fffffffu);
+         stock[kind_of(c)] |= bitcast<i32>(weight << 2u);
+         if h.mass.x > 0.0 { let i = pages[tile_of(c) * 32u + k] * 512u; if i != 0u { vel[i + spot(c)] += kick.x; } }
