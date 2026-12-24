@@ -79,7 +79,7 @@ fn exp8_snow_slash_correlation() {
 /// floor (~0.7). If it falls through bare rock, the dive is in the solver core, not the snow/strata law.
 #[test]
 fn h1_rock_pit() {
-    let mut p = Params::new(64, 64, 0.1);
+    let p = Params::new(64, 64, 0.1);
     let cols: Vec<Column> = (0..64 * 64).map(|_| Column { rock: units(1.0), h: [0; LAYERS], kind: 0 }).collect();
     let mut w = World::new(gpu(), p, &cols);
     let l: Vec<Edit> = (0..64 * 64).filter(|&i| { let (x, y) = (((i % 64) as f64 + 0.5) * 0.1, ((i / 64) as f64 + 0.5) * 0.1); x > 2.7 && x < 3.7 && y > 2.7 && y < 3.7 })
@@ -104,7 +104,7 @@ fn h1_rock_pit() {
 fn exp9_pit_infill_no_crate() {
     let p = Params::new(64, 64, 0.1);
     let cols: Vec<Column> = (0..64 * 64).map(|_| Column { rock: units(1.0), h: { let mut h = [0; LAYERS]; h[SNOW] = units(0.5); h }, kind: 0 }).collect();
-    let mut w = World::new(gpu(), p, &cols);
+    let w = World::new(gpu(), p, &cols);
     let l: Vec<Edit> = (0..64 * 64).filter(|&i| { let (x, y) = (((i % 64) as f64 + 0.5) * 0.1, ((i / 64) as f64 + 0.5) * 0.1); x > 2.7 && x < 3.7 && y > 2.7 && y < 3.7 })
         .map(|cell| { let mut e = Edit::new(cell as u32); e.h[SNOW] = -units(0.4); e }).collect();
     w.run(gpu(), &[&w.edits(gpu(), &l)], &[], 0);
@@ -222,7 +222,7 @@ fn exp12_crater_state_at_lift() {
     w.run(gpu(), &[], &[], 240);
     let pressed = 1.5 - w.things(gpu())[0].height();
     let c = w.columns(gpu()); let q = w.held(gpu()); let v = w.speeds(gpu());
-    let at = |dx: i32| (32 * 64 + (32 + dx) as usize);
+    let at = |dx: i32| 32 * 64 + (32 + dx) as usize;
     let mut prof = String::new();
     for dx in 0..7 {
         let i = at(dx);

@@ -337,6 +337,76 @@ Re-verified 20/20 green against the 24 Dec engine commits (materials carry
 units/sources, duplicate-sand merge); every pinned band in this file still
 holds.
 
+## Tall bodies: lab migration to the `tall` engine (24 Dec 2026, engine `941337a`)
+
+The engine gave bodies height (`Thing::tall`), displaced-volume lift, v²
+drag with added mass, and stride actuation; play3d's walker uses all three.
+Every bench crate went from flat plate to 1 m tall, and every pin was
+re-measured. Full suite 21/21 green, both suites warning-free.
+
+- **Float 0.6× retired → Archimedes within ±10%.** The shallow-float finding
+  (drafts ~0.6× theory) was a flat-plate artifact: with volume, the press
+  solve recovers displaced-weight buoyancy. The old band is superseded, not
+  deleted — it records what the spring-sag regime did.
+- **Mud bearing deepens 1.6–2×, stays sane.** 40/80/120/160 kg sinks move
+  0.087/0.166/0.224/0.442 → **0.137/0.331/0.525/0.670** m: monotonic, no
+  rock contact. Displacement now engages the strength terms ("stuck by
+  weight, room and strength") instead of pure spring sag.
+- **Drag law goes cleanly quadratic.** Tall-body bins: 20/147/428/983 N at
+  v 0.5–3.5 m/s, step ratios 7.4/2.9/2.3× vs v²-theory 9.0/2.78/1.96×,
+  k ≈ 65–80 N/(m/s)² vs ½·ρ·1·A ≈ 80 — the engine's shape-number-1 drag
+  confirmed from outside. The old saturating curve is retired as a plate
+  artifact. Cruise spreads collapse ~10× (0.09–0.83 vs 0.9–7.7 m/s);
+  8× force → 3.35× speed, slightly steeper than √8 because the 2000 N
+  cruise planes ~0.1 m high. Sampling moved to 3-step cadence: tall bodies
+  launch hard at rest and jump whole bins between 15-step reads.
+- **Ice breakthrough turns violent, then refreezes.** Plates hung stably in
+  the sheet; tall bodies displace water under a rigid lid: 400 kg ends
+  perched at **2.97 m** (fully out of the water, surroundings still frozen —
+  ice-jacking or spring-launch artifact, open), 800 kg bounces 1.1–3.0 m
+  then converges to a **1.50 m** hang near the old plate value. End states
+  stable and deterministic; transients pinned only as over.
+- **Unchanged:** damp-grip U-curve (solid contact, tall irrelevant),
+  repose 0.95× mu, seiche 1.003× theory, swim probe ballpark. The plate-era
+  bog-down drill is gone at the engine level ("loose ground beside a body
+  is no wall") and the lab test now asserts no-drill instead of pinning it.
+
+## Ice ejection, mechanism closed: hidden-sag teleport (engine fault, filed)
+
+The 400 kg perch at 2.97 m is an artifact, diagnosed to the line. Per-step
+trace of the jump window (10-step cadence, anchor/sag/force/velocity/local
+water):
+
+- Step 610: underside 1.591, **anchor z 0.334, sag 1.257 m**, support 2993 N.
+- Step 620: underside **3.027, z 3.027, sag 0.000**, support 0.
+- The body then falls back (vz to −6.3), re-engages, and the spring winds to
+  a **3.5 m sag holding ~4500 N** with the anchor buried at −0.5 and still
+  creeping — reported height frozen at 2.971 while z and give drift in exact
+  opposition. Local water never mounds (2.971 constant): not cryostatic lift.
+
+Two coupled defects in `press` (`matter.wgsl:1214,1254`): (1) while a tall
+body hangs in failed matter the anchor sinks without the underside, winding
+an unbounded hidden sag; (2) when support hits zero, `ease_off = b.give`
+releases the whole windup as an anchor teleport — z 0.334 → 3.027 in 10
+steps **while the velocity points down**. Energy from nowhere, then a
+3.5 m spring holding 1.15× body weight. It is the violent sibling of the
+filed "bed lets go late" fault (same hidden sag) and the live instance of
+doc 13 / STATUS 13–14 gauge drift.
+
+**No engine change made, deliberately.** The cure is the P3 program (contact
+without hidden sag, doc 23 dependency #2); STATUS warns rushing the contact
+broke the suite twice. Instead the fault is now pinned as an ignored engine
+regression test in the repo's own convention —
+`known_fault_breakthrough_teleports_by_hidden_sag` (`src/matter/tests/bodies.rs`):
+fails on demand (jump-past-speed 1.664 m, sag 2.694 m in the engine-harness
+run), passes when the contact stops keeping the sag. `Do not loosen.`
+The lab keeps the stable end-states (2.97 perch, 1.50 hang) as passing pins
+so the fix has both sides to check against.
+- **Lab hygiene:** 5 test-build warnings cleared (dead `mut`s, orphaned
+  `pore_water` helper re-attached as a retention print, dropped unused
+  const); engine test-build warnings cleared too (4× `mut`/parens in
+  `things.rs`, `zz_probe.rs`).
+
 ## §12 fragile layer over liquid: ice breakthrough (Dec 2026, `ice_sheet_holds_then_breaks`)
 
 Frozen 2 m pool (WARM seeded to −3.34 × water units per `matter.wgsl:86`,

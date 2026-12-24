@@ -110,6 +110,43 @@ fn under_water_it_rises_hangs_or_sinks_by_its_weight() {
     assert!((light - 5.1).abs() < 0.03 && (same - 2.6).abs() < 0.05 && (heavy - 1.5).abs() < 0.03);
 }
 
+/// Known fault: when the ice under a tall body fails, the anchor jumps by the whole hidden sag at once
+/// (2.7 m in 10 steps for 400 kg here: z 0.33 to 3.03 while falling), then the spring winds to metres
+/// holding the weight with the anchor buried, so the reported height freezes while the anchor creeps.
+/// The (z, give) split drifts; only their sum is solved. Do not loosen; the contact must stop keeping
+/// the sag first (docs/current/13-canonical-contact-gauge.md, P3).
+#[test]
+#[ignore = "known fault: breakthrough releases the hidden sag as an anchor teleport"]
+fn known_fault_breakthrough_teleports_by_hidden_sag() {
+    let mut p = Params::new(64, 64, 0.25);
+    p.air_c = -5.0;
+    let mut h = [0; LAYERS];
+    h[WATER] = units(2.0);
+    let cols = vec![Column { rock: units(0.0), h, kind: 0 }; 64 * 64];
+    let mut w = World::new(gpu(), p, &cols);
+    let freeze: Vec<Edit> = (0..64 * 64)
+        .map(|c| {
+            let mut e = Edit::new(c);
+            e.warm = -(3.34 * units(2.0) as f64) as i32; // full freeze: ICE heat per unit water, matter.wgsl
+            e
+        })
+        .collect();
+    w.run(gpu(), &[&w.edits(gpu(), &freeze)], &[], 60);
+    w.place(gpu(), &[Thing::new([8.0, 8.0], 2.02, [0.4, 0.4], 400.0).tall(1.0)]);
+    w.run(gpu(), &[], &[], 600);
+    let (mut worst_jump, mut worst_give) = (0.0f64, 0.0f32);
+    let mut was = w.things(gpu())[0].height();
+    for _ in 0..120 {
+        w.run(gpu(), &[], &[], 1);
+        let t = w.things(gpu())[0];
+        worst_jump = worst_jump.max((t.height() - was).abs() - t.speed[2].abs() as f64 / 120.0);
+        worst_give = worst_give.max(t.give);
+        was = t.height();
+    }
+    let t = w.things(gpu())[0];
+    println!("jump past speed {worst_jump:.3} m, sag {worst_give:.3} m, end height {:.3} m, anchor {:.3} m", t.height(), metres(t.z));
+    assert!(worst_jump < 0.05 && worst_give < 0.5, "support loss must not teleport the anchor");
+}
 /// Known fault: pressed on the bed and then lifted by more than it weighs, a body goes on rubbing there for one or two seconds.
 #[test]
 #[ignore = "known fault: the contact spring keeps a hidden sag and lets go of it slowly"]

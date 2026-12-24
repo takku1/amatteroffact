@@ -195,7 +195,7 @@ fn resting_crate_never_leaves_loose_snow() {
 /// Guards the solver core while P1b reworks loose-layer bearing and support (doc 10, H1 discriminator).
 #[test]
 fn a_bare_rock_pit_holds_it() {
-    let mut p = Params::new(64, 64, 0.1);
+    let p = Params::new(64, 64, 0.1);
     let cols: Vec<Column> = (0..64 * 64).map(|_| Column { rock: units(1.0), h: [0; LAYERS], kind: 0 }).collect();
     let mut w = World::new(gpu(), p, &cols);
     let l: Vec<Edit> = (0..64 * 64).filter(|&i| { let (x, y) = (((i % 64) as f64 + 0.5) * 0.1, ((i / 64) as f64 + 0.5) * 0.1); x > 2.7 && x < 3.7 && y > 2.7 && y < 3.7 })
