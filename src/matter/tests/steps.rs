@@ -7,6 +7,12 @@ fn block(gpu: &Gpu, tonnes_per_m2: f32) -> World {
     w.place(gpu, &[Thing::new([3.2, 3.2], 1.5, [0.5, 0.5], tonnes_per_m2 * 250.0)]); w
 }
 
+/// The backend is part of the test set-up, so it is looked at and not taken on trust.
+#[test]
+fn it_runs_on_the_backend_it_should() {
+    let name = Gpu::new().name; println!("{name}"); assert!(name.contains("Vulkan") || name.contains("Metal") || std::env::var("WGPU_BACKEND").is_ok(), "{name}");
+}
+
 #[test]
 fn pass_by_pass_is_the_same_step() {
     let gpu = Gpu::new(); let (a, b) = (block(&gpu, 2.0), block(&gpu, 2.0)); let mut names = vec![];

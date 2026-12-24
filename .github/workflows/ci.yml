@@ -55,8 +55,17 @@ jobs:
         run: cd src/matter && cargo test --release --test room
       - name: things
         run: cd src/matter && cargo test --release --test things
+      - name: steps
+        run: cd src/matter && cargo test --release --test steps
       - name: physics
         run: cd src/matter && cargo test --release --test physics
+      # Known faults. They fail until cured; the output shows by how much. Do not loosen them.
+      - name: known fault, hidden fall of a block on sand (informational, does not block)
+        continue-on-error: true
+        run: cd src/matter && cargo test --release --test steps a_block_at_rest -- --ignored --nocapture
+      - name: known fault, thin lava on mud follows the grid (informational, does not block)
+        continue-on-error: true
+        run: cd src/matter && cargo test --release --test physics a_thin_skin -- --ignored --nocapture
       - name: tracked launch regression (informational, does not block)
         continue-on-error: true
         run: cd src/matter && cargo test --release --test things resting_crate -- --ignored --nocapture

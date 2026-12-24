@@ -4,10 +4,10 @@ use std::f64::consts::PI;
 const G: f64 = 9.81; const UNIT: f64 = 1e-6; const USUAL: f64 = 1.0 / 120.0; const SIDE: usize = 16;
 
 #[derive(Clone)]
-struct Line { dx: f64, bed: Vec<f64>, h: Vec<i64>, u: Vec<f64>, work: f64, cut: u64, solves: u64, late: Vec<f64> }
+struct Line { dx: f64, bed: Vec<f64>, h: Vec<i64>, u: Vec<f64>, work: f64, cut: u64, solves: u64, late: Vec<f64>, passed: Vec<i64>, known: Vec<[i64; 3]> }
 impl Line {
     fn new(n: usize, dx: f64, bed: impl Fn(f64) -> f64, depth: impl Fn(f64) -> f64) -> Line {
-        let x = |i: usize| (i as f64 + 0.5) * dx; Line { dx, bed: (0..n).map(|i| (bed(x(i)) / UNIT).round() * UNIT).collect(), h: (0..n).map(|i| (depth(x(i)).max(0.0) / UNIT).round() as i64).collect(), u: vec![0.0; n + 1], work: 0.0, cut: 0, solves: 0, late: vec![0.0; n] }
+        let x = |i: usize| (i as f64 + 0.5) * dx; Line { dx, bed: (0..n).map(|i| (bed(x(i)) / UNIT).round() * UNIT).collect(), h: (0..n).map(|i| (depth(x(i)).max(0.0) / UNIT).round() as i64).collect(), u: vec![0.0; n + 1], work: 0.0, cut: 0, solves: 0, late: vec![0.0; n], passed: vec![0; n + 1], known: vec![[0; 3]; n + 1] }
     }
     fn n(&self) -> usize { self.h.len() }
     fn m(&self, i: usize) -> f64 { self.h[i] as f64 * UNIT }
@@ -15,28 +15,30 @@ impl Line {
     /// Depths for pressure. A slow tile has already made its whole step; `late` takes back the part that has not come yet.
     fn sees(&self, f: usize) -> f64 { let s = self.bed[f - 1].max(self.bed[f]); let d = |i: usize| (self.bed[i] + self.m(i) - self.late[i] - s).max(0.0); d(f) - d(f - 1) }
     fn energy(&self) -> f64 { (0..self.n()).map(|i| G * self.m(i) * (self.bed[i] + self.m(i) / 2.0)).sum::<f64>() * self.dx + (1..self.n()).map(|f| 0.25 * (self.m(f - 1) + self.m(f)) * self.u[f].powi(2)).sum::<f64>() * self.dx }
-    /// Speed carried along from upstream, as `carry` in the shader, for one face over dt.
-    fn carry(&self, f: usize, dt: f64) -> f64 {
-        let flux = |i: usize| { let a = 0.5 * (self.u[i] + self.u[i + 1]); a * self.m(i) }; let d = (0.5 * (self.m(f - 1) + self.m(f))).max(5e-5);
-        let (w, e) = (flux(f - 1).max(0.0) * dt / (self.dx * d), (-flux(f)).max(0.0) * dt / (self.dx * d)); (w * (self.u[f - 1] - self.u[f]) + e * (self.u[f + 1] - self.u[f])) / (w + e).max(1.0)
+    /// Speed carried along from upstream, as `carry` in the shader: by the matter that has really crossed the neighbouring faces since
+    /// this face last ran. `passed` counts all that ever crossed a face, `known` what this face has already taken in.
+    fn carry(&self, f: usize) -> f64 {
+        let flux = |s: usize| 0.5 * ((self.passed[f + s - 1] - self.known[f][s]) + (self.passed[f + s] - self.known[f][s + 1])) as f64 * UNIT; let d = (0.5 * (self.m(f - 1) + self.m(f))).max(5e-5);
+        let (w, e) = (flux(0).max(0.0) / d, (-flux(1)).max(0.0) / d); (w * (self.u[f - 1] - self.u[f]) + e * (self.u[f + 1] - self.u[f])) / (w + e).max(1.0)
     }
+    fn learn(&mut self, which: &[(usize, f64)]) { for &(f, _) in which { self.known[f] = [self.passed[f - 1], self.passed[f], self.passed[f + 1]]; } }
     /// Moves whole units through the faces in `which`, each over its own time. What a column has not got it does not give.
     fn transport(&mut self, which: &[(usize, f64)]) {
         let mut out = vec![0.0; self.n()]; let want: Vec<f64> = which.iter().map(|&(f, dt)| { let (a, b) = self.meet(f); let q = self.u[f] * if self.u[f] > 0.0 { a } else { b } * dt / self.dx / UNIT; out[if q > 0.0 { f - 1 } else { f }] += q.abs(); q }).collect();
         let part: Vec<f64> = (0..self.n()).map(|i| (self.h[i] as f64 * 0.999999 / out[i].max(1e-6)).min(1.0)).collect(); self.cut += (0..self.n()).filter(|&i| part[i] < 1.0 && self.h[i] > 20_000).count() as u64;
-        for (&(f, _), q) in which.iter().zip(want) { let q = (q * part[if q > 0.0 { f - 1 } else { f }]) as i64; self.h[f - 1] -= q; self.h[f] += q; }
+        for (&(f, _), q) in which.iter().zip(want) { let q = (q * part[if q > 0.0 { f - 1 } else { f }]) as i64; self.h[f - 1] -= q; self.h[f] += q; self.passed[f] += q; }
     }
     /// One explicit step of the faces in `which`. `cap`: stop speeds at half a cell per step, as the engine does.
     fn explicit(&mut self, which: &[(usize, f64)], cap: bool) {
-        let new: Vec<f64> = which.iter().map(|&(f, dt)| { let (a, b) = self.meet(f); if a + b == 0.0 { return 0.0; } let v = self.u[f] - G * dt / self.dx * self.sees(f) + self.carry(f, dt); let most = 0.5 * self.dx / dt; if cap && v.abs() > most { self.cut += 1; v.signum() * most } else { v } }).collect();
-        for (&(f, _), v) in which.iter().zip(new) { self.u[f] = v; } self.transport(which); self.work += which.len() as f64;
+        let new: Vec<f64> = which.iter().map(|&(f, dt)| { let (a, b) = self.meet(f); if a + b == 0.0 { return 0.0; } let v = self.u[f] - G * dt / self.dx * self.sees(f) + self.carry(f); let most = 0.5 * self.dx / dt; if cap && v.abs() > most { self.cut += 1; v.signum() * most } else { v } }).collect();
+        self.learn(which); for (&(f, _), v) in which.iter().zip(new) { self.u[f] = v; } self.transport(which); self.work += which.len() as f64;
     }
     /// Speed plus wave speed, for the largest step a face allows.
     fn pace(&self, i: usize) -> f64 { self.u[i].abs().max(self.u[i + 1].abs()) + (G * self.m(i)).sqrt() }
     /// Casulli: the surface is solved for at the end of the step, what the flow carries is explicit. `t` = 1 is fully implicit.
     fn implicit(&mut self, dt: f64, t: f64) {
         let n = self.n(); let r = dt / self.dx; let eta: Vec<f64> = (0..n).map(|i| self.bed[i] + self.m(i)).collect(); let (mut k, mut q) = (vec![0.0; n + 1], vec![0.0; n + 1]); let mut free = vec![0.0; n + 1];
-        for f in 1..n { let (a, b) = self.meet(f); if a + b == 0.0 { continue; } free[f] = self.u[f] + self.carry(f, dt); let d = if free[f] - G * r * (b - a) > 0.0 { a } else { b }; k[f] = d; q[f] = free[f] - G * r * (1.0 - t) * (b - a); }
+        for f in 1..n { let (a, b) = self.meet(f); if a + b == 0.0 { continue; } free[f] = self.u[f] + self.carry(f); let d = if free[f] - G * r * (b - a) > 0.0 { a } else { b }; k[f] = d; q[f] = free[f] - G * r * (1.0 - t) * (b - a); }
         // Tridiagonal: eta - r2 d(k d eta) = rhs, with u_face = q - g r t (level right - level left), levels taken from the sill.
         let c = G * r * r * t;
         let (mut a, mut b, mut cc, mut d) = (vec![0.0; n], vec![1.0; n], vec![0.0; n], eta.clone());
@@ -47,7 +49,7 @@ impl Line {
             if eta[rr] > sill { b[rr] += w; cc[l] -= w; } else { d[rr] -= w * sill; d[l] += w * sill; } }
         for i in 1..n { let m = a[i] / b[i - 1]; b[i] -= m * cc[i - 1]; d[i] -= m * d[i - 1]; } let mut e = vec![0.0; n]; e[n - 1] = d[n - 1] / b[n - 1]; for i in (0..n - 1).rev() { e[i] = (d[i] - cc[i] * e[i + 1]) / b[i]; }
         for f in 1..n { self.u[f] = if k[f] == 0.0 { 0.0 } else { let s = self.bed[f - 1].max(self.bed[f]); let lv = |i: usize| if eta[i] > s { e[i] } else { s }; q[f] - G * r * t * (lv(f) - lv(f - 1)) }; }
-        let all: Vec<_> = (1..n).map(|f| (f, dt)).collect(); self.transport(&all); self.work += n as f64; self.solves += 1;
+        let all: Vec<_> = (1..n).map(|f| (f, dt)).collect(); self.learn(&all); self.transport(&all); self.work += n as f64; self.solves += 1;
     }
 }
 #[derive(Clone, Copy, PartialEq)]

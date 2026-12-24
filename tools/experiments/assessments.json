@@ -3,11 +3,11 @@
   "These are runs of the engine as it is. No physical law was changed or added for any of them. Each scene sets a start, feeds and boundaries, and the expectation was written before the final run. Several scenes were corrected after a first run because the set-up was wrong, never to turn a surprise into a success. Material numbers were changed in some scenes; each record lists them.",
   "Read the verdict, not the colour of the prediction: some runs did what was expected because the engine was expected to fail. Verdicts: credible, partly credible, incorrect, inconclusive, or unsupported (the engine has no such mechanism). They are judgements from the numbers and the pictures; only some have an exact or measured value to compare with.",
   "Mass and heat balance to the last unit in all of them. That proves nothing is lost, not that the motion is right.",
-  "All 73 were run twice, and 67 gave the same state to the last bit. The other 6 all have solid things in them; the 62 scenes without any all repeated. Speeds and memory are from runs one at a time on an RTX 4090."
+  "All 73 were run twice on 24 December 2026 with the engine of commit 76278e7, and 65 gave the same state to the last bit: columns, contents, speeds and things. The other 8 all have solid things in them. Against the atlas before the contact work, 11 scenes changed, all with solid things. Speeds and memory are from runs one at a time on an RTX 4090."
  ],
  "findings": [
   [
-   "Solid things get thrown. On snow, on failing sand and on thawing ice a block can be launched, by a metre or by a kilometre. This is the worst fault found.",
+   "Solid things are no longer thrown high, but they do not yet stand right. Before the contact work they went up by a metre to over a kilometre; now the crates on snow (59) rise 4 cm at most, from 55 m. They still fall out of sight inside the contact, ground stands round them in thin spikes, and heavier or faster ones do not always go deeper.",
    [
     "ice-thaws",
     "same-push-seven-grounds",
@@ -17,13 +17,15 @@
    ]
   ],
   [
-   "Runs with solid things do not always repeat. Six scenes gave different states from the same start, also when run alone. Heights, crates and boulders then end elsewhere. The cause is not found; a race between threads in the solid-thing pass is likely to be part of it.",
+   "Runs with solid things do not always repeat. 8 scenes gave different states from the same start. Heights, crates and boulders then end elsewhere. They part in the last digit of one line of arithmetic with equal inputs; why is not known.",
    [
-    "avalanche",
     "wave-on-beach",
     "ice-thaws",
+    "same-push-seven-grounds",
     "boulders-downhill",
     "rising-water-table",
+    "impacts",
+    "crates-on-snow",
     "trodden-path"
    ]
   ],
@@ -144,7 +146,8 @@
   },
   "avalanche": {
    "verdict": "partly",
-   "why": "Bonds snap and the snow runs. It let go everywhere, also on the thin side that was meant to hold, so it does not show a slab breaking at a line and spreading."
+   "why": "Bonds snap and the snow runs. It let go everywhere, also on the thin side that was meant to hold, so it does not show a slab breaking at a line and spreading.",
+   "repeat": true
   },
   "cliffs-of-three-rocks": {
    "verdict": "credible",
@@ -158,11 +161,11 @@
   },
   "wave-on-beach": {
    "verdict": "credible",
-   "why": "Light crates carried 25 m, heavy ones 1.0 to 1.8 m depending on the run (see the finding on repeating), dunes cut through. Nothing marks a crate as light but its weight."
+   "why": "Light crates carried 25 m, heavy ones 0.1 to 0.9 m depending on the run (see the finding on repeating), dunes cut through. Nothing marks a crate as light but its weight."
   },
   "ice-thaws": {
    "verdict": "incorrect",
-   "why": "Ice carries the crates correctly, but as it thawed one was thrown 0.8 to 1.9 km up, a different height in each of five runs, and in some runs a second one followed. A solid thing sinking into weakening matter is launched."
+   "why": "Ice carries the crates correctly. As it thaws, one drops 0.17 m into a jagged hole and stops there, and the other two do not sink at all, where they should float or stand on the bottom. Nothing is thrown up any more; before the contact work one crate went up over a kilometre."
   },
   "lava-dams-river": {
    "verdict": "credible",
@@ -176,12 +179,11 @@
   },
   "same-push-seven-grounds": {
    "verdict": "incorrect",
-   "why": "Grains hold and mud swallows, as they should. The crate in mud stops dead at a cell edge, because soft mud beside it counts as a rigid wall, and the crate on snow was thrown a metre up.",
-   "repeat": true
+   "why": "Grains hold, mud, snow and water let the crate in, and it is no longer thrown off the snow. But in mud and snow it stops dead at a cell edge, because soft ground beside it counts as a rigid wall, and it does not drift on water."
   },
   "boulders-downhill": {
-   "verdict": "credible",
-   "why": "Rock 22 m, water 5.8 or 7.6 m depending on the run, sand and mud about 1 m: the right order from one contact rule. Without turning, a boulder can only slide, never roll."
+   "verdict": "partly",
+   "why": "From one contact rule, rock and water let it slide far and sand and mud stop it within 1.5 m. How far is not settled: on rock 22 m before the contact work and 12 m now, on water 5.8 to 12.7 m depending on the run. Without turning, a boulder can only slide, never roll."
   },
   "seepage-through-bank": {
    "verdict": "inconclusive",
@@ -344,13 +346,13 @@
    "repeat": true
   },
   "plate-loads": {
-   "verdict": "incorrect",
-   "why": "Half a tonne and 1 t are carried and 2 t fails, close to the textbook 2.1 t. After failure the blocks are thrown about and the sand erupts in spikes.",
+   "verdict": "partly",
+   "why": "Half a tonne, 1 t and 2 t are carried and 4 t fails; the textbook limit is about 2.1 t. Nothing is thrown any more. But 4 t and 8 t sink equally deep, 0.67 m, and sand stands round the hole in thin spikes.",
    "repeat": true
   },
   "rising-water-table": {
    "verdict": "credible",
-   "why": "It stands until the ground is quite full, then sinks 0.66 m. Nothing names quicksand; only the weight between grains changed."
+   "why": "It stands until the ground is quite full, then sinks 0.61 to 0.66 m, depending on the run. Nothing names quicksand; only the weight between grains changed."
   },
   "frozen-ground": {
    "verdict": "unsupported",
@@ -404,13 +406,11 @@
   },
   "impacts": {
    "verdict": "incorrect",
-   "why": "Slow blocks leave no mark at all. The 10 m/s block ends a metre up in the air, and the sand jumps in single-cell spikes instead of a crater with a rim.",
-   "repeat": true
+   "why": "Only the 10 m/s block leaves a mark, 0.09 m deep with a low rim. The slower ones leave none or 2 cm, where depth should grow with speed. Nothing is thrown up any more."
   },
   "crates-on-snow": {
-   "verdict": "incorrect",
-   "why": "Of six crates set down gently, one was seen 55 m up. Loose snow under a load behaves like a spring that fires.",
-   "repeat": true
+   "verdict": "partly",
+   "why": "All six sink and stay down, the heavier the deeper; before the contact work one was thrown 55 m up. But snow is not packed under them, it stands beside them in thin walls, and the contact still hides part of the fall (see 12 in the documents)."
   },
   "blocks-on-steep-rock": {
    "verdict": "incorrect",

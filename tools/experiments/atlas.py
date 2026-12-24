@@ -261,6 +261,8 @@ def experiment_page(rec, a, before, after):
              ("Mass and heat", f"Off by {rec['mass_off']} and {rec['heat_off']} units"), ("Anomalies", "; ".join(rec["anomalies"]) or "None"), ("Speed", f"{rec['ms_per_step']:.3f} ms per step, {rec['times_real']:.0f} times real time"),
              ("Fastest matter", f"{rec['fastest']:.3g} m/s (the engine clamps at {rec['speed_cap']:.3g})"), ("Memory", f"{rec['bytes'] / 1e6:.0f} MB set aside, room for everything; pages in use at the end: {rec['pages_used']}"),
              ("Tiles awake", f"{rec['awake'][-1]} of {w * h // 256} at the end"), ("State hash", rec["state_hash"] + (" (a second run gave the same)" if same else "")), ("GPU", rec["gpu"])]
+    if "step_ms" in rec:
+        t = rec["step_ms"]; facts += [("One step on the GPU", f"middle {t['median']} ms, 95% under {t['p95']}, 99% under {t['p99']}, worst {t['worst']}; {t['timed']} steps timed" if t["timed"] else "Not timed"), ("Commit", rec["revision"] + (" (with files changed since)" if rec["revision"].endswith("+") else "")), ("Shader", rec["shader_hash"]), ("Hash of everything", rec["whole_hash"] + ": columns, contents, speeds and things")]
     body = f'<nav><a href="../index.html">Atlas</a><span>{f"<a href=../{before}/index.html>Previous</a>" if before else ""} {f"<a href=../{after}/index.html>Next</a>" if after else ""}</span></nav>{tag(a["verdict"])}<h1>{e(rec["title"])}</h1><p>{e(rec["field"])}, experiment {e(rec["name"][:2])}</p>'
     body += f'<div class="wide"><table><tr><td class="name">Expected</td><td>{e(rec["expect"])}</td></tr><tr><td class="name">Observed</td><td>{e(rec["found"][0].upper() + rec["found"][1:])}.</td></tr><tr><td class="name">Assessment</td><td>{e(a["why"])}</td></tr></table></div>'
     body += '<figure><figcaption>From above, at an angle, and cut through</figcaption><a href="sheet.png"><img src="sheet.png" alt="Pictures of each moment"></a></figure><figure><figcaption>Over time. Ticks mark the pictures. <a href="series.csv">Numbers</a></figcaption><img src="series.png" alt="Time series"></figure>'
@@ -287,6 +289,11 @@ def main():
     link = lambda r: f'[{r["name"][:2]}]({r["name"]}/sheet.png)'
     md = ["# Atlas of experiments", ""] + [t + "\n" for t in notes["intro"]] + ["**Browse it with pictures:** open `index.html` in this folder.", "", "## What we learned", "", "| Finding | Experiments |", "|---|---|"] + [f'| {a} | {", ".join(link(r) for r in recs if r["name"][3:] in b)} |' for a, b in notes["findings"]]
     md += ["", "## Verdicts", "", "| Verdict | Experiments |", "|---|---|"] + [f"| {v.capitalize()} | {c} |" for v, c in count.items()]
+    timed = [r for r in recs if r.get("step_ms", {}).get("timed")]
+    if timed:
+        at = lambda k: sorted(r["step_ms"][k] for r in timed); slow = sorted(timed, key=lambda r: -r["step_ms"]["worst"])[:5]
+        md += ["", "## Time of a step", "", f"GPU time of single steps, up to 600 in each of {len(timed)} scenes, ms. Steps while the ground is shaken are not timed.", "", "| | Middle scene | Slowest scene |", "|---|---|---|"] + [f"| {name} | {at(k)[len(timed) // 2]:.3f} | {at(k)[-1]:.3f} |" for name, k in (("Median step", "median"), ("95% of steps under", "p95"), ("99% of steps under", "p99"), ("Worst step", "worst"))]
+        md += ["", "Highest single steps: " + ", ".join(f'{r["name"][:2]} {r["title"]} ({r["step_ms"]["worst"]:.2f} ms)' for r in slow) + "."]
     for f in fields:
         md += ["", f"## {f}", "", "| | Experiment | Observed | Verdict | Why |", "|---|---|---|---|---|"] + [f'| [![]({r["name"]}/thumb.jpg)]({r["name"]}/sheet.png) | **{r["name"][:2]}. {r["title"]}** ([sheet]({r["name"]}/sheet.png), [diagnostics]({r["name"]}/diagnostics.png), [series]({r["name"]}/series.png)) | {r["found"]} | {get(r)["verdict"].capitalize()} | {get(r)["why"]} |' for r in recs if r["field"] == f]
     (target / "README.md").write_text("\n".join(md) + "\n", encoding="utf-8"); print(len(recs), "in the atlas;", count, "; not assessed:", [r["name"] for r in recs if r["name"][3:] not in notes["experiments"]])

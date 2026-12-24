@@ -1,0 +1,24 @@
+Commit 76278e7, with the load's own work. The figures in causes.txt are from f0b6932, before the contact shader changed.
+block 16 1 3 | step 1/120 s, 3 s
+GROUND  pushed by the block -7.8 | pressure 571.1 | carried along -0.8 | rubbing -562.3 (of it upward 163.32) | mass moved under a speed -0.0
+        height gained 61.6; the load on top gave 1082.7; pressure should be the one less the other, so the method made -450.0
+        the same pressure on the matter that really crossed (depth upstream, not the mean of two): 1034.4; that leaves 13.3
+        motion now 0.1, most 2.7; motion and height, now less start 61.8
+BLOCK   motion gained 1558.4 | its inner position lost 148191.0 of height, the shown one 4364.3 | shown 1.39 m, inner -2.28 m
+block 16 2 2 | step 1/240 s, 2 s
+GROUND  pushed by the block -89.0 | pressure 18392.8 | carried along -13.2 | rubbing -18263.2 (of it upward 2083.96) | mass moved under a speed -14.5
+        height gained 951.2; the load on top gave 32667.7; pressure should be the one less the other, so the method made -13323.8
+        the same pressure on the matter that really crossed (depth upstream, not the mean of two): 31835.2; that leaves 118.7
+        motion now 13.0, most 47.9; motion and height, now less start 964.2
+BLOCK   motion gained 4916.3 | its inner position lost 129082.0 of height, the shown one 24381.8 | shown 0.88 m, inner -1.79 m
+block 16 4 1 | step 1/480 s, 1 s
+GROUND  pushed by the block -94.6 | pressure 26481.2 | carried along -62.3 | rubbing -26262.1 (of it upward 16.61) | mass moved under a speed -48.3
+        height gained 1274.6; the load on top gave 21866.7; pressure should be the one less the other, so the method made 5889.1
+        the same pressure on the matter that really crossed (depth upstream, not the mean of two): 20610.8; that leaves 18.7
+        motion now 13.9, most 191.3; motion and height, now less start 1288.5
+BLOCK   motion gained 6873.2 | its inner position lost 69352.6 of height, the shown one 28690.9 | shown 0.77 m, inner -0.27 m
+wave 2 1 2 | step 1/120 s, 2 s
+GROUND  pushed by the block 0.0 | pressure 6096.3 | carried along -7.3 | rubbing -7.9 (of it upward 0.00) | mass moved under a speed 1.9
+        height gained -6092.5; the load on top gave 0.0; pressure should be the one less the other, so the method made 3.8
+        the same pressure on the matter that really crossed (depth upstream, not the mean of two): 6136.5; that leaves 44.0
+        motion now 6083.0, most 6263.0; motion and height, now less start -9.5

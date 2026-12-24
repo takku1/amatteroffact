@@ -6,7 +6,7 @@
 
 **Long-term:** Adaptive matter. Columns are the first way of writing matter down, not the last ([09](current/09-representations.md)).
 
-**Current phase:** Working prototype. 59 tests pass; three more record known faults and are skipped.
+**Current phase:** Working prototype. 60 tests pass; three more record known faults, are skipped, and run separately in CI.
 
 **Active focus:** Two investigations with separate owners. *Contact* ([10](current/10-contact-state.md)): how a body and the matter under it act on each other. *Time* ([12](current/12-time-steps.md)): how matter moves through time, energy accounts, hidden limits. Both found the same fault: the engine does not hold the true state of a body on soft ground (problem 14). Waiting behind them, in the engine: an order of layers that belongs to the place; a first try exists but splinters layers. In [`research/`](../research/README.md): the same law at every size, for changing how closely matter is worked out ([09](current/09-representations.md#next-in-this-order)).
 
@@ -43,10 +43,12 @@
 | 24 Dec 2026 | End-state decided: MatterBaby is a versioned library Gaia consumes, not a port source | Gaia keeps no second copy of the same mechanisms ([directive](current/reviews/2026-12-24-corrected-dynamics-directive.md)) |
 | 24 Dec 2026 | Hold the corrected-dynamics line: no tolerance edits to green a fix | Tests may validate a defect, not matter; each change needs physical or numerical justification ([directive](current/reviews/2026-12-24-corrected-dynamics-directive.md)) |
 | 24 Dec 2026 | The 55 m launch was the retune teleport; the residual is pit support + gauge, not damping | Relative critical damping stays: absolute damping broke pick energy and push momentum ([10](current/10-contact-state.md)) |
-| 24 Dec 2026 | Serial CI; one GPU target per step; 22 m launch tracked as ignored regression | Multi-target runs flake on device contention ([ci](../../.github/workflows/ci.yml)); banked checkpoint tag `contact-p1a-teleport-cure` |
+| 24 Dec 2026 | Serial CI; one GPU target per step; 22 m launch tracked as ignored regression | Multi-target runs flake on device contention ([ci](../.github/workflows/ci.yml)); banked checkpoint tag `contact-p1a-teleport-cure` |
 | 24 Dec 2026 | Forced-outcomes audit adopted as the refactor backlog; slot order (A1/B1) goes last | Generalize data first (A6/A8/A9, A2, A4); keeps C1–C3/C6–C7 hold the 2 ms budget ([audit](current/reviews/2026-12-24-forced-list.md)) |
-| 24 Dec 2026 | Atlas verdicts stand: 22 credible, 26 partly, 9 incorrect, 3 inconclusive, 13 unsupported of 73 | Verdicts are judgements from numbers and pictures, not all against exact values ([atlas](current/experiments/README.md), `tools/experiments/assessments.json`) |
+| 24 Dec 2026 | Atlas run again on `76278e7`: 21 credible, 29 partly, 7 incorrect, 3 inconclusive, 13 unsupported of 73 | 11 scenes changed, all with solid things; five verdicts reviewed from new pictures, four changed ([atlas](current/experiments/README.md)) |
 | 24 Dec 2026 | Confirmed defects graduate into regression tests; object physics before new physics | Conservation alone cannot catch added motion (exp 59); visual plausibility is not validation |
+| 24 Dec 2026 | Steps by tile are not built | On paper they beat one step for all in 4 of 67 scenes, and larger steps cost accuracy in proportion ([12](current/12-time-steps.md#ways-to-step)) |
+| 24 Dec 2026 | The engine asks for Vulkan by name | Under load it was given DirectX, where the shader does not compile |
 | 24 Dec 2026 | Contact and time steps have separate owners; no support force is added just to stop the hidden fall | Your call. The cure must follow from body, ground, contact shape and material law solved together ([12](current/12-time-steps.md#handoff-to-the-contact-work)) |
 
 ## Open problems
@@ -56,16 +58,18 @@
 3. **Adaptive runs do not pay yet:** coarser cells everywhere are two to three times as good at the same cost ([09](current/09-representations.md#why-the-adaptive-run-drifts)).
 4. **Erosion** has not been compared with an experiment. **Total energy** is tested never to rise, but not booked: only heat is.
 5. **Open sea** never sleeps.
-6. **Solid things get thrown** off snow, failing sand and thawing ice, by a metre to over a kilometre. Soft ground and rock steeper than 0.6 next to them count as walls ([atlas](current/experiments/README.md), 09, 12, 46, 58 to 60).
-7. **Runs with solid things do not always repeat.** They part in the last digit, in one line of arithmetic with equal inputs. 15 of 16 runs part with a shader the graphics driver knows, 2 of 16 with one it has never seen ([12](current/12-time-steps.md#runs-that-part-in-the-last-digit)).
+6. **Solid things do not yet stand right.** They are no longer thrown high (scene 59: 55 m before, 4 cm now), but ground stands round them in thin spikes, slow impacts leave no mark, and 4 t and 8 t sink equally deep. Soft ground and rock steeper than 0.6 of a cell next to them count as walls ([atlas](current/experiments/README.md), 09, 12, 46, 58 to 60).
+7. **Runs with solid things do not always repeat.** They part in the last digit, in one line of arithmetic with equal inputs. The odd answers come in spells and go away again. A race before that line is ruled out; the cause is not known ([12](current/12-time-steps.md#runs-that-part-in-the-last-digit)).
 8. **Ground water leaks up through mud,** as its level ignores what lies on top (atlas, 62). It is also up to 7 times too slow in coarse ground, as a limit on flow is hit without a warning ([11](current/11-what-the-data-says.md#4-ground-water-too-slow)).
-9. **Tall water breaks up:** speeds stop at half a cell per step, and an 80 m dam piles into spikes (atlas, 34).
+9. **Fast water is held back:** speeds stop at half a cell per step. A 20 m dam runs 16% short, and an 80 m dam piles into spikes. With small enough steps the engine follows the exact solution ([12](current/12-time-steps.md#a-dam-against-the-exact-solution)).
 10. **Heat stays in its column,** and ice, crust and ground do not insulate or freeze (atlas, 48 to 52).
 11. **Solid things** do not turn, touch each other or go under water. Snow does not pack under them ([06](current/06-solid-things.md#not-built-yet)).
-12. **No CI.** Test and timing claims rest on committed docs and records, not on independent runs; the atlas runner fails on conservation breaks but a surprising scene is not a failing test.
-13. **Launch residual.** The retune teleport is gone (55 m class), but crates still hop off sloshing snow (22 m in exp 59, 3 m single-crate): ground heaves into the pit, the pit floor loses support past half a cell of rim, the gauge dives, uniform depth restores support and the spring ejects. Fixing support needs side-vs-below contact geometry (P3 position work); rushing it broke damp-sand prints twice. Height is ground-locked by construction while in contact; the crate's true state is the unobserved (z, v).
-14. **A thing on soft ground falls out of sight.** The contact spring carries only part of its weight, gravity speeds up that hidden fall, and the reported height hides it. Likely behind the launches, not shown. Carrying the weight from first touch was tried and rejected. A smaller time step only hides it ([12](current/12-time-steps.md#where-the-energy-comes-from)).
+12. **CI has not been seen to run.** The workflow is there and covers all six suites and the known faults, but I could not read its results. A surprising scene is not a failing test.
+13. **Launch residual.** The retune teleport is gone (55 m class), but crates still hop off sloshing snow (22 m in scene 59 before `76278e7`; 4 cm there now, 1.3 cm for the single crate, whose energy test still fails): ground heaves into the pit, the pit floor loses support past half a cell of rim, the gauge dives, uniform depth restores support and the spring ejects. Fixing support needs side-vs-below contact geometry (P3 position work); rushing it broke damp-sand prints twice. Height is ground-locked by construction while in contact; the crate's true state is the unobserved (z, v).
+14. **A thing on soft ground falls out of sight.** The contact spring carries only part of its weight, gravity speeds up that hidden fall, and the reported height hides it. Two cures were tried in copies and rejected: carrying the weight from first touch, and one height for a thing ([12](current/12-time-steps.md#two-remedies-that-were-tried-and-rejected)).
 15. **Limits that change answers without a warning:** speed, ground water, contact stiffness and more ([12](current/12-time-steps.md#every-limit-in-the-engine)).
+16. **Single steps go over 2 ms.** In 66 of 73 scenes 99% of steps stay under 1 ms, but in 6 scenes a single step took more than 2 ms, up to 5.2 ([atlas](current/experiments/README.md#time-of-a-step)). Whether that is the engine or the system around it is not known.
+17. **`research/tunnel` cannot be built:** only two of its source files are here.
 
 ## Deprecated
 
@@ -92,4 +96,6 @@ Moved to `docs/archive/2026-12-23-before-matter-engine/`, which is kept locally 
 | [Atlas of experiments](current/experiments/README.md) | 73 natural scenes with pictures: what the engine gets right, wrong and cannot do. Open `index.html` there |
 | [03 Sources](current/03-sources.md) | What was read, and how closely |
 | [Forced-outcomes audit](current/reviews/2026-12-24-forced-list.md) | Which outcomes are typed in vs emergent; the refactor order |
+| [14 Programming model](current/14-programming-model.md) | What the engine is meant to be, in fixed words; today's code against it. **Proposed** |
+| [13 One height for a thing](current/13-canonical-contact-gauge.md) | Why height and sag drift apart; a planned cure, since tried and rejected |
 | [10 Contact state](current/10-contact-state.md) | Unified P1b+P3 program: facts, hypotheses, experiment matrix, acceptance |

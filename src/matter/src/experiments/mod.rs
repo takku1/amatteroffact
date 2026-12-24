@@ -13,6 +13,12 @@ use std::time::Instant;
 pub struct Shot { pub t: f64, pub c: Vec<Column>, pub q: Vec<[i32; 9]>, pub v: Vec<[[f32; LAYERS]; 2]>, pub things: Vec<Thing>, pub awake: u32 }
 impl Shot {
     fn of(gpu: &Gpu, w: &World, t: f64) -> Self { Shot { t, c: w.columns(gpu), q: w.held(gpu), v: w.speeds(gpu), things: w.things(gpu), awake: w.awake(gpu) } }
+    /// Everything a step starts from: columns, what they hold, face speeds, and the solid things.
+    fn whole(&self) -> u64 {
+        let mut d = 0xcbf29ce484222325u64;
+        for part in [bytemuck::cast_slice::<_, u8>(&self.c), bytemuck::cast_slice(&self.q), bytemuck::cast_slice(&self.v), bytemuck::cast_slice(&self.things)] { for b in part { d = (d ^ *b as u64).wrapping_mul(0x100000001b3); } }
+        d
+    }
     /// Fastest face speed where there is matter to move, m/s.
     fn fastest(&self, wide: usize) -> f64 {
         let mut most = 0.0f64;
@@ -57,6 +63,8 @@ fn ask(scene: Scene, field: &'static str, title: &'static str, expect: &'static 
 fn quote(s: &str) -> String { format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', " ")) }
 
 const SAMPLES: f64 = 60.0;
+/// Steps timed one by one at the end of each sample.
+const TIMED: u32 = 10;
 
 pub fn run(gpu: &Gpu, folder: &str, only: Option<&str>, times: u32) {
     FINER.set(times.max(1)).expect("set once");
@@ -73,6 +81,12 @@ pub fn run(gpu: &Gpu, folder: &str, only: Option<&str>, times: u32) {
     if ran == 0 || !broken.is_empty() { std::process::exit(1); }
 }
 
+/// The commit this ran from, with `+` if files differ from it. A copy without git says so through `MATTER_REVISION`.
+fn revision() -> String {
+    let git = |a: &[&str]| std::process::Command::new("git").args(a).output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());
+    std::env::var("MATTER_REVISION").ok().or_else(|| Some(format!("{}{}", git(&["rev-parse", "HEAD"])?, if git(&["status", "--porcelain", "--", "."])?.is_empty() { "" } else { "+" }))).unwrap_or("unknown".into())
+}
+
 fn one(gpu: &Gpu, folder: &str, name: &str, e: Experiment) -> (String, bool, String) {
     std::fs::create_dir_all(folder).expect("make folder");
     for old in std::fs::read_dir(folder).unwrap().flatten() { if old.path().extension().is_some_and(|x| x == "bin") { std::fs::remove_file(old.path()).expect("clear old states"); } }
@@ -85,7 +99,7 @@ fn one(gpu: &Gpu, folder: &str, name: &str, e: Experiment) -> (String, bool, Str
     let sample = |p: &Params, s: &Shot| Sample { t: s.t, probe: (e.probe.1)(p, s), motion: s.motion(p), fastest: s.fastest(wide), awake: s.awake };
     series.push(sample(&p, &shots[0]));
     let total: f64 = s.stages.iter().map(|s| s.seconds).sum(); let gap = total / SAMPLES;
-    let (mut t, mut busy, mut steps) = (0.0, 0.0, 0u64);
+    let (mut t, mut busy, mut steps) = (0.0, 0.0, 0u64); let mut each_step: Vec<f64> = vec![];
     let mut last = Shot::of(gpu, &w, 0.0);
     for stage in &s.stages {
         if stage.air.is_some() || stage.set.is_some() { if let Some(air) = stage.air { p.air_c = air; } if let Some(f) = stage.set { f(&mut p); } w.set(gpu, p); }
@@ -94,14 +108,19 @@ fn one(gpu: &Gpu, folder: &str, name: &str, e: Experiment) -> (String, bool, Str
         let parts = ((stage.seconds / gap).round() as u32).max(1); let each = finer(); let all = (stage.seconds / (p.dt * each as f32) as f64).round() as u32;
         for i in 0..parts {
             let count = (all * (i + 1) / parts - all * i / parts) * each;
-            let start = Instant::now();
+            let start = Instant::now(); let mut apart = 0;
             if let Some((by, hz)) = stage.shake {
                 let half = ((0.5 / hz / p.dt as f64).round() as u32).max(1); let mut done = 0;
                 while done < count { let up = (done / half) % 2 == 0; w.set(gpu, Params { g: g * if up { 1.0 + by } else { 1.0 - by }, ..p }); let n = half.min(count - done); w.run(gpu, &[], &every, n); done += n; }
                 w.set(gpu, p);
             } else if each > 1 && !every.is_empty() { for _ in 0..count / each { w.run(gpu, &every, &[], each); }
-            } else if count > 0 { w.run(gpu, &[], &every, count); }
-            gpu.wait(); busy += start.elapsed().as_secs_f64(); steps += count as u64; t += count as f64 * p.dt as f64;
+            } else if count > 0 {
+                // A few of the steps are timed one by one. They are ordinary steps, so the outcome stays the same.
+                apart = if gpu.device.features().contains(wgpu::Features::TIMESTAMP_QUERY) { count.min(TIMED) } else { 0 }; w.run(gpu, &[], &every, count - apart);
+            }
+            gpu.wait(); busy += start.elapsed().as_secs_f64(); steps += (count - apart) as u64;
+            if apart > 0 { let passes = w.profile(gpu, &every, apart); each_step.extend((0..apart as usize).map(|i| passes.iter().map(|p| p.1[i]).sum::<f64>())); }
+            t += count as f64 * p.dt as f64;
             last = Shot::of(gpu, &w, t); series.push(sample(&p, &last));
         }
         if !stage.quiet { shots.push(std::mem::replace(&mut last, Shot { t: 0.0, c: vec![], q: vec![], v: vec![], things: vec![], awake: 0 })); }
@@ -132,9 +151,11 @@ fn one(gpu: &Gpu, folder: &str, name: &str, e: Experiment) -> (String, bool, Str
         ("size", format!("{:?}", p.size)), ("dx", p.dx.to_string()), ("dt", p.dt.to_string()), ("row_m", s.row.to_string()), ("probe", quote(e.probe.0)),
         ("times", format!("{:?}", shots.iter().map(|s| s.t).collect::<Vec<_>>())), ("awake", format!("{:?}", shots.iter().map(|s| s.awake).collect::<Vec<_>>())), ("things", format!("[{}]", shots.iter().map(things).collect::<Vec<_>>().join(", "))),
         ("mass_off", off.0.to_string()), ("heat_off", off.1.to_string()), ("anomalies", format!("[{}]", odd.iter().map(|o| quote(o)).collect::<Vec<_>>().join(", "))), ("ledger", quote(&format!("{ledger:?}"))),
-        ("fastest", format!("{peak:.4}")), ("speed_cap", format!("{cap:.3}")), ("steps", steps.to_string()), ("ms_per_step", format!("{:.4}", busy * 1e3 / steps.max(1) as f64)), ("times_real", format!("{:.1}", t / busy)),
-        ("bytes", w.bytes().to_string()), ("pages_used", quote(&format!("{:?}", usage.used))), ("gpu", quote(&gpu.name)),
-        ("state_hash", quote(&format!("{:016x}", shots[shots.len() - 1].print()))), ("start_hash", quote(&format!("{:016x}", shots[0].print()))), ("stages", format!("[{}]", stages.join(", "))),
+        ("fastest", format!("{peak:.4}")), ("speed_cap", format!("{cap:.3}")), ("steps", steps.to_string()), ("ms_per_step", format!("{:.4}", busy * 1e3 / steps.max(1) as f64)), ("times_real", format!("{:.1}", t / busy * steps as f64 / (steps as f64 + each_step.len() as f64))),
+        ("step_ms", { each_step.sort_by(f64::total_cmp); let n = each_step.len(); let at = |q: f64| each_step.get(((n as f64 * q).ceil() as usize).clamp(1, n.max(1)) - 1).map_or("null".into(), |v| format!("{v:.4}"));
+            format!("{{\"timed\": {n}, \"median\": {}, \"p95\": {}, \"p99\": {}, \"worst\": {}}}", at(0.5), at(0.95), at(0.99), at(1.0)) }),
+        ("bytes", w.bytes().to_string()), ("pages_used", quote(&format!("{:?}", usage.used))), ("gpu", quote(&gpu.name)), ("revision", quote(&revision())), ("shader_hash", quote(&format!("{:016x}", p.shader().bytes().fold(0xcbf29ce484222325u64, |d, b| (d ^ b as u64).wrapping_mul(0x100000001b3))))),
+        ("state_hash", quote(&format!("{:016x}", shots[shots.len() - 1].print()))), ("whole_hash", quote(&format!("{:016x}", shots[shots.len() - 1].whole()))), ("start_hash", quote(&format!("{:016x}", shots[0].print()))), ("stages", format!("[{}]", stages.join(", "))),
         ("rho", format!("{:?}", p.mats.map(|m| m.rho))), ("g", g.to_string()), ("params", quote(&format!("{:?}", s.p))), ("command", quote(&format!("cargo run --release -- experiments target/experiments {name} {}", finer()))),
     ].iter().map(|(k, v)| format!("  \"{k}\": {v}")).collect::<Vec<_>>().join(",\n");
     std::fs::write(format!("{folder}/record.json"), format!("{{\n{record}\n}}\n")).expect("write record");

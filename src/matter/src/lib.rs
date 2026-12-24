@@ -94,7 +94,8 @@ impl Params {
         let each: String = (0..LAYERS).filter(|&k| !push[k].is_empty()).map(|k| format!("    if k == {k}u {{ return {}; }}\n", push[k].join(" + "))).collect();
         format!("fn pairs(s: Cell, t: Cell) -> bool {{ return {}; }}\nfn sinks(k: u32) -> bool {{ return {which}; }}\nfn sunk(k: u32, s: Cell, t: Cell, m: vec2<f32>) -> f32 {{\n{each}    return 0.0;\n}}\n", any(pairs))
     }
-    fn shader(&self) -> String {
+    /// The shader as it is built for these numbers.
+    pub fn shader(&self) -> String {
         let all = include_str!("matter.wgsl"); let (head, rest) = all.split_once("// <sinking>").unwrap(); let (_, tail) = rest.split_once("// </sinking>").unwrap();
         format!("{head}{}{tail}", self.sinking())
     }
@@ -221,14 +222,17 @@ pub struct Use { pub used: Room, pub paused: bool, pub steps: u32 }
 pub struct Gpu { pub device: wgpu::Device, pub queue: wgpu::Queue, pub name: String }
 
 impl Gpu {
+    /// Vulkan, or Metal on a Mac. DirectX is left out: the shader does not compile there, and without this it was sometimes
+    /// handed out when many programs asked at once. The variable `WGPU_BACKEND` chooses another.
     pub fn new() -> Self {
-        let instance = wgpu::Instance::default();
+        let backends = wgpu::Backends::from_env().unwrap_or(wgpu::Backends::VULKAN | wgpu::Backends::METAL);
+        let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor { backends, ..Default::default() });
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-            power_preference: wgpu::PowerPreference::HighPerformance, ..Default::default() })).expect("no GPU");
+            power_preference: wgpu::PowerPreference::HighPerformance, ..Default::default() })).unwrap_or_else(|| panic!("no GPU found for {backends:?}"));
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             required_limits: adapter.limits(), required_features: adapter.features() & wgpu::Features::TIMESTAMP_QUERY, ..Default::default() }, None)).expect("no device");
         let info = adapter.get_info();
-        Gpu { device, queue, name: format!("{} ({:?})", info.name, info.backend) }
+        Gpu { device, queue, name: format!("{} ({:?}, driver {})", info.name, info.backend, info.driver_info) }
     }
 
     pub fn wait(&self) { self.device.poll(wgpu::Maintain::Wait); }

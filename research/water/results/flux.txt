@@ -1,0 +1,35 @@
+DRY DAM: front as a share of the exact way travelled, where water is 2 cm, 1% and 5% of the depth deep; misplaced water, % of what moved
+    1 m as the engine                      |     1 m: 0.96 0.92 1.01,  2.9%, energy -1.20% |   0.5 m: 0.98 0.95 1.01,  1.7%, energy -0.68% |  0.25 m: 0.99 0.98 1.00,  1.0%, energy -0.39% | 0.125 m: 1.00 0.99 1.00,  0.5%, energy -0.23%
+    1 m same, carried by mean speed x depth |     1 m: 0.70 0.65 0.84, 10.9%, energy -3.52% |   0.5 m: 0.71 0.66 0.84,  9.9%, energy -3.19% |  0.25 m: 0.71 0.66 0.84,  9.3%, energy -3.01% | 0.125 m: 0.71 0.66 0.84,  8.9%, energy -2.91%
+    1 m as the engine, sharper transport   |     1 m: 1.00 0.99 1.01,  1.1%, energy -0.31% |   0.5 m: 1.00 0.99 1.00,  0.6%, energy -0.19% |  0.25 m: 1.00 1.00 1.00,  0.3%, energy -0.08% | 0.125 m: 1.00 1.00 1.00,  0.2%, energy -0.05%
+    1 m cell flux, first order             |     1 m: 0.97 0.93 1.01,  3.2%, energy -1.11% |   0.5 m: 0.99 0.96 1.01,  1.9%, energy -0.64% |  0.25 m: 1.00 0.98 1.00,  1.1%, energy -0.36% | 0.125 m: 1.00 0.99 1.00,  0.7%, energy -0.20%
+    1 m cell flux, second order            |     1 m: 1.00 0.98 1.00,  0.8%, energy -0.29% |   0.5 m: 1.00 0.99 1.00,  0.4%, energy -0.14% |  0.25 m: 1.00 1.00 1.00,  0.2%, energy -0.07% | 0.125 m: 1.00 1.00 1.00,  0.1%, energy -0.04%
+    1 m same, plain slopes of depth        |     1 m: 1.00 0.98 1.00,  0.8%, energy -0.29% |   0.5 m: 1.00 0.99 1.00,  0.4%, energy -0.14% |  0.25 m: 1.00 1.00 1.00,  0.2%, energy -0.07% | 0.125 m: 1.00 1.00 1.00,  0.1%, energy -0.04%
+   20 m as the engine                      |     1 m: 0.87 0.92 1.01,  2.9%, energy -1.20% |   0.5 m: 0.89 0.95 1.01,  1.7%, energy -0.67% |  0.25 m: 0.91 0.98 1.00,  1.0%, energy -0.39% | 0.125 m: 0.94 0.99 1.00,  0.5%, energy -0.22%
+   20 m same, carried by mean speed x depth |     1 m: 0.59 0.65 0.84, 10.9%, energy -3.52% |   0.5 m: 0.59 0.66 0.84,  9.9%, energy -3.19% |  0.25 m: 0.59 0.66 0.84,  9.3%, energy -3.01% | 0.125 m: 0.59 0.66 0.84,  8.9%, energy -2.91%
+   20 m as the engine, sharper transport   |     1 m: 0.92 0.98 1.01,  1.1%, energy -0.33% |   0.5 m: 0.95 0.99 1.00,  0.6%, energy -0.15% |  0.25 m: 0.97 1.00 1.00,  0.3%, energy -0.09% | 0.125 m: 0.99 1.00 1.00,  0.2%, energy -0.05%
+   20 m cell flux, first order             |     1 m: 0.88 0.93 1.01,  3.2%, energy -1.11% |   0.5 m: 0.90 0.96 1.01,  1.9%, energy -0.64% |  0.25 m: 0.92 0.98 1.00,  1.1%, energy -0.36% | 0.125 m: 0.95 0.99 1.00,  0.7%, energy -0.20%
+   20 m cell flux, second order            |     1 m: 0.92 0.98 1.00,  0.8%, energy -0.29% |   0.5 m: 0.95 0.99 1.00,  0.4%, energy -0.14% |  0.25 m: 0.97 1.00 1.00,  0.2%, energy -0.07% | 0.125 m: 0.99 1.00 1.00,  0.1%, energy -0.04%
+   20 m same, plain slopes of depth        |     1 m: 0.92 0.98 1.00,  0.8%, energy -0.29% |   0.5 m: 0.95 0.99 1.00,  0.4%, energy -0.14% |  0.25 m: 0.97 1.00 1.00,  0.2%, energy -0.07% | 0.125 m: 0.99 1.00 1.00,  0.1%, energy -0.04%
+   80 m as the engine                      |     1 m: 0.87 0.92 1.01,  2.9%, energy -1.20% |   0.5 m: 0.88 0.95 1.01,  1.7%, energy -0.67% |  0.25 m: 0.90 0.98 1.00,  1.0%, energy -0.39% | 0.125 m: 0.92 0.99 1.00,  0.5%, energy -0.22%
+   80 m same, carried by mean speed x depth |     1 m: 0.57 0.65 0.84, 10.9%, energy -3.52% |   0.5 m: 0.57 0.66 0.84,  9.9%, energy -3.19% |  0.25 m: 0.57 0.66 0.84,  9.3%, energy -3.01% | 0.125 m: 0.57 0.66 0.84,  8.9%, energy -2.91%
+   80 m as the engine, sharper transport   |     1 m: 0.91 0.98 1.01,  1.1%, energy -0.33% |   0.5 m: 0.93 0.99 1.00,  0.6%, energy -0.18% |  0.25 m: 0.96 1.00 1.00,  0.3%, energy -0.08% | 0.125 m: 0.97 1.00 1.00,  0.2%, energy -0.05%
+   80 m cell flux, first order             |     1 m: 0.88 0.93 1.01,  3.2%, energy -1.11% |   0.5 m: 0.89 0.96 1.01,  1.9%, energy -0.64% |  0.25 m: 0.91 0.98 1.00,  1.1%, energy -0.36% | 0.125 m: 0.93 0.99 1.00,  0.7%, energy -0.20%
+   80 m cell flux, second order            |     1 m: 0.91 0.98 1.00,  0.8%, energy -0.29% |   0.5 m: 0.93 0.99 1.00,  0.4%, energy -0.14% |  0.25 m: 0.96 1.00 1.00,  0.2%, energy -0.07% | 0.125 m: 0.98 1.00 1.00,  0.1%, energy -0.04%
+   80 m same, plain slopes of depth        |     1 m: 0.91 0.98 1.00,  0.8%, energy -0.29% |   0.5 m: 0.93 0.99 1.00,  0.4%, energy -0.14% |  0.25 m: 0.96 1.00 1.00,  0.2%, energy -0.07% | 0.125 m: 0.98 1.00 1.00,  0.1%, energy -0.04%
+
+WET DAM, 20 m on 1 m: depth behind the bore, and how far the bore ran, over exact; misplaced water %
+  as the engine                      |     1 m: 0.998 0.994  2.7% |   0.5 m: 0.999 0.994  1.4% |  0.25 m: 0.999 0.996  0.9% | 0.125 m: 1.000 0.998  0.5%
+  same, carried by mean speed x depth |     1 m: 1.120 0.909 10.8% |   0.5 m: 1.120 0.904  9.7% |  0.25 m: 1.121 0.906  9.3% | 0.125 m: 1.121 0.907  9.0%
+  as the engine, sharper transport   |     1 m: 0.992 1.003  1.1% |   0.5 m: 0.992 1.003  1.0% |  0.25 m: 0.992 1.006  0.7% | 0.125 m: 0.992 1.006  0.7%
+  cell flux, first order             |     1 m: 0.998 0.994  3.0% |   0.5 m: 0.999 0.998  1.7% |  0.25 m: 1.000 0.998  1.0% | 0.125 m: 1.000 0.998  0.6%
+  cell flux, second order            |     1 m: 1.000 1.003  0.9% |   0.5 m: 1.000 0.998  0.5% |  0.25 m: 1.000 1.001  0.2% | 0.125 m: 1.000 1.000  0.1%
+  same, plain slopes of depth        |     1 m: 1.000 1.003  0.9% |   0.5 m: 1.000 0.998  0.5% |  0.25 m: 1.000 1.001  0.2% | 0.125 m: 1.000 1.000  0.1%
+
+LONG WAVE, 1% of 10 m deep, 128 m basin, 0.5 m cells, 3 periods: height left (exact 1). LAKE at rest over a rough bed with an island, 60 s: fastest water.  TIME for 1024 cells x 1000 steps
+  as the engine                      0.9970 | 0.0e0 m/s | 26.2 ms
+  same, carried by mean speed x depth 0.9970 | 0.0e0 m/s | 29.0 ms
+  as the engine, sharper transport   0.9974 | 0.0e0 m/s | 35.2 ms
+  cell flux, first order             0.9306 | 3.9e-15 m/s | 25.0 ms
+  cell flux, second order            0.9961 | 9.4e-1 m/s | 150.9 ms
+  same, plain slopes of depth        0.9961 | 9.4e-1 m/s | 224.5 ms

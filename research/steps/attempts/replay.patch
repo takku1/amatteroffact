@@ -1,0 +1,44 @@
+diff -ruN --strip-trailing-cr a/src/matter/src/bin/sweep.rs b/src/matter/src/bin/sweep.rs
+--- a/src/matter/src/bin/sweep.rs	1969-12-31 19:00:00.000000000 -0500
++++ b/src/matter/src/bin/sweep.rs	2026-12-24 00:13:23.218215900 -0500
+@@ -0,0 +1,21 @@
++//! Every step of one run, replayed again and again from the same saved states. If the driver swaps the shader's code, the
++//! answers change once, at one moment, for run and for a full wait after every pass alike. If something races, they scatter.
++use matter::*; use std::time::Instant;
++type Thingy = [u32; 20];
++fn main() {
++    let secs: f64 = std::env::args().nth(1).map_or(40.0, |s| s.parse().unwrap()); let start = Instant::now(); let gpu = Gpu::new();
++    let mut p = Params::new(192, 64, 0.1); p.air_c = -5.0; let mut h = [0; LAYERS]; h[SNOW] = units(0.5);
++    let mut w = World::new(&gpu, p, &vec![Column { rock: units(0.5), h, kind: 0 }; 192 * 64]); w.place(&gpu, &[Thing::new([1.6, 3.2], 1.0, [0.5, 0.5], 150.0)]);
++    let made = start.elapsed().as_secs_f64(); let n = 450; let mut saved = vec![]; let mut first: Vec<Thingy> = vec![];
++    for _ in 0..n { saved.push(w.snapshot(&gpu)); w.run(&gpu, &[], &[], 1); first.push(bytemuck::cast(w.things(&gpu)[0])); }
++    let ready = start.elapsed().as_secs_f64(); let mut answers: Vec<Vec<Thingy>> = first.iter().map(|f| vec![*f]).collect(); let mut log: Vec<(f64, [Vec<usize>; 2])> = vec![];
++    while start.elapsed().as_secs_f64() < secs { let at = start.elapsed().as_secs_f64(); let mut round = [vec![0; n], vec![0; n]];
++        for k in 0..n { for way in 0..2 { w.restore(&gpu, &saved[k]); if way == 0 { w.run(&gpu, &[], &[], 1); } else { w.step_by_step(&gpu, |_| gpu.wait()); } let t: Thingy = bytemuck::cast(w.things(&gpu)[0]); round[way][k] = answers[k].iter().position(|a| *a == t).unwrap_or_else(|| { answers[k].push(t); answers[k].len() - 1 }); } } log.push((at, round)); }
++    println!("{}: shaders made at {made:.2} s, states saved at {ready:.2} s, {} rounds of {n} states, two ways", gpu.name, log.len());
++    println!("most answers for one state: {}; states with more than one: {}", answers.iter().map(Vec::len).max().unwrap(), answers.iter().filter(|a| a.len() > 1).count());
++    // A switch is one change in the life of a state; coming back is scatter.
++    for way in 0..2 { let (mut once, mut back) = (0, 0); for k in 0..n { let c = std::iter::once(0).chain(log.iter().map(|l| l.1[way][k])).collect::<Vec<_>>().windows(2).filter(|w| w[0] != w[1]).count(); if c == 1 { once += 1; } if c > 1 { back += 1; } } println!("{}: {once} states changed once, {back} more than once", ["as usual", "wait after each pass"][way]); }
++    println!("the two ways differ in the same round: {}", log.iter().map(|l| (0..n).filter(|&k| l.1[0][k] != l.1[1][k]).count()).sum::<usize>());
++    for (r, (t, l)) in log.iter().enumerate() { for way in 0..2 { for k in 0..n { let usual = { let mut c = vec![0; answers[k].len()]; for l in &log { for w in 0..2 { c[l.1[w][k]] += 1; } } c[0] += 1; (0..c.len()).max_by_key(|&i| c[i]).unwrap() }; let id = l[way][k]; if id != usual { println!("  ODD round {r} ({t:.1} s) state {k} way {way}: {:?}", (0..20).filter(|&i| answers[k][id][i] != answers[k][usual][i]).map(|i| (i, answers[k][id][i] as i64 - answers[k][usual][i] as i64)).collect::<Vec<_>>()); } } } }
++    let mut last = usize::MAX; for (t, r) in &log { let c = (0..n).filter(|&k| r[0][k] != 0).count(); if c != last { println!("  from {t:.2} s: {c} states answer otherwise than when saved"); last = c; } }
++}
+diff -ruN --strip-trailing-cr a/src/matter/src/lib.rs b/src/matter/src/lib.rs
+--- a/src/matter/src/lib.rs	2026-12-24 00:13:23.137817100 -0500
++++ b/src/matter/src/lib.rs	2026-12-24 00:13:23.138648800 -0500
+@@ -452,6 +452,15 @@
+         for (name, groups) in self.passes() { self.dispatch(pass, name, groups); }
+     }
+ 
++    pub fn snapshot(&self, gpu: &Gpu) -> Vec<wgpu::Buffer> { let mut e = gpu.device.create_command_encoder(&Default::default()); let v = self.buffers.iter().map(|b| { let c = gpu.device.create_buffer(&wgpu::BufferDescriptor { label: None, size: b.size(), usage: wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false }); e.copy_buffer_to_buffer(b, 0, &c, 0, b.size()); c }).collect(); gpu.queue.submit([e.finish()]); gpu.wait(); v }
++    pub fn restore(&self, gpu: &Gpu, from: &[wgpu::Buffer]) { let mut e = gpu.device.create_command_encoder(&Default::default()); for (b, c) in self.buffers.iter().zip(from) { e.copy_buffer_to_buffer(c, 0, b, 0, b.size()); } gpu.queue.submit([e.finish()]); gpu.wait(); }
++    pub fn replay(&self, gpu: &Gpu, from: &[Vec<wgpu::Buffer>]) -> Vec<Thing> {
++        let size = std::mem::size_of::<Thing>() as u64; let out = gpu.device.create_buffer(&wgpu::BufferDescriptor { label: None, size: size * from.len() as u64, usage: wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
++        for (n, part) in from.chunks(50).enumerate() { let mut e = gpu.device.create_command_encoder(&Default::default());
++            for (i, s) in part.iter().enumerate() { for (b, c) in self.buffers.iter().zip(s) { e.copy_buffer_to_buffer(c, 0, b, 0, b.size()); } { let mut pass = e.begin_compute_pass(&Default::default()); self.step(&mut pass); } e.copy_buffer_to_buffer(&self.buffers[11], 0, &out, size * (50 * n + i) as u64, size); }
++            gpu.queue.submit([e.finish()]); }
++        gpu.wait(); gpu.read(&out) }
++    pub fn whole(&self, gpu: &Gpu) -> Vec<Vec<u32>> { self.buffers.iter().map(|b| gpu.read::<u32>(b)).collect() }
+     /// Runs one step pass by pass, and calls `after` with the name of each pass that has just finished. Slow: for finding
+     /// out what each pass does to the world, such as to its energy.
+     pub fn step_by_step(&self, gpu: &Gpu, mut after: impl FnMut(&str)) {

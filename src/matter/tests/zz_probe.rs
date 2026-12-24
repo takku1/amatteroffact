@@ -269,3 +269,22 @@ fn exp1_rest_on_rigid_flat() {
         println!("{:.2},{:.5},{:.5},{:.5},{:.4},{:.1},{:.3e}", (chunk + 1) as f64 * 0.25, t.height(), metres(t.z), t.give, t.speed[2], t.bears, t.stiff);
     }
 }
+
+/// Exp 15: gauge audit of the launch residual. Same scene as the ignored regression (150 kg crate,
+/// contact-placed on 0.5 m snow), sampled every 2 steps for the first 2.5 s. Prints anchor z, underside
+/// height, spring give and anchor vz, so energy can be booked on one gauge (anchor: 1/2 m vz^2 + m g (z-z0))
+/// versus the mixed gauge the test uses (anchor vz with underside height). If the mixed-gauge energy goes
+/// positive while the anchor-gauge energy does not, the residual is gauge artifact (P3), not creation.
+#[test]
+fn exp15_gauge_energy_audit() {
+    let mut p = Params::new(192, 64, 0.1); p.air_c = -5.0;
+    let cols: Vec<Column> = (0..192 * 64).map(|_| Column { rock: units(0.5), h: { let mut h = [0; LAYERS]; h[SNOW] = units(0.5); h }, kind: 0 }).collect();
+    let mut w = World::new(gpu(), p, &cols);
+    w.place(gpu(), &[Thing::new([11.2, 3.2], 1.0, [0.5, 0.5], 150.0)]);
+    println!("t,z,height,give,vz,bears,stiff");
+    for i in 0..600 {
+        w.run(gpu(), &[], &[], 2);
+        let t = w.things(gpu())[0].clone();
+        println!("{:.4},{:.5},{:.5},{:.5},{:.4},{:.1},{:.4e}", (i + 1) as f64 * 2.0 * p.dt as f64, metres(t.z), t.height(), t.give, t.speed[2], t.bears, t.stiff);
+    }
+}
