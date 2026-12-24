@@ -958,9 +958,10 @@ fn press(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: v
         for (var i = 0u; i < 256u; i++) { soft = max(soft, props[i].soft); flows = flows || (props[i].area * props[i].flows > 0.0); }
         let stiff = min(0.12 * (p.dx / p.dt) * (p.dx / p.dt) / max(soft, 1e-9), 1e9);
         var damp = 2.0 * sqrt(stiff * b.mass / whole_area) / p.dt; if flows { damp = min(damp, stiff); }
-        // When the ground around changes, the spring keeps its load, not its length.
-        var kept = 1.0; if b.stiff > 0.0 { kept = b.stiff / stiff; }
-        ease_off = b.give * (1.0 - kept); b.stiff = stiff; spring = vec3(stiff, damp, b.give * kept);
+        // The spring keeps its length, not its load: when the ground changes, the force changes with it, as a spring
+        // does. Shifting the ground to preserve the load teleported the reported height by metres once the (z, give)
+        // split had drifted, which is what threw crates off changing ground. So there is no retune shift at all.
+        ease_off = 0.0; b.stiff = stiff; spring = vec3(stiff, damp, b.give);
         for (var i = 0u; i < 256u; i++) { props[i].top -= ease_off; }
         // It is stiff and stays level, so on ground that keeps a shape it rests on the high points. Liquids level themselves.
         var high_point = -1e6;

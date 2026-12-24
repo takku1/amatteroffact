@@ -40,6 +40,10 @@
 | 23 Dec 2026 | Rounding is spread evenly in time, not random | Random rounding errors piled up like a random walk |
 | 23 Dec 2026 | Skip deep compaction of sand and pressure melting | Under 2% and 0.01 °C at game depths ([02](current/02-mechanisms.md#not-worth-it-at-this-scale)) |
 | 23 Dec 2026 | No feature generators | Landforms must come out of the rules |
+| 24 Dec 2026 | End-state decided: MatterBaby is a versioned library Gaia consumes, not a port source | Gaia keeps no second copy of the same mechanisms ([directive](current/reviews/2026-12-24-corrected-dynamics-directive.md)) |
+| 24 Dec 2026 | Hold the corrected-dynamics line: no tolerance edits to green a fix | Tests may validate a defect, not matter; each change needs physical or numerical justification ([directive](current/reviews/2026-12-24-corrected-dynamics-directive.md)) |
+| 24 Dec 2026 | The crate launch is a damper defect, deterministic, distinct from the press race | Damping the sag rate transmits ground motion with 1/dt gain; damping the thing's velocity cannot ([directive](current/reviews/2026-12-24-corrected-dynamics-directive.md)) |
+| 24 Dec 2026 | Forced-outcomes audit adopted as the refactor backlog; slot order (A1/B1) goes last | Generalize data first (A6/A8/A9, A2, A4); keeps C1–C3/C6–C7 hold the 2 ms budget ([audit](current/reviews/2026-12-24-forced-list.md)) |
 | 24 Dec 2026 | Atlas verdicts stand: 22 credible, 26 partly, 9 incorrect, 3 inconclusive, 13 unsupported of 73 | Verdicts are judgements from numbers and pictures, not all against exact values ([atlas](current/experiments/README.md), `tools/experiments/assessments.json`) |
 | 24 Dec 2026 | Confirmed defects graduate into regression tests; object physics before new physics | Conservation alone cannot catch added motion (exp 59); visual plausibility is not validation |
 
@@ -57,6 +61,7 @@
 10. **Heat stays in its column,** and ice, crust and ground do not insulate or freeze (atlas, 48 to 52).
 11. **Solid things** do not turn, touch each other or go under water. Snow does not pack under them ([06](current/06-solid-things.md#not-built-yet)).
 12. **No CI.** Test and timing claims rest on committed docs and records, not on independent runs; the atlas runner fails on conservation breaks but a surprising scene is not a failing test.
+13. **Launch residual.** The retune teleport is gone (55 m class), but crates still hop off sloshing snow (22 m in exp 59, 3 m single-crate): ground heaves into the pit, the pit floor loses support past half a cell of rim, the gauge dives, uniform depth restores support and the spring ejects. Fixing support needs side-vs-below contact geometry (P3 position work); rushing it broke damp-sand prints twice. Height is ground-locked by construction while in contact; the crate's true state is the unobserved (z, v).
 
 ## Deprecated
 
@@ -80,3 +85,4 @@ Moved to `docs/archive/2026-12-23-before-matter-engine/`, which is kept locally 
 | [09 Representations](current/09-representations.md) | The same matter in different forms: experiment, contract, methods, named rules to remove |
 | [Atlas of experiments](current/experiments/README.md) | 73 natural scenes with pictures: what the engine gets right, wrong and cannot do. Open `index.html` there |
 | [03 Sources](current/03-sources.md) | What was read, and how closely |
+| [Forced-outcomes audit](current/reviews/2026-12-24-forced-list.md) | Which outcomes are typed in vs emergent; the refactor order |
