@@ -32,6 +32,7 @@ const LEGS_N: f32 = 1800.0;
 
 /// Dead-flat 2 m deep water over flat rock for bench worlds. Surface at
 /// 2.0 m. Shared by the float/drag/seiche suites.
+#[cfg(test)]
 fn deep_pool(wx: u32, hx: u32) -> (Params, Vec<Column>, Vec<i32>) {
     let p = Params::new(wx, hx, DX as f32);
     let cols = (0..wx * hx)

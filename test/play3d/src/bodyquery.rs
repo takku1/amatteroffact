@@ -41,10 +41,6 @@ pub struct BodyQuery {
     pub contact_area: f64,
     /// Volume of body below the solid top (m²-weighted m³; > 0 = wedged in).
     pub solid_overlap_vol: f64,
-    /// Highest solid top under the footprint (m).
-    pub support_top: f64,
-    /// Deepest liquid under the footprint (m).
-    pub liquid_depth: f64,
     /// Ground normal from the solid-top gradient (world x, up, world z).
     pub ground_normal: [f32; 3],
 }
@@ -62,8 +58,6 @@ pub fn query_body(cols: &[Column], n: u32, dx: f64, at: [f32; 2], size: [f32; 2]
     let mut contact = 0.0;
     let mut lava_vol = 0.0;
     let mut water_vol = 0.0;
-    let mut support_top = f64::NEG_INFINITY;
-    let mut liquid_depth: f64 = 0.0;
     for cy in cy0..cy1 {
         for cx in cx0..cx1 {
             if cx < 0 || cy < 0 || cx >= n as i32 || cy >= n as i32 {
@@ -82,8 +76,6 @@ pub fn query_body(cols: &[Column], n: u32, dx: f64, at: [f32; 2], size: [f32; 2]
             let lava = m(c.h[LAVA]);
             let water = m(c.h[WATER]);
             let liquid_top = solid + lava + water;
-            support_top = support_top.max(solid);
-            liquid_depth = liquid_depth.max(lava + water);
             // Solid matter inside the body's span = interpenetration.
             solid_vol += area * (solid - z0).clamp(0.0, BODY_H);
             if solid >= z0 - 0.02 {
@@ -121,8 +113,6 @@ pub fn query_body(cols: &[Column], n: u32, dx: f64, at: [f32; 2], size: [f32; 2]
         displaced: [(LAVA, lava_vol), (WATER, water_vol)],
         contact_area: contact,
         solid_overlap_vol: solid_vol,
-        support_top: if support_top.is_finite() { support_top } else { z0 },
-        liquid_depth,
         ground_normal: [(-gx / l) as f32, (1.0 / l) as f32, (-gz / l) as f32],
     }
 }
