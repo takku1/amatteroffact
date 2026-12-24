@@ -113,3 +113,56 @@ Wall loading refills the print because damp-sand walls lack cohesion in the mode
 data for sand (A8 direction) before touching support again. If cohesive walls stand under load, burial-style
 support may stop breaking footprints, and the pit-trap fix becomes a data change plus side-vs-below geometry
 instead of another forcing rule. Verify against avalanche and sandcastle scenes before adopting.
+
+## Probe matrix results (all in `src/matter/tests/zz_probe.rs`, scratch, deleted before merge)
+
+- **exp7 (3000 kg plate on damp sand, press profile):** pristine rule tunnels — z to metres below rock
+  while reported height sits at the surface and the sand barely moves. The anchor runs away, not the body.
+- **exp8 (single crate, snow slosh vs gauge):** pit dives 0.5→0.05 with rim heave 0.5→0.53, reports riding
+  the pit — matter and gauge move together until the floor blinds.
+- **exp9 (pit infill, no crate):** fills to ~0.3 and STAYS (static from t=1.75, no ringing, no heave). Matter
+  alone is stable — the slosh needs the crate. The instability is coupled, not matter-side.
+- **exp10 (single crate on fully sintered snow, bond 254):** WORSE than fresh — launch to 4.3 m, then fall
+  with z to −7.1 while height reports 1.13 and rock stays at 1.0. Cohesion is not the lever; brittle fracture
+  plus the pit-trap is. Trace: sink → floor blinds → free-fall through own pit → rock plane catches with a
+  sustained ~3×-weight spring → ballistic launch → second dive. The 8 m gauge split is a `sag/total`
+  division by near-zero as `total` vanishes, not a slow drift; free flight itself is gauge-clean
+  (z == height, give 0). Acceptance (no observable drift) stands — the corruption is partial-blind contact.
+- **touch=1 (high-point loop replaced by touch 1 for firm cells):** exp10 rests (min z −0.57, max height 1.76
+  in the drop-in transient, converges to 1.03, no launch, no tunnel). The dive/launch is the touch rule.
+  Cost: footprints regresses (pressed 21 cm, 0 retained vs 40 cm + standing) — concentration lost.
+- **Body-following touch** (`touch = 1 − |top − z − give|/reach`, surface-to-underside distance; then with a
+  swept window `reach = 0.5dx + |vz|dt`): press phase recovers concentration (40 cm, same as baseline) but
+  the 3000 kg plate still tunnels (slower, decelerating −7.2→−4.7, bears 1.75× weight at z −8.8). The plane
+  rule lags fast bodies: per-step motion outruns the window, and one plane cannot serve rock cells (sag ~0)
+  and sand cells (sag metres) at once. State-dependent touch spirals: blindness → ballistic → faster →
+  blinder. touch=1 cannot spiral (state-independent) but cannot concentrate either.
+- **High-point 40 cm print vs touch=1 21 cm print:** on flat ground both rules give touch 1 everywhere, so
+  the depth difference develops dynamically — high-point ranking is symmetry-breaking (rich-get-richer onto
+  fewer cells). Whether the narrow-deep-standing print or the wide-shallow-refilling dent is the physical
+  one is UNRESOLVED; the test currently enshrines the narrow one. Do not tune touch to rescue it until the
+  symmetry-breaking question and the half-dt matter-rest finding ([11], problem 14) are checked.
+
+## Refined mechanism (two launch paths, one gauge artifact)
+
+1. **Blindness spiral (light bodies):** pit floor drops >half a cell below rim → high-point touch → 0 →
+   spring force vanishes → free-fall through own pit → rock-plane slam → sustained multi-weight spring →
+   ballistic launch (4 m single-crate, 55 m exp59 class). Matter is a coupled participant (squeeze-out digs
+   the pit, infill heaves), not the driver (exp9).
+2. **Soft-spring overshoot (heavy bodies):** spring stiffness is stability-capped
+   (`0.12(dx/dt)²/max(soft)`, "stiffest spring the matter can follow"), not strength-capped: equilibrium sag
+   for the 3 t plate on sand is ~2 m, so it must sink through the rock plane before force balances, then
+   rebounds from metres of compression. No bearing-capacity/plastic limit exists; the rock catch arrives too
+   deep. Implicit coupling or a bearing-capacity limit is the principled fix (P6-scale numerical methods).
+3. **Gauge artifact:** `give = sag/total` → ∞ as `total` → 0 under partial-blind contact. Free flight and full
+   contact are gauge-clean. Guard with a clamp as backstop only; the fix is keeping `total` > 0 (engagement).
+
+## Predictions to test next (in order)
+
+1. Swept-window plane-touch with a per-step travel clamp (`|fall_to·dt| ≤ dx/2`, CFL-style for contact) —
+   keeps engagement during fast approach without changing rest behavior.
+2. `give` clamp as a backstop (small-sag contract already documented on `Thing::height`).
+3. Half-dt footprint retention (checks [11] problem 14 interaction before touching the test).
+4. Narrow-vs-wide print physics: which displacement field matches damp-sand bearing behavior.
+5. Implicit spring coupling / bearing-capacity limit for heavy bodies (P2 press-race work should cover the
+   same code; do both together, measuring p95/p99 GPU time against the baseline).
