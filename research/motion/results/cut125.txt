@@ -1,0 +1,6 @@
+cut, height x weight / strength 3.0, cells 125 mm: edge sank 12.0 mm; mean speed in the last tenths -0.08, -0.65 mm/s
+cut, height x weight / strength 3.4, cells 125 mm: edge sank 15.8 mm; mean speed in the last tenths -1.25, 1.80 mm/s
+cut, height x weight / strength 3.6, cells 125 mm: edge sank 18.9 mm; mean speed in the last tenths -1.48, 0.93 mm/s
+cut, height x weight / strength 3.8, cells 125 mm: edge sank 23.0 mm; mean speed in the last tenths 1.10, -1.04 mm/s
+cut, height x weight / strength 4.0, cells 125 mm: edge sank 108.0 mm; mean speed in the last tenths 90.99, 117.99 mm/s
+cut, height x weight / strength 4.2, cells 125 mm: edge sank 270.1 mm; mean speed in the last tenths 262.82, 369.57 mm/s

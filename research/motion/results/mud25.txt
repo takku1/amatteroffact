@@ -1,0 +1,4 @@
+mud, finest cell 25 mm, 4 s of motion, 1620 triangles, 82676 steps, 16 s | exact 25.7
+  sinking mm: load kPa   8: 15.0  16: 20.9  23: 24.7  31: 26.4  39: 26.7  47: 26.6  55: 26.7  62: 26.4
+  pressed to 26.4 kPa at 62.5 mm; let go to -4.4 kPa at 54.2 mm; pressed again to 26.2 kPa at 83.3 mm
+  stiffness MPa/m: first 3.81, letting go 4.69; energy J: put in 1689.8, stored 90.8, moving 0.0036, lost to lasting strain 1599.0, missing -2.6e-07; least loss in a step -4.1e-14

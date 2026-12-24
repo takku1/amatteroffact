@@ -159,6 +159,30 @@ The earlier prototype pushed water into the rock. Now the water level and the st
 
 This is a line of cells for one incompressible liquid. A network in two directions needs an iterative solver, whose cost is unknown. Trapped air is not included. Water in pores already has its own law (Darcy) in the engine.
 
+## Which tree, if any?
+
+**The engine has no quadtree.** It has a flat table of tiles, 16 × 16 columns each, with pages for what is in them ([08](08-storage.md)). Every column is equally wide. Gaia has a quadtree, for drawing the land.
+
+**A tree only says where cells are fine.** It does not mend a form that lacks a stress, and plain coarser cells have already beaten one adaptive run (above). It pays only where fineness is needed in few places, such as the edge of a load. Cells needed there, all by the same rule: as fine as the distance to the edge asks, 12.5 mm at best, 0.2 m at most, 6.4 × 6.4 × 3.2 m of ground.
+
+| Division | Cells | With a rim of neighbours read |
+|---|---|---|
+| Even cells | 67,000,000 | – |
+| Quadtree sideways, full depth | 4,900,000 | – |
+| Uneven lines right through | 172,000 | – |
+| Octree, single cells | 117,000 | 3,100,000 |
+| Octree, blocks of 2³ | 124,000 | 990,000 |
+| **Octree, blocks of 4³** | **124,000** | **420,000** |
+| Octree, blocks of 8³ | 432,000 | 840,000 |
+
+- **A quadtree is the wrong shape here:** it divides the whole depth where only the top is needed, 40 times too much.
+- **Best candidate, a combination:** the flat tiles stay for the land; a region that needs volume gets a shallow octree of small blocks, found through a table and not by walking down a tree. Blocks of 4³ cost 6% more cells than single ones and far fewer reads.
+- **Others use blocks as well:** [GAMER-2](https://arxiv.org/pdf/1712.07070) has 8³ under an octree on GPUs. Its [first paper](https://arxiv.org/pdf/0907.3390) names 4³ and 8³ as usual and warns of the cost of single cells. A straight comparison on one GPU was not found.
+- **Not for this:** k-d trees and trees of boxes find things and rays; they do not divide a field that changes each step. **Triangles divided in two** need no patches where sizes meet and stay a candidate.
+- **These are counts, not times,** and one shape of load. Nothing is built. First the volume must be right, then its cells can be saved.
+
+Run: `py -3 count.py` in `research/tree`, 1 s.
+
 ## Which method for what
 
 | Method | Good for | Weak at |

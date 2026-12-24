@@ -1,0 +1,2 @@
+cut, height x weight / strength 4.0, cells 62.5 mm: edge sank 164.9 mm; mean speed in the last tenths 151.92, 209.73 mm/s
+cut, height x weight / strength 4.2, cells 62.5 mm: edge sank 327.2 mm; mean speed in the last tenths 323.02, 458.40 mm/s

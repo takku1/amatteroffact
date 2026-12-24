@@ -52,12 +52,36 @@ With the threshold that theory gives, 1, nothing had to be fitted:
 | **Slices find a balance** | **0.2%** | 20% |
 | Wedge at each face | 9.8% | 15% |
 
+**A failed attempt:** the slice test without a solver, as single slabs that slide on a level. It misses 76% of the wrong verdicts, because it finds a slide only at 1.9 times the load that slices give. Kept in `admit.py`.
+
+## Three answers, and a truth that says when it does not know
+
+The test above has two faults. Its truth is itself uncertain, and a cheap first sieve with a fitted threshold loses cases for good. So it was done again on 200 new grounds, with cells of 0.4 m:
+
+- **Truth is closed in by two proofs** for each ground. A state is known to stand, known to fall, or **unresolved:** 181 of 2,376, which are not scored.
+- **The cheap checks are proofs too,** with nothing fitted:
+  - *It surely holds:* the weight above each point, and an even push along each level, stay within the strength.
+  - *It surely slides:* a wedge above some straight line has more weight than grip.
+- **Between them the answer is "uncertain",** and only then the slice test is asked.
+
+| | Column suffices | Does not | Uncertain | Wrong verdicts let through, of 505 | Needless |
+|---|---|---|---|---|---|
+| **The two cheap proofs** | 49% | 22% | **29%** | 0 | **0%** |
+| **Then slices** | 65% | 35% | – | **0** | **10%** |
+| Slices alone | 57% | 43% | – | 0 | 22% |
+
+- **Seven states in ten are settled for certain, without a solver.** These cannot be missed: a proof holds for any ground of this law.
+- **The slices remain a sign, not a proof.** None of 505 is not none ever; many of the 505 come from the same ground.
+- All proofs came out in the right order in all 198 grounds that were solved.
+- *Holds* takes 0.14 ms for a ground in Python and is one sweep along each level. *Slides* takes 2 ms. **Neither has been tried on a GPU.**
+- "Suffices" still means only: right about standing or falling. "Surely" means for this law, in which sand widens as it shears; real sand may bear less.
+
 ## What follows
 
 - **A simple form cannot tell its own fault.** Something a little better must look over it.
 - **The slice test is the best sign found.** It works at its natural threshold and in all these grounds.
 - **It is not quite on the safe side.** I wrote that slices were never too strong. In 2% of the grounds they are more than 5% too strong, at most 14%.
-- **The wedge is cheap and local** and could sort out the clear cases: at a threshold of 0.63 it lets half the states pass and misses 1%. The slice test would then judge only the rest. That chain has not been tried.
+- **The wedge at each face is not a safe first sieve.** What it lets pass wrongly is never looked at again. The two proofs above take its place.
 - Nothing here asks whether something moves, breaks or is near a player.
 
 ## What it does not show
@@ -79,8 +103,8 @@ Not built. What must hold, from the [contract of storage](08-storage.md#the-stor
 
 ## Next
 
-1. The chain of wedge and slices, and the slice test in patches: what is missed, what it costs.
-2. The volume form in motion, as truth for how far ground gives, and for unloading and loading again.
+1. The slice test in patches, and carried on from the last step: what is missed, what it costs on a GPU.
+2. How far ground gives, with the volume in motion as truth. That works for mud, not yet for sand ([18](18-ground-in-motion.md)).
 3. The same test for a second mechanism, water, to see whether the frame holds for more than ground.
 
-Run: `py -3 admit.py 400` in `research/slip`, 2 min. [Output](../../research/slip/results/admit.txt).
+Run in `research/slip`: `py -3 admit.py 400` ([output](../../research/slip/results/admit.txt)) and `py -3 screen.py 200` ([output](../../research/slip/results/screen.txt)), 2 min each.

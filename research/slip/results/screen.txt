@@ -1,0 +1,16 @@
+200 new grounds, 198 solved; cells 0.4 m
+surely gives way / surely stands: median 1.27, up to 9.7
+proofs in the wrong order: 0; 'holds' above what surely falls: 0; 'slides' below what surely stands: 0
+volume with means between the proofs in 98 % of grounds, above in 0, below in 4
+slices above what surely falls in 0 grounds, by at most 0 %
+
+states 2376: known to stand 1415, known to fall 780, unresolved 181; column wrong in 505 of the known
+
+                                    suffices  does not  uncertain  wrong let through  needless
+the two cheap proofs                49.1 %  21.5 %  29.4 %       0        0.0 %
+and slices, threshold 1.0           65.4 %  34.6 %   0.0 %       0       10.2 %
+and slices, threshold 0.9           62.8 %  37.2 %   0.0 %       0       13.4 %
+and slices, threshold 0.8           61.7 %  38.3 %   0.0 %       0       14.9 %
+slices alone                        56.8 %  43.2 %   0.0 %       0       22.2 %
+
+103 s

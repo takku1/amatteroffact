@@ -1,0 +1,8 @@
+sand, widening, finest cell 50 mm, 8 s of motion, 1056 triangles, 74241 steps, 12 s | proofs 190 to 266, means 218
+  sinking mm: load kPa   9: 72.7  19: 130.9  28: 177.1  37: 212.9  47: 238.9  56: 255.0  66: 262.0  75: 249.5
+  pressed to 249.5 kPa at 75.0 mm; let go to 178.3 kPa at 65.0 mm; pressed again to 258.1 kPa at 100.0 mm
+  stiffness MPa/m: first 7.78, letting go 6.49; energy J: put in 5576.4, stored 5549.2, moving 23, lost to lasting strain 3.9, missing -3.9e-07; least loss in a step -2.8e-14
+sand, not widening, finest cell 50 mm, 8 s of motion, 1056 triangles, 74241 steps, 12 s | no proof covers this
+  sinking mm: load kPa   9: 57.2  19: 101.7  28: 134.3  37: 163.0  47: 184.5  56: 197.3  66: 205.1  75: 204.2
+  pressed to 204.2 kPa at 75.0 mm; let go to 87.2 kPa at 65.0 mm; pressed again to 195.5 kPa at 100.0 mm
+  stiffness MPa/m: first 6.01, letting go 11.34; energy J: put in 12754.9, stored 3074.2, moving 0.037, lost to lasting strain 9680.7, missing -5.0e-03; least loss in a step -2.8e-14

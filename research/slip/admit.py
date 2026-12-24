@@ -45,6 +45,27 @@ def wedge(n, q, rho, mu, c, f):
             hold = 2 * c * np.sqrt(k) + np.where(vb >= 0, k * (np.maximum(vb, 0) * k + 2 * c * np.sqrt(k)), 0); worst = max(worst, (va / hold).max())
     return worst
 
+def slabs(n, q, rho, mu, c, reach=WIDE):
+    """The slice test without a solver. A slab above some level slides along it, from column a to column b: a leans on it
+    with the least its ground can, b holds with the most, and the level grips. Each such slab gives way at a load that is one
+    fraction; the least of them is returned, as a multiple of weight and load. `reach`: longest slab, in columns."""
+    k = mu + np.hypot(1, mu); j = np.arange(HIGH); up = CELL * (j + 0.5); least = np.inf
+    for heights, load in ((n, q), (n[::-1], q[::-1])):
+        live = j[None] < heights[:, None]; v = np.where(live, load[:, None] + rho * G * (heights[:, None] * CELL - up), 0)   # upright stress in each slice
+        above = lambda x: np.cumsum(x[:, ::-1], axis=1)[:, ::-1] * CELL                                                      # summed from each level to the top
+        lean, lost = above(v) / k ** 2, above(live) * 2 * c / k; hold, more = above(v) * k ** 2, above(live) * 2 * c * k
+        foot = np.where(live, load[:, None] + rho * G * (heights[:, None] - j) * CELL, 0); grip, stick = mu * foot * CELL, live * c * CELL
+        for z in range(HIGH):
+            G0, G1 = np.r_[0, np.cumsum(grip[:, z])], np.r_[0, np.cumsum(stick[:, z])]; end = WIDE                           # first gap after each column
+            for a in range(WIDE - 1, -1, -1):
+                if not live[a, z]: end = a; continue
+                b = np.arange(a + 1, min(WIDE, a + reach + 1, end + 1))
+                if not len(b): continue
+                solid = live[b, z]; half = lambda C, g: C[b] - C[a] - g[a, z] / 2 + solid * g[b, z] / 2
+                push = lean[a, z] - hold[b, z] - half(G0, grip); room = lost[a, z] + more[b, z] + half(G1, stick); m = push > 0
+                if m.any(): least = min(least, (room[m] / push[m]).min())
+    return least
+
 def study(seed):
     limit.LIMIT = 12; n, q, rho, mu, c = ground(seed); live = np.arange(HIGH)[None] >= HIGH - n[:, None]; out = {}
     for name, rule in (('volume', 'volume'), ('slices', 'slices')): out[name] = solve(live, CELL, CELL, rho, mu, c, rule, 'weight', mean=True, press=q, most=NEVER)
@@ -52,11 +73,12 @@ def study(seed):
     out['block'] = block(n, q, rho, mu, c); states = []
     if any(v is None or not np.isfinite(v) for v in out.values()): return seed, out, fine, None
     end = out['volume'] if out['volume'] < 0.99 * NEVER else 2.0             # where nothing ever gives way: up to about 3 times what is there
+    near = {w: slabs(n, q, rho, mu, c, w) for w in (WIDE, 10, 5, 2)}; out['slabs'] = min(near[WIDE], NEVER)
     r = np.random.default_rng(seed + 10 ** 6); h = n * CELL; load = q + rho * G * h
     for share in (0.2, 0.35, 0.5, 0.65, 0.8, 0.9, 1.1, 1.3, 1.6):
         f = share * end * r.uniform(0.95, 1.05); foot = np.diff(h * (0.5 * rho * G * h + q)) * f / CELL
         states.append((f / out['volume'], (out['block'] > f) != (out['volume'] > f), out['block'] > f, dict(
-            slices=f / out['slices'], wedge=wedge(n, q, rho, mu, c, f), blocks=f / out['block'],
+            slices=f / out['slices'], **{'slabs' if w == WIDE else f'slabs {w * CELL:.1f} m': f / near[w] for w in near}, wedge=wedge(n, q, rho, mu, c, f), blocks=f / out['block'],
             foot=np.max(abs(foot) / (c + mu * f * (load[1:] + load[:-1]) / 2)), gradient=np.max(abs(np.diff(load))) * f / CELL / (2 * c / 1.0),
             steepness=np.max(abs(np.diff(h))) / CELL, stress=np.max(f * load) / (2 * c * (mu + np.hypot(1, mu))))))
     return seed, out, fine, states
@@ -65,18 +87,19 @@ if __name__ == '__main__':
     t = time.time(); many = int(sys.argv[1]) if len(sys.argv) > 1 else 300
     with cf.ProcessPoolExecutor(6) as pool: R = list(pool.map(study, range(many)))
     good = [x for x in R if x[3]]; half = [[s for x in good if x[0] % 2 == k for s in x[3]] for k in (0, 1)]
-    L = np.array([[x[1][k] for k in ('volume', 'slices', 'block')] for x in good]); never = L[:, 0] > 0.99 * NEVER
+    L = np.array([[x[1][k] for k in ('volume', 'slices', 'block', 'slabs')] for x in good]); never = L[:, 0] > 0.99 * NEVER
     print(f"{many} grounds, {len(good)} solved in all three forms, {never.sum()} of them never give way; cells {CELL} m")
     ratio = [x[2] / x[1]['volume'] for x in R if x[2] and x[1]['volume'] and x[1]['volume'] < 0.99 * NEVER]; print(f"truth with cells half as wide, {len(ratio)} grounds: {np.mean(ratio):.3f} of it on average, {min(ratio):.2f} to {max(ratio):.2f}")
-    for k, name in ((1, 'slices'), (2, 'blocks')): v = L[~never, k] / L[~never, 0]; print(f"{name} / volume: median {np.median(v):.2f}, from {v.min():.2f} to {v.max():.2f}; more than 5 % too strong in {100 * np.mean(v > 1.05):.0f} % of grounds")
+    for k, name in ((1, 'slices'), (2, 'blocks'), (3, 'slabs')): v = L[~never, k] / L[~never, 0]; print(f"{name} / volume: median {np.median(v):.2f}, from {v.min():.2f} to {v.max():.2f}; more than 5 % too strong in {100 * np.mean(v > 1.05):.0f} % of grounds")
+    v = L[~never, 3] / L[~never, 1]; print(f"slabs / slices: median {np.median(v):.3f}, from {v.min():.2f} to {v.max():.2f}; within 5 % in {100 * np.mean(abs(v - 1) < 0.05):.0f} % of grounds")
     for k, name in ((0, 'to set thresholds'), (1, 'to judge')): h = half[k]; print(f"states {name}: {len(h)}, column wrong in {sum(s[1] for s in h)}, of these {sum(s[1] and s[2] for s in h)} say it stands though it falls")
     print("\nsign, threshold | missed: wrong verdicts not caught, and those that say 'stands' | needless: right verdicts sent on")
     for sign in half[0][0][3]:
         bad = np.sort([s[3][sign] for s in half[0] if s[1]]); cut = bad[int(0.01 * len(bad))] * (1 - 1e-9); test = half[1]
         w = [s for s in test if s[1]]; d = [s for s in w if s[2]]; o = [s for s in test if not s[1]]; m = lambda q: 100 * np.mean([s[3][sign] < cut for s in q]) if q else 0
-        print(f"{sign:<10}{cut:7.2f} | {m(w):5.1f} % {m(d):5.1f} % | {100 - m(o):5.0f} %")
+        print(f"{sign:<12}{cut:7.2f} | {m(w):5.1f} % {m(d):5.1f} % | {100 - m(o):5.0f} %")
     print("\nwith the threshold that theory gives, 1: ")
-    for sign in ('slices', 'wedge'):
+    for sign in ('slices', 'slabs', 'slabs 2.0 m', 'slabs 1.0 m', 'slabs 0.4 m', 'wedge'):
         test = half[0] + half[1]; w = [s for s in test if s[1]]; d = [s for s in w if s[2]]; o = [s for s in test if not s[1]]; m = lambda q: 100 * np.mean([s[3][sign] < 1 for s in q])
-        print(f"{sign:<10}   1.00 | {m(w):5.1f} % {m(d):5.1f} % | {100 - m(o):5.0f} %")
+        print(f"{sign:<12}   1.00 | {m(w):5.1f} % {m(d):5.1f} % | {100 - m(o):5.0f} %")
     print(f"\n{time.time() - t:.0f} s")

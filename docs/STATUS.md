@@ -10,7 +10,7 @@
 
 **Current phase:** Working prototype. 63 tests pass; three more record known faults, are skipped, and run separately in CI.
 
-**Active focus:** *Contact* ([15](current/15-what-a-column-must-know.md)): a column must remember its sideways stress, and a body must meet the ground without a spring. Joined, both work in one line of columns outside the engine, on mud, sand and water. In a copy of the engine the stored stress held loads but broke slopes, and cost too much. Of three forms compared without time steps, only the volume gets piles, cuts and loads right ([16](current/16-slip-inside-ground.md)). A first test of whether a simple form still suffices misses 0.2% of wrong verdicts, with 20% false alarms ([17](current/17-when-a-form-suffices.md)). Next: that test cheap and local, and the volume in motion. *Programming model* ([14](current/14-programming-model.md)): questions and single-meaning numbers are in; the milestone is a new material as data alone. Tile stepping waits for a measured gain.
+**Active focus:** *Contact* ([15](current/15-what-a-column-must-know.md)): a column must remember its sideways stress, and a body must meet the ground without a spring. Joined, both work in one line of columns outside the engine, on mud, sand and water. In a copy of the engine the stored stress held loads but broke slopes, and cost too much. Of three forms compared without time steps, only the volume gets piles, cuts and loads right ([16](current/16-slip-inside-ground.md)). Whether a simple form still suffices is now asked in three answers: two cheap proofs settle 71% of states, slices judge the rest, and none of 505 known wrong verdicts got through ([17](current/17-when-a-form-suffices.md)). The volume moves: mud and cuts are near known values, **sand is not** ([18](current/18-ground-in-motion.md)). Next: sand, contact that lets go, water's own test. *Programming model* ([14](current/14-programming-model.md)): questions and single-meaning numbers are in; the milestone is a new material as data alone. Tile stepping waits for a measured gain.
 
 ## Architecture summary
 
@@ -114,5 +114,6 @@ Moved to `docs/archive/2026-12-23-before-matter-engine/`, which is kept locally 
 | [15 What a column must know](current/15-what-a-column-must-know.md) | Contact: what is missing in the columns, two cures tried outside the engine |
 | [16 Slip inside ground](current/16-slip-inside-ground.md) | Block, slices and volume compared on piles, cuts and loads |
 | [17 When does a form suffice?](current/17-when-a-form-suffices.md) | Three contracts; signs that a simple form no longer suffices, scored on 400 grounds |
+| [18 Ground in motion](current/18-ground-in-motion.md) | The volume form with time, energy account, unloading and loading; open fault in sand |
 | [13 One height for a thing](current/13-canonical-contact-gauge.md) | Why height and sag drift apart; a planned cure, since tried and rejected |
 | [10 Contact state](current/10-contact-state.md) | Unified P1b+P3 program: facts, hypotheses, experiment matrix, acceptance |
