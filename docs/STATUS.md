@@ -42,7 +42,8 @@
 | 23 Dec 2026 | No feature generators | Landforms must come out of the rules |
 | 24 Dec 2026 | End-state decided: MatterBaby is a versioned library Gaia consumes, not a port source | Gaia keeps no second copy of the same mechanisms ([directive](current/reviews/2026-12-24-corrected-dynamics-directive.md)) |
 | 24 Dec 2026 | Hold the corrected-dynamics line: no tolerance edits to green a fix | Tests may validate a defect, not matter; each change needs physical or numerical justification ([directive](current/reviews/2026-12-24-corrected-dynamics-directive.md)) |
-| 24 Dec 2026 | The crate launch is a damper defect, deterministic, distinct from the press race | Damping the sag rate transmits ground motion with 1/dt gain; damping the thing's velocity cannot ([directive](current/reviews/2026-12-24-corrected-dynamics-directive.md)) |
+| 24 Dec 2026 | The 55 m launch was the retune teleport; the residual is pit support + gauge, not damping | Relative critical damping stays: absolute damping broke pick energy and push momentum ([10](current/10-contact-state.md)) |
+| 24 Dec 2026 | Serial CI; one GPU target per step; 22 m launch tracked as ignored regression | Multi-target runs flake on device contention ([ci](../../.github/workflows/ci.yml)); banked checkpoint tag `contact-p1a-teleport-cure` |
 | 24 Dec 2026 | Forced-outcomes audit adopted as the refactor backlog; slot order (A1/B1) goes last | Generalize data first (A6/A8/A9, A2, A4); keeps C1–C3/C6–C7 hold the 2 ms budget ([audit](current/reviews/2026-12-24-forced-list.md)) |
 | 24 Dec 2026 | Atlas verdicts stand: 22 credible, 26 partly, 9 incorrect, 3 inconclusive, 13 unsupported of 73 | Verdicts are judgements from numbers and pictures, not all against exact values ([atlas](current/experiments/README.md), `tools/experiments/assessments.json`) |
 | 24 Dec 2026 | Confirmed defects graduate into regression tests; object physics before new physics | Conservation alone cannot catch added motion (exp 59); visual plausibility is not validation |
@@ -86,3 +87,4 @@ Moved to `docs/archive/2026-12-23-before-matter-engine/`, which is kept locally 
 | [Atlas of experiments](current/experiments/README.md) | 73 natural scenes with pictures: what the engine gets right, wrong and cannot do. Open `index.html` there |
 | [03 Sources](current/03-sources.md) | What was read, and how closely |
 | [Forced-outcomes audit](current/reviews/2026-12-24-forced-list.md) | Which outcomes are typed in vs emergent; the refactor order |
+| [10 Contact state](current/10-contact-state.md) | Unified P1b+P3 program: facts, hypotheses, experiment matrix, acceptance |

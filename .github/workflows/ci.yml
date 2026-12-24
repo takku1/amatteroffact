@@ -1,0 +1,44 @@
+# Matterbaby CI. GPU test binaries contend for one device, so every GPU target
+# runs in its own step (never in one multi-target command). Within a binary
+# the default threads are kept: no within-binary flake has been observed.
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  cpu:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Compile the engine (no GPU needed to build)
+        run: cd src/matter && cargo build --release
+      - name: CPU-only research tests (material points)
+        run: cd research/points && cargo test --release
+
+  gpu:
+    # Self-hosted Windows + NVIDIA GPU only. Stock runners have no GPU and
+    # Gpu::new requests a high-performance adapter, so this job cannot run
+    # anywhere else. Atlas scenes (73) are NOT run here; see nightly/manual.
+    runs-on: [self-hosted, windows, gpu]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Record environment
+        run: |
+          git rev-parse HEAD
+          rustc -V; cargo -V
+          nvidia-smi --query-gpu=name,driver_version --format=csv,noheader
+      - name: contacts
+        run: cd src/matter && cargo test --release --test contacts
+      - name: limits
+        run: cd src/matter && cargo test --release --test limits
+      - name: room
+        run: cd src/matter && cargo test --release --test room
+      - name: things
+        run: cd src/matter && cargo test --release --test things
+      - name: physics
+        run: cd src/matter && cargo test --release --test physics

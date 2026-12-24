@@ -153,6 +153,32 @@ fn footprints_stay_where_the_ground_can_hold_them() {
     assert!(sand.1 > 0.5 * sand.0 && sand.0 > 0.05 && water.1.abs() < 0.01);
 }
 
+/// Tracked failing regression for STATUS open problem #13. A crate resting on snow must never leave the ground:
+/// no spontaneous launches in passive resting configurations. A single 150 kg crate set down on half a metre of
+/// snow currently hops metres high when the snow sloshes (3 to 32 m seen across runs; full scene exp 59
+/// reached 22 m at HEAD). Magnitude varies between runs on identical code, so only the bound is asserted; the
+/// variance itself points at the press-pass race (P2). Ignored until the unified contact-state investigation
+/// (P1b+P3) lands it; un-ignore when it passes. Do not weaken the bound.
+#[ignore]
+#[test]
+fn resting_crate_never_leaves_loose_snow() {
+    let mut p = Params::new(192, 64, 0.1); p.air_c = -5.0;
+    let cols: Vec<Column> = (0..192 * 64).map(|_| Column { rock: units(0.5), h: { let mut h = [0; LAYERS]; h[SNOW] = units(0.5); h }, kind: 0 }).collect();
+    let mut w = World::new(gpu(), p, &cols);
+    w.place(gpu(), &[Thing::new([11.2, 3.2], 1.0, [0.5, 0.5], 150.0)]);
+    let books = (w.mass(gpu()), w.heat_book(gpu()));
+    let mut max_h = 0.0f64;
+    for _ in 0..40 {
+        w.run(gpu(), &[], &[], 30);
+        max_h = max_h.max(w.things(gpu())[0].height());
+    }
+    let rest = w.things(gpu())[0].height();
+    println!("150 kg crate on 0.5 m snow for 10 s: highest {max_h:.3} m, resting {rest:.3} m (set down at 1.00)");
+    assert_eq!((w.mass(gpu()), w.heat_book(gpu())), books, "books must still balance exactly");
+    assert!(max_h < 0.60, "crate left the ground: {max_h:.2} m");
+    assert!(rest < 0.60, "crate did not come to rest on the snow: {rest:.2} m");
+}
+
 /// A step in the rock stops it.
 #[test]
 fn a_wall_stops_it() {
