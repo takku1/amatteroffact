@@ -6,8 +6,14 @@
 # These numbers were moved here from the code without a change. Where they came from was not written down then,
 # so all of them count as assumed: plausible values, not measurements.
 
+# The order in which they lie, and what broken rock becomes. This belongs to the world, not to any material.
+# The lowest three may be any mix of grains and pastes, grains below pastes.
+[arrangement]
+bottom_to_top = ["rubble", "sand", "mud", "lava", "water", "snow"]
+rock_breaks_into = "rubble"
+
 [rubble]
-acts_as = "coarse grains"
+acts_as = "grains"
 density = 1800.0
 friction = 0.7
 porosity = 0.4            # share of the ground that is gaps
@@ -16,7 +22,7 @@ cement_strength = 5e6     # when cement fills every gap, Pa
 breaking_slip = 0.05      # slip that breaks cement and bonds, m; small is brittle
 
 [sand]
-acts_as = "fine grains"
+acts_as = "grains"
 density = 1600.0
 friction = 0.6
 porosity = 0.4

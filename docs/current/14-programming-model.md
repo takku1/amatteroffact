@@ -163,7 +163,7 @@ It follows the audit's order. Steps 1 and 2 run beside the contact work, as neit
 |---|---|---|
 | 0 | Use these words in documents | – |
 | 1 | **Questions** beside `columns()`. *Done:* height, what is here, interfaces, state, limits that acted. *Open:* what it can bear, which needs [15](15-what-a-column-must-know.md) | Reads only; same bits |
-| 2 | **One meaning per number.** *Done:* `a` and `b` split into `lift_pa`, `fall`, `stiffen`, `glow`. *Done:* materials read from a file; most fixed fractions out of the shader. *Open:* the rest, below | Same bits with today's numbers; step time within 2% |
+| 2 | **One meaning per number.** *Done:* `a` and `b` split into `lift_pa`, `fall`, `stiffen`, `glow`. *Done:* materials read from a file; most fixed fractions out of the shader; several grains or pastes in one world. *Open:* the rest, below | Same bits with today's numbers; step time within 2% |
 | 3 | Porosity as data; any flow may pick up any loose grains | Old scenes the same where nothing new applies; new ones against measurements |
 | 4 | Species with one heat curve each; snow, ice and water become one | Heat exact; melting and freezing checked by hand |
 | 5 | Material apart from place in the stack | Renaming materials changes nothing; no energy added. A first try failed ([09](09-representations.md#named-materials-in-todays-engine)) |
@@ -197,12 +197,52 @@ It follows the audit's order. Steps 1 and 2 run beside the contact work, as neit
 
 With the old numbers written back as constants, one scene without grains gave the old bits again. Same bits as before is a check against slips, **not a proof that the physics is right.**
 
+### Done: a layer is what its numbers say
+
+The shader no longer asks for a place in the list. It asks whether a layer has gaps, whether broken rock becomes it, whether water carries it. The lowest three layers may be **any mix of grains and pastes, grains below:** three sands and no mud, or one sand and two clays. The order stands in the file under `[arrangement]`, apart from the materials. It costs no time (steps −1.5%, median of 18 cases).
+
+| Test | Result |
+|---|---|
+| The same sand stored in each of the three places, dry and soaked | 0 µm apart |
+| One sand under two names, side by side | 0.5% of it lies elsewhere |
+| One on the other | 4.5% elsewhere |
+| **In stripes one column wide** | **11.5% elsewhere** |
+| **Chequered** | **14.7% elsewhere: it stands 2.00 m high, where one sand slumps to 1.42 m** |
+
+**So two sands work in broad pieces, not finely mixed.** The cause is known: the law for uneven loads takes sand *beside* a layer for sand *on* it. Without that law the chequered case comes to 2.3%, but loads would no longer be carried. Comparing loads at one common level was tried and **rejected:** chequered still 10.7%, one on the other worse (10.3%), and one test on sleeping ground failed.
+
+**Proposed next, to be tried apart from the engine first:** what moves as one is a *body*; what it is made of is its *mixture*, carried along like silt and cement are today. Neighbouring grains then share one speed and one load, and a sand under two names is one sand by construction. Order from bottom to top is the order of bodies, and that may then repeat. Price: a mixture for each body, and mixing inside a body is not resolved in height.
+
+**Three faults found on the way:**
+
+- **Rock was unbreakable for most densities.** Weight was kept by turning rock to rubble in exact lots. For 1,800 kg/m³ a lot is 2 µm; for 1,801 it is 1.8 mm, and every smaller chip was dropped: 0 cm³ at 400 J instead of 4.64. Now units turn one by one, and what rounding adds or takes is booked to the last bit: about 1e-8 of what changed. Densities with a simple ratio are never rounded.
+- **Wet rubble was lifted as if it had the density of sand.** Mended. It grips better when wet, so a slide brings 32 instead of 36 m³ into a lake.
+- **Water picked up sand through mud or lava lying on it.** What covers grains now shields them.
+
+**Would storing weight instead of depth be better?** Then all conversions are one to one and rounding goes away. The price is a multiplication for each layer wherever depth is needed, which is nearly everywhere, and depths that are rounded instead of weights. With rounding at 1e-8 and booked, that alone does not pay for it. **It will once depth must change without a change of matter:** sand that loosens or packs, heat, pressure. The sand laws under study need just that, so the two belong together.
+
+### How runs are compared
+
+[`compare.py`](../../research/regress/compare.py) holds numbers against the least that matters for their unit, not words. All 73 scenes, before the material file against now: books balance, no verdict changed, 51 the same bits, 17 differ by less than matters, 5 by more:
+
+| Scene | Change | Cause |
+|---|---|---|
+| Slide into a lake | 36 → 32 m³ | Wet rubble. Undone alone, the old result returns |
+| Boulders downhill | one of four: 12.7 → 12.3 m, sunk 1.01 → 1.19 m | The same, shown the same way |
+| Wave on a beach | a 4 t crate, 0.9 → 0.4 m | Inside its own spread, below |
+| Ice thaws | three things bob out of step with before, by millimetres; same end | Not traced |
+| Snowmelt | 14 → 15 m³ dried up | Last digit of a rounded number |
+
+**The 4 t crate is not a matter of the new numbers.** Its start was moved by 0 to 64 µm, 17 runs with each version. Before the change it went 0.4 to 2.1 m, after it 0.4 to 0.9 m, and one start repeated exactly gave both 0.4 and 0.9 m. So the scene decides nothing about that crate. **It is a weakness of the contact:** a wave that nearly moves 4 t is a close call, but identical starts should give identical ends.
+
 **Still fixed in the code:**
 
 - The tenth of the water that clings to grains, the pull of damp sand, how fast heat passes to air and water.
 - Heat of melting and boiling, so melt, water and snow must keep their densities. Others are refused.
-- Rock weighs what the melt weighs. Wet rubble is lifted as if it had the density of sand.
-- **Six loose materials, one of each family:** two sands cannot touch each other yet. That is step 5, and next.
+- Rock weighs what the melt weighs.
+- Water keeps count of one kind of grains it carries. A second with a `lift_stress` is refused.
+- Melt, water and snow have fixed places, and no material can lie in two.
+- Ranges of validity are words. Nothing checks them, and uncertainty is not carried through.
 
 **The test for the whole aim:** add a material as a file of data. No line of engine code changes, and swapping two materials' names changes no result. It holds for materials within the families of laws there are. A truly new mechanism may need a new operator.
 

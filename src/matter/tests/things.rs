@@ -127,7 +127,7 @@ fn a_pick_chips_rock_by_its_energy() {
         w.place(gpu(), &[Thing { speed: [0.0, 0.0, -speed], ..Thing::new([3.25, 3.25], 1.0, [0.02, 0.02], 2.0) }]);
         w.run(gpu(), &[], &[], 60);
         assert_eq!(w.mass(gpu()), m);
-        2.0 * w.ledger(gpu()).cracked as f64 * 1e-6 * 0.01 * 1e6
+        w.ledger(gpu()).cracked as f64 * 1e-6 * 0.01 * 1e6
     };
     let strength = |pa: f64| 4.0 * (0.84 + (1.0f64 + 0.84 * 0.84).sqrt()) * pa;
     for (kind, pa) in [(0, 1e7), (1, 3e5)] {

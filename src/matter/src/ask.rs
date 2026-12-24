@@ -105,9 +105,9 @@ impl View {
                 s.frozen = Some((-w / ice).clamp(0.0, 1.0));
                 s.celsius = Some(if w > 0.0 { degrees } else if w < -ice { 2.0 * degrees * (w + ice) / w } else { 0.0 });
             }
-            RUBBLE | SAND => {
+            _ if self.params.mats[k].pored() => {
                 // The gaps are counted for the loose ground as a whole. Cement fills them.
-                let ground = (c.h[RUBBLE] as i64 + c.h[SAND] as i64) as f64; let open = [RUBBLE, SAND].iter().map(|&k| c.h[k] as f64 * self.params.mats[k].share()).sum::<f64>() - q[CEMENT] as f64;
+                let all = 0..self.params.grains(); let ground = all.clone().map(|k| c.h[k] as i64).sum::<i64>() as f64; let open = all.map(|k| c.h[k] as f64 * self.params.mats[k].share()).sum::<f64>() - q[CEMENT] as f64;
                 s.gaps = Some((open / ground).max(0.0)); s.wet = Some(if open > 0.0 { (q[SOAK] as f64 / open).min(1.0) } else { 0.0 });
             }
             _ => {}

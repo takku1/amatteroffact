@@ -106,7 +106,7 @@ fn island(gpu: &Gpu, folder: &str) {
     let (l, c) = (w.ledger(gpu), w.columns(gpu));
     let vol = |k: usize| c.iter().map(|c| c.h[k] as i64).sum::<i64>() as f64 * 6.25e-8;
     println!("m3 on hand: rubble {:.1}, sand {:.1}, mud {:.1}, lava {:.1}, water {:.1}, snow {:.1}", vol(0), vol(1), vol(2), vol(3), vol(4), vol(5));
-    println!("m3 changed: {:.1} lava to rock, {:.1} snow to water, {:.2} water to steam, {:.1} rock to rubble", l.frozen as f64 * 6.25e-7, l.melted as f64 * 6.25e-6, l.steam as f64 * 6.25e-6, l.cracked as f64 * 1.25e-7);
+    println!("m3 changed: {:.1} lava to rock, {:.1} snow to water, {:.2} water to steam, {:.1} rock to rubble", l.frozen as f64 * 6.25e-7, l.melted as f64 * 6.25e-6, l.steam as f64 * 6.25e-6, l.cracked as f64 * 6.25e-8);
     println!("mass book off by {}, heat book off by {}", w.mass(gpu) - m, w.heat_book(gpu) - h);
 }
 

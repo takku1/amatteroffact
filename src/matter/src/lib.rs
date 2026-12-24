@@ -13,6 +13,7 @@ use bytemuck::{Pod, Zeroable};
 use wgpu::util::DeviceExt;
 
 pub const LAYERS: usize = 6;
+/// The places of the materials in `materials/earth.toml`. Other files may put other things in the lowest three: ask `Materials::slot`.
 pub const RUBBLE: usize = 0;
 pub const SAND: usize = 1;
 pub const MUD: usize = 2;
@@ -57,9 +58,9 @@ pub struct Material { pub rho: f32, pub mu: f32, pub yield_pa: f32, pub eta: f32
     pub stiffen: f32, pub glow: f32,
     /// Share of loose ground that is gaps, the rest, and the share as a fraction in whole numbers. Set with `set_pores`.
     pub(crate) pores: f32, pub(crate) solid: f32, pub(crate) pore: [i32; 2],
-    /// So many units of rock weigh the same as so many of this: when rock breaks, and when cement makes rock of grains.
-    /// Worked out from the densities each time a world gets its numbers.
-    cracks: [i32; 2], binds: [i32; 2],
+    /// Rock breaks, and cement makes rock of grains, by so many units of rock and of this at a time. Worked out from the
+    /// densities each time a world gets its numbers.
+    lot: [i32; 2], spare: [i32; 2],
     /// Heat it takes (J/kg K), where it turns solid, and where `eta` was measured (C).
     pub heat: f32, pub solid_c: f32, pub at_c: f32,
     /// Share of ice at which slush stops flowing, the rest, and the friction of ice.
@@ -70,6 +71,8 @@ impl Material {
         assert!((0.0..=0.9).contains(&share), "gaps are 0 to 0.9 of the ground"); let n = (share * 1000.0).round() as i32; let g = common(n, 1000);
         (self.pore, self.pores, self.solid) = ([n / g, 1000 / g], (n as f64 / 1000.0) as f32, ((1000 - n) as f64 / 1000.0) as f32);
     }
+    /// Has gaps between its grains that water and cement can fill.
+    pub fn pored(&self) -> bool { self.pore[0] > 0 }
     pub(crate) fn share(&self) -> f64 { self.pore[0] as f64 / self.pore[1].max(1) as f64 }
 }
 fn common(a: i32, b: i32) -> i32 { if b == 0 { a.max(1) } else { common(b, a % b) } }
@@ -95,9 +98,21 @@ pub struct Params {
     pub wet: [f32; 4],
     /// How fast each of the four rock kinds dissolves, m/s. Zero for insoluble rock.
     pub dissolve: [f32; 4],
+    /// The layer that broken rock becomes, and the one that moving water carries, or `LAYERS` if it carries none.
+    pub roles: [u32; 4],
 }
 
 impl Params {
+    /// How many of the layers are grains. They lie below everything else.
+    pub(crate) fn grains(&self) -> usize { self.mats.iter().take_while(|m| m.pored()).count() }
+    /// What the layers are, written into the shader once, so that no step spends time on asking.
+    fn layers(&self) -> String {
+        let n = self.grains(); assert!((1..=3).contains(&n) && self.mats[n..].iter().all(|m| !m.pored()), "one to three layers of grains, below all others");
+        let sum = |v: Vec<String>| if v.is_empty() { "0".to_string() } else { v.join(" + ") }; let h = |r: std::ops::Range<usize>| sum(r.map(|k| format!("s.h[{k}]")).collect());
+        let [debris, carried, ..] = self.roles; let lifts = (carried as usize) < LAYERS; let carried = if lifts { carried } else { 0 }; assert!((debris as usize) < n && (carried as usize) < n);
+        format!("const GRAINS = {n}u; const ALL_GRAINS = {}u; const DEBRIS = {debris}u; const CARRIED = {carried}u; const LIFTS = {lifts};\nfn pored(k: u32) -> bool {{ return k < GRAINS; }}\nfn loose(s: Cell) -> i32 {{ return {}; }}\nfn paste(s: Cell) -> i32 {{ return {}; }}\nfn shield(s: Cell) -> i32 {{ return {}; }}\n",
+            (1 << n) - 1, h(0..n), h(n..LAVA), h(carried as usize + 1..WATER))
+    }
     /// The part of the shader that lets heavy liquids sink into light ones, written out for the pairs these materials allow:
     /// both liquid, the upper one heavier. Friction between the two keeps them apart.
     fn sinking(&self) -> String {
@@ -123,26 +138,31 @@ impl Params {
     /// counted for one density of melt, water and snow each, so others are refused rather than counted wrongly.
     pub(crate) fn settled(mut self, before: Option<&Params>) -> Self {
         let rock = self.mats[LAVA].rho;
-        for k in [RUBBLE, SAND] {
+        for k in 0..self.grains() {
             let m = &mut self.mats[k]; assert!(m.rho.fract() == 0.0 && rock.fract() == 0.0 && (1.0..=3e4).contains(&m.rho), "grains need a density in whole kg/m3, not {}", m.rho);
-            let g = common(rock as i32, m.rho as i32); let (of_rock, of_this) = (m.rho as i32 / g, rock as i32 / g); m.cracks = [of_rock, of_this];
-            // Not too small, so that not every last grain turns to stone.
-            let many = (1..).find(|n| n * of_rock >= 16).unwrap(); m.binds = [many * of_rock, many * of_this];
+            let g = common(rock as i32, m.rho as i32); let (of_rock, of_this) = (m.rho as i32 / g, rock as i32 / g); 
+            // Where a few units weigh exactly the same, by those: then nothing is ever rounded. Otherwise one by one, with
+            // rounding that is booked. A large lot would hold back every chip smaller than itself.
+            // Grains turn by no less than 24, so that not every last one becomes stone.
+            m.lot = if of_rock <= 32 { [of_rock, (1..).map(|n| n * of_this).find(|n| *n >= 24).unwrap()] } else { [1, 24] };
         }
-        if let Some(b) = before { for k in [RUBBLE, SAND, LAVA] { assert!(b.mats[k].rho == self.mats[k].rho, "matter that is there cannot change its weight"); } }
+        if let Some(b) = before {
+            assert!(b.grains() == self.grains() && b.roles == self.roles, "a layer cannot become another kind of matter");
+            for k in (0..self.grains()).chain([LAVA]) { assert!(b.mats[k].rho == self.mats[k].rho, "matter that is there cannot change its weight"); }
+        }
         self
     }
     /// The shader as it is built for these numbers.
     pub fn shader(&self) -> String {
         let all = include_str!("matter.wgsl"); let (head, rest) = all.split_once("// <sinking>").unwrap(); let (_, tail) = rest.split_once("// </sinking>").unwrap();
-        format!("{head}{}{tail}", self.sinking())
+        format!("{head}{}{}{tail}", self.layers(), self.sinking())
     }
     /// A world of the materials in `materials/earth.toml`.
     pub fn new(w: u32, h: u32, dx: f32) -> Self { Self::of(&materials::Materials::earth(), w, h, dx) }
     /// A world of these materials.
     pub fn of(all: &materials::Materials, w: u32, h: u32, dx: f32) -> Self {
         Params { size: [w, h], dx, dt: 1.0 / 120.0, g: 9.81, air_c: 10.0, sun_w: 0.0, erode: 1e-5, rock_pa: all.rock_pa, mats: all.mats,
-            rest: [60, 1000, 100, 0], wet: [2500.0, 0.36, 0.5, 1e-3], dissolve: all.dissolve }
+            rest: [60, 1000, 100, 0], wet: [2500.0, 0.36, 0.5, 1e-3], dissolve: all.dissolve, roles: all.roles }
     }
 }
 
@@ -198,6 +218,8 @@ pub fn bonded(b: u8) -> i32 { assert!(b < 255, "255 in every byte means leave al
 /// Everything booked so far, in units (heat in 100 J/m2). Rock is entry 6.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Ledger { pub added: [i64; 7], pub taken: [i64; 7], pub steam: i64, pub heat_in: i64, pub heat_out: i64, pub melted: i64, pub frozen: i64, pub cracked: i64,
+    /// Weight that rounding took out of the ground less what it put in, kg/m3 x um. Zero if the densities have a simple ratio.
+    pub rounded: i64,
     /// Column-steps spent close to the largest number that fits: 1600 m above the floor, or 390 m of fresh lava. Should be 0.
     pub strained: i64,
     /// Edits turned away for want of room. They added, took and booked nothing.
@@ -388,7 +410,7 @@ impl World {
         let held = spread(params.size[0], 9, (caps[1] as usize + 1) * 256, &of_pages(&pages, 6..15), |i, j| hot[i][j]);
         let room_for = |k: usize| (caps[k] as usize + 1) * 2048;
         let buffers = vec![filled(bytemuck::cast_slice(&stock), usage), filled(bytemuck::cast_slice(&held), usage), empty(room_for(0)), empty(room_for(2)), empty(room_for(2)), empty(room.tiles as usize * 8192),
-            filled(bytemuck::cast_slice(&state), usage), empty(32 + tiles * 4), empty(320), filled(bytemuck::cast_slice(&stance), usage), empty(room_for(3)), empty(Self::MOST_THINGS * 80),
+            filled(bytemuck::cast_slice(&state), usage), empty(32 + tiles * 4), empty(336), filled(bytemuck::cast_slice(&stance), usage), empty(room_for(3)), empty(Self::MOST_THINGS * 80),
             filled(bytemuck::cast_slice(&pages), usage), filled(bytemuck::cast_slice(&pools(params.size, caps, [0, 1, 2, 3].map(|k| (used[k] + 1..=caps[k]).collect()), 0)), usage)];
         let uniform = filled(bytemuck::bytes_of(&params), wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST);
         let aimed = empty_indirect(d);
@@ -591,7 +613,7 @@ impl World {
 
     pub fn ledger(&self, gpu: &Gpu) -> Ledger {
         let v: Vec<i64> = gpu.read(&self.buffers[8]);
-        Ledger { added: v[0..7].try_into().unwrap(), taken: v[7..14].try_into().unwrap(), steam: v[14], heat_in: v[15], heat_out: v[16], melted: v[17], frozen: v[18], cracked: v[19], strained: v[20], refused: v[21] }
+        Ledger { added: v[0..7].try_into().unwrap(), taken: v[7..14].try_into().unwrap(), steam: v[14], heat_in: v[15], heat_out: v[16], melted: v[17], frozen: v[18], cracked: v[19], rounded: v[40] - v[41], strained: v[20], refused: v[21] }
     }
 
     /// Every limit of the method, and how often it acted since the world was made. Counting changes no result.
@@ -604,10 +626,10 @@ impl World {
     pub fn mass(&self, gpu: &Gpu) -> i128 {
         let (c, q, l) = (self.columns(gpu), self.held(gpu), self.ledger(gpu));
         let rho = |k: usize| self.params.mats[k].rho as i128;
-        let mut m = 100 * l.steam as i128 * rho(WATER) - (l.added[6] - l.taken[6]) as i128 * rho(LAVA);
+        let mut m = l.rounded as i128 + 100 * l.steam as i128 * rho(WATER) - (l.added[6] - l.taken[6]) as i128 * rho(LAVA);
         for k in 0..LAYERS { m -= (l.added[k] - l.taken[k]) as i128 * rho(k); }
         for (c, q) in c.iter().zip(&q) {
-            m += (c.rock as i128 + (q[SALT] + q[BRINE] + q[CEMENT]) as i128) * rho(LAVA) + q[SILT] as i128 * rho(SAND) + q[SOAK] as i128 * rho(WATER);
+            m += (c.rock as i128 + (q[SALT] + q[BRINE] + q[CEMENT]) as i128) * rho(LAVA) + q[SILT] as i128 * rho((self.params.roles[1] as usize) % LAYERS) + q[SOAK] as i128 * rho(WATER);
             for k in 0..LAYERS { m += c.h[k] as i128 * rho(k); }
         }
         m
