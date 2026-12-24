@@ -1,0 +1,11 @@
+--- a/src/matter/src/experiments/mod.rs
++++ b/src/matter/src/experiments/mod.rs
+@@ -33,7 +33,7 @@
+ /// How many times finer than usual the time step is, to see whether an answer depends on it.
+ static FINER: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+ pub fn finer() -> u32 { *FINER.get_or_init(|| 1) }
+-pub fn params(w: u32, h: u32, dx: f32) -> Params { let mut p = Params::new(w, h, dx); p.dt /= finer() as f32; p }
++pub fn params(w: u32, h: u32, dx: f32) -> Params { let mut p = Params::new(w, h, dx); p.dt /= finer() as f32; if let Ok(x) = std::env::var("COARSE") { p.dt *= x.parse::<f32>().unwrap(); } p }
+ 
+ /// What happens between one picture and the next. `feed` goes in once every usual step: a finer step splits the time
+ /// between two feeds and leaves what is fed, and when, as it was.

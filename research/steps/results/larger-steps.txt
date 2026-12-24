@@ -1,0 +1,24 @@
+scene                          usual      2x      4x   cap reached (0.5,1,2,4)
+06-cliffs-of-three-rocks        1.2%    3.4%  255.6%   - - x x
+07-slide-into-lake             10.0%   22.0%  942.8%   - - - x
+14-seepage-through-bank        36.4%   53.7%  782.7%   - - - x
+18-snowmelt                     0.8%    1.2%    2.2%   - - - -
+19-nine-heaps                   2.7%   13.7%   35.0%   - - x x
+20-column-collapse              2.2%   25.8%   42.6%   - - x x
+21-collapse-moon                0.4%    1.1%    2.8%   - - - -
+22-collapse-earth               1.0%    4.9%   32.6%   - - x x
+23-collapse-heavy               1.6%   30.2%   60.1%   - - x x
+24-turned-ridges                0.9%    3.9%   54.2%   - - x x
+27-shaken-heap                  0.0%    0.0%    0.0%   - - - -
+28-chute-race                   1.9%   19.9%   59.0%   - x x x
+31-seiche-earth                 0.1%    0.3% 3574.2%   - - - x
+32-seiche-moon                  0.3%    0.5%    0.7%   - - - -
+33-short-waves                  4.7%55858.7%20031.4%   - - x x
+34-dam-heights                157.5%  138.0%  112.6%   x x x x
+36-syrup                        0.2%    2.6%    7.5%   - - x x
+37-oil-under-water              1.1%    2.3% 2246.1%   - - - x
+52-hot-beside-cold              0.0%    0.0%    0.0%   - - - -
+54-glacier                      1.6%    3.8%    5.0%   - - - -
+55-towers                       0.3%    0.7%    1.4%   - - - -
+62-quiet-layers                23.0%   48.7%11043.2%   - - - x
+73-megaflood                    0.2%    0.5%    1.0%   - - - -

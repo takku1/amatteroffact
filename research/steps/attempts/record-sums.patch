@@ -1,0 +1,79 @@
+--- a/src/matter/src/matter.wgsl
++++ b/src/matter/src/matter.wgsl
+@@ -40,7 +40,7 @@
+ struct Cell { rock: i32, h: array<i32, 6>, kind: u32 }
+ /// A solid thing, such as a foot, a crate or a pick: a box that keeps its shape. `z` is the height of its underside above
+ /// the floor of the tile under its middle. `push` is the force from whoever moves it, N.
+-struct Thing { at: vec2<f32>, z: i32, mass: f32, speed: vec3<f32>, grip: f32, half: vec2<f32>, bears: f32, spot: u32, push: vec3<f32>, give: f32, stiff: f32 }
++struct Thing { at: vec2<f32>, z: i32, mass: f32, speed: vec3<f32>, grip: f32, half: vec2<f32>, bears: f32, spot: u32, push: vec3<f32>, give: f32, stiff: f32, d0: u32, d1: u32, d2: u32 }
+ struct Faces { x: array<f32, 6>, y: array<f32, 6> }
+ struct Moves { x: array<i32, 6>, y: array<i32, 6> }
+ struct Freight { x: array<i32, 7>, y: array<i32, 7> }   // what those moves carry; only meaningful where something moved
+@@ -873,6 +873,7 @@
+     return select(0.0, clamp(a.touch * (spring.x * sag + spring.y * (sag - spring.z)), 0.0, a.most), sag > 0.0);
+ }
+ /// The contact law of slide() for a single contact: what a push `w` leaves after it met `hold` and `drag`.
++fn mix2(h: u32, x: f32) -> u32 { return (h ^ bitcast<u32>(x)) * 16777619u; }
+ fn met(w: vec2<f32>, m: f32, hold: f32, drag: f32) -> vec2<f32> {
+     let size = length(w);
+     if size <= hold { return w; }
+@@ -996,10 +997,12 @@
+             } else { firm += select(holds_here, b.grip * pa * a.area, h.stick + h.mu == 0.0 && h.liquid == 0.0); }
+         }
+         var v = b.speed.xy + force / b.mass * p.dt; kick = vec2(0.0);
++        var fixed = 2166136261u; for (var i = 0u; i < 64u; i++) { let f = vec2(0.37 * f32(i) * p.dx, 0.11 * f32(i) - p.dx); let w = f + f.yx / b.mass * p.dt; fixed = mix2(mix2(fixed, w.x), w.y); fixed = mix2(fixed, length(w)); } b.d0 = fixed;
++        b.d1 = mix2(mix2(mix2(mix2(2166136261u, v.x), v.y), force.x), force.y); b.d2 = 0u;
+         if min(mass.x, mass.y) > 0.0 {
+             let m = 1.0 / (1.0 / b.mass + 1.0 / min(mass.x, mass.y));
+             let give = met((v - flow / mass) * m, m, hold * p.dt, drag * p.dt);
+-            v -= give / b.mass; kick = give / mass;
++            b.d2 = mix2(mix2(2166136261u, give.x), give.y); v -= give / b.mass; kick = give / mass;
+         }
+         v -= met(v * b.mass, b.mass, firm * p.dt, 0.0) / b.mass;
+         // A step too high to ride over stops it. It must be pushed or lifted over.
+--- a/src/matter/src/lib.rs
++++ b/src/matter/src/lib.rs
+@@ -95,7 +95,7 @@
+         format!("fn pairs(s: Cell, t: Cell) -> bool {{ return {}; }}\nfn sinks(k: u32) -> bool {{ return {which}; }}\nfn sunk(k: u32, s: Cell, t: Cell, m: vec2<f32>) -> f32 {{\n{each}    return 0.0;\n}}\n", any(pairs))
+     }
+     fn shader(&self) -> String {
+-        let all = include_str!("matter.wgsl"); let (head, rest) = all.split_once("// <sinking>").unwrap(); let (_, tail) = rest.split_once("// </sinking>").unwrap();
++        let text = (match std::env::var("SALT") { Ok(x) => include_str!("matter.wgsl").replace("var fixed = 2166136261u", &format!("var fixed = {x}u")), _ => include_str!("matter.wgsl").to_string() }); let all = text.as_str(); let (head, rest) = all.split_once("// <sinking>").unwrap(); let (_, tail) = rest.split_once("// </sinking>").unwrap();
+         format!("{head}{}{tail}", self.sinking())
+     }
+     pub fn new(w: u32, h: u32, dx: f32) -> Self {
+--- a/research/steps/src/bin/repeat.rs
++++ b/research/steps/src/bin/repeat.rs
+@@ -1,8 +1,8 @@
+ //! Twelve identical worlds with one crate on snow, stepped side by side. Prints each world that parts from the first, and
+ //! in which numbers. It shows up best with three or four of these programs running at once.
+ use matter::*;
+-const NAMES: [&str; 17] =
+-    ["x", "y", "z", "mass", "vx", "vy", "vz", "grip", "hx", "hy", "bears", "spot", "px", "py", "pz", "give", "stiff"];
++const NAMES: [&str; 20] =
++    ["x", "y", "z", "mass", "vx", "vy", "vz", "grip", "hx", "hy", "bears", "spot", "px", "py", "pz", "give", "stiff", "FIXED", "FORCE", "SPEED"];
+ fn main() {
+     let gpu = Gpu::new();
+     let mut p = Params::new(192, 64, 0.1);
+@@ -17,6 +17,7 @@
+             w
+         })
+         .collect();
++    let mut old = [0u32; 12];
+     let mut parted = [false; 12];
+     for step in 1..=450 {
+         let now: Vec<[u32; 20]> = worlds
+@@ -26,10 +27,12 @@
+                 bytemuck::cast(w.things(&gpu)[0])
+             })
+             .collect();
++        // Has the fixed sum changed since the step before?
++        for i in 0..12 { if step > 2 && now[i][17] != old[i] { println!("FIXED SUM changed in world {i}"); } old[i] = now[i][17]; }
+         for i in 1..12 {
+             if !parted[i] && now[i] != now[0] {
+                 parted[i] = true;
+-                let off: Vec<_> = (0..17)
++                let off: Vec<_> = (0..20)
+                     .filter(|&k| now[i][k] != now[0][k])
+                     .map(|k| (NAMES[k], now[i][k] as i64 - now[0][k] as i64))
+                     .collect();

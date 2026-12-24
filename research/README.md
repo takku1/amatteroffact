@@ -6,7 +6,7 @@ Experiments on writing matter down in other ways. **The engine in `src/matter` d
 
 ## Run it
 
-Everything runs on the processor, except `storage` and `steps`, which need a GPU and use the engine as it is. Run from the folder named.
+Everything runs on the processor, except `storage` and `steps`, which need a GPU. `steps` uses the engine as it is. Run from the folder named.
 
 | Command | Folder | Shows | Must hold | Time |
 |---|---|---|---|---|
@@ -24,11 +24,14 @@ Everything runs on the processor, except `storage` and `steps`, which need a GPU
 | `py -3 intervals.py` | `intervals` | Pieces with gaps: tunnels, splits, joins | Units exact | 25 s |
 | `py -3 filled-passages.py` | `intervals` | Pressure in full passages, one line of cells | Units exact, nothing above the roof | 10 s |
 | `cargo run --release` | `storage` | Five ways to store matter on a GPU | Same end state | 1 min |
-| `cargo run --release --bin books -- 16 1 0.1 4` | `steps` | Energy that each GPU pass gives or takes, under a block | `press` gives none; it does | 1 min |
+| `cargo run --release --bin books -- 16 1 0.1 4` | `steps` | Energy that each GPU pass gives or takes, under a block | – | 1 min |
+| `… --bin causes -- block 16 1 3`, or `wave 2 1 2` | `steps` | The same energy by cause: pressure, carrying, rubbing, contact, height | Pressure pays for height | 30 s |
+| `… --bin cost` | `steps` | GPU time of a step with ever fewer tiles awake, and of one pressure sweep | – | 10 s |
+| `cargo run --release` | `water` | Ways to step water: one step, by tile, implicit, against exact answers | Units exact, a lake at rest stays | 20 s |
 | `cargo run --release --bin load` | `steps` | Does ground under a block come to rest, at three time steps | It should; at 1/120 s it does not | 1 min |
 | `cargo run --release --bin repeat` | `steps` | Twelve equal worlds side by side. Start three or four at once | No world parts; some do | 15 s |
 
-`steps/attempts` holds changes to the engine that were tried and rejected, as patches.
+`steps/attempts` holds changes to the engine as patches: `first-touch` was tried and rejected; `record-sums` and `larger-steps` are only for measuring. `steps/compare.py <folder>` compares scenes run with `larger-steps`. **Build `steps` from a clean copy of a commit** if someone is working on the engine: it uses the engine as it lies in the folder.
 
 Times are for 32 threads. Output is in each `results` folder, from 23 December 2026. **No output is stored for `converge`, `adaptive` and `first`:** their figures in doc 09 come from earlier versions of this code and have not been run again since the clean-up. Nothing is random except where a fixed seed is set.
 

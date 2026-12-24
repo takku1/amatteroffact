@@ -1,0 +1,34 @@
+Same program, 16 runs each, two of each kind at a time. Known: the shader as it is. New: one constant differs in every run, so the driver has never seen it.
+FORCE = forces and speed before contact, SPEED = what the loose matter took.
+Known11 worlds parted: 10 world 2 parted at step 153, by these last places: [("FORCE", 697737346)]
+Known12 worlds parted: 11 world 1 parted at step 137, by these last places: [("FORCE", -1208572347)]
+Known21 worlds parted: 10 world 11 parted at step 287, by these last places: [("vy", -3), ("SPEED", 50332857)]
+Known22 worlds parted: 11 world 1 parted at step 134, by these last places: [("FORCE", -1784936783)]
+Known31 worlds parted: 11 world 7 parted at step 137, by these last places: [("FORCE", -1208572347)]
+Known32 worlds parted: 0 
+Known41 worlds parted: 11 world 7 parted at step 121, by these last places: [("FORCE", -849510029)]
+Known42 worlds parted: 2 world 10 parted at step 138, by these last places: [("FORCE", -2633823181)]
+Known51 worlds parted: 6 world 4 parted at step 159, by these last places: [("FORCE", 736312325)]
+Known52 worlds parted: 11 world 1 parted at step 134, by these last places: [("FORCE", 1784936783)]
+Known61 worlds parted: 10 world 9 parted at step 287, by these last places: [("vy", 3), ("SPEED", -50332857)]
+Known62 worlds parted: 6 world 3 parted at step 263, by these last places: [("vy", 1), ("FORCE", 437766609)]
+Known71 worlds parted: 7 world 7 parted at step 134, by these last places: [("FORCE", -1784936783)]
+Known72 worlds parted: 11 world 5 parted at step 134, by these last places: [("FORCE", 1784936783)]
+Known81 worlds parted: 9 world 3 parted at step 134, by these last places: [("FORCE", 1784936783)]
+Known82 worlds parted: 4 world 1 parted at step 121, by these last places: [("FORCE", -849510029)]
+New11 worlds parted: 0 
+New12 worlds parted: 1 world 1 parted at step 195, by these last places: [("vx", -1), ("vy", 1), ("FORCE", -446465880), ("SPEED", -2180225229)]
+New21 worlds parted: 0 
+New22 worlds parted: 0 
+New31 worlds parted: 0 
+New32 worlds parted: 11 world 1 parted at step 185, by these last places: [("FORCE", -359369137)]
+New41 worlds parted: 0 
+New42 worlds parted: 0 
+New51 worlds parted: 0 
+New52 worlds parted: 0 
+New61 worlds parted: 0 
+New62 worlds parted: 0 
+New71 worlds parted: 0 
+New72 worlds parted: 0 
+New81 worlds parted: 0 
+New82 worlds parted: 0 

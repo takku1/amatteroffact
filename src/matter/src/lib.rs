@@ -500,6 +500,11 @@ impl World {
         let own: Vec<Vec<u32>> = (0..2).map(|j| (0..n as u32 / 256).map(|t| t * 2 + j).collect()).collect();
         self.records::<2>(gpu, 0, 0, &own).into_iter().zip(self.records::<6>(gpu, 0, 2 * n, &of_pages(&pages, 0..6))).map(|([rock, kind], h)| Column { rock, h, kind: kind as u32 & 3 }).collect()
     }
+    /// Weight of solid things standing on each column, kg/m2, as the last step left it.
+    pub fn loads(&self, gpu: &Gpu) -> Vec<f32> {
+        let n = self.params.size[0] * self.params.size[1]; let own = vec![(0..n / 256).map(|t| t * 2 + 1).collect()];
+        self.records::<1>(gpu, 0, 0, &own).into_iter().map(|[kind]| (kind as u32 >> 2) as f32 * 0.25).collect()
+    }
     /// What each column holds besides its layers. Index with `HOT` to `BOND`.
     pub fn held(&self, gpu: &Gpu) -> Vec<[i32; 9]> { let pages: Vec<u32> = gpu.read(&self.buffers[12]); self.records(gpu, 1, 0, &of_pages(&pages, 6..15)) }
     /// Face speeds, m/s: `[right, lower][layer]`.

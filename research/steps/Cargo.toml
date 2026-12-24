@@ -7,3 +7,4 @@ description = "Research: does the engine give the same answer twice, and with a 
 [dependencies]
 matter = { path = "../../src/matter" }
 bytemuck = "1.21"
+wgpu = "24.0"

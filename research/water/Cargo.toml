@@ -1,0 +1,7 @@
+[package]
+name = "water"
+version = "0.1.0"
+edition = "2021"
+description = "Research: ways to step water through time. One line of cells with the engine's own scheme, on the processor."
+
+[dependencies]

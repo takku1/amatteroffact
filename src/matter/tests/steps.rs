@@ -12,6 +12,7 @@ fn pass_by_pass_is_the_same_step() {
     let gpu = Gpu::new(); let (a, b) = (block(&gpu, 2.0), block(&gpu, 2.0)); let mut names = vec![];
     a.run(&gpu, &[], &[], 40); for _ in 0..40 { names.clear(); b.step_by_step(&gpu, |n| names.push(n.to_string())); }
     assert!(["press", "drive", "friction", "commit"].iter().all(|n| names.iter().any(|m| m == n)));
+    let (on, bears) = (a.loads(&gpu).iter().sum::<f32>() * 0.01 * a.params.g, a.things(&gpu)[0].bears); assert!(bears > 0.0 && (on - bears).abs() < 0.01 * bears, "{on} N on the ground, {bears} N carried");
     assert_eq!(bytemuck::cast_slice::<_, u8>(&a.columns(&gpu)), bytemuck::cast_slice::<_, u8>(&b.columns(&gpu)));
 }
 

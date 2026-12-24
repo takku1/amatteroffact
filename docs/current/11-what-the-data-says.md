@@ -60,7 +60,7 @@ At a quarter step the ground is calm, yet a block still ends 269 m up in 58, and
 Twelve identical worlds with one crate on snow, stepped side by side:
 
 - **They part by 1 to 3 in the last place of the crate's sideways speed.** The heights, slopes, grips and flows that go into it are the same bits, and so is the summed force.
-- **So a race in reading the ground is unlikely,** and stronger barriers did not help: 9 of 11 worlds still parted.
+- **So a race in reading the ground is unlikely,** and stronger barriers did not help: 9 of 11 worlds still parted. **Newer:** it mostly happens with shaders the graphics driver already knows ([12](12-time-steps.md#runs-that-part-in-the-last-digit)).
 - **It mostly shows when several programs share the GPU.** Why the arithmetic then rounds differently is not known. I first suspected the driver swapping in a newly optimised shader. Four fresh shaders gave no sign of it.
 - **Rounding helped:** 0 of 132 worlds parted, against 8 of 132 without. Those 8 may be only a few separate events, so this needs a longer test.
 - **It also means** a crash or a throw can differ between runs without anything else being wrong.
