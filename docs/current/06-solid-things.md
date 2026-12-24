@@ -56,14 +56,14 @@ A box 0.3 m wide, on half a metre of each (lava 0.8 m):
 Found by the [atlas of experiments](experiments/README.md), none fixed yet:
 
 - **Things get thrown** when the ground under them gives way: off loose snow (59), sand past its limit (46, 58) and thawing ice (09).
-- **Walls that are not walls.** Soft ground (12) or steep rock (60) that is 0.6 of a cell higher next door stops a thing dead.
+- **Walls that are not walls:** mended for loose ground and rock slopes ([23](23-a-body-in-matter.md)). A rock ledge of 0.6 of a cell still stops a thing.
 - **Runs do not always repeat** once things press on moving ground (05, 08, 09, 13, 47, 61). With stronger barriers in `press`, two of three scenes repeated six times out of six and the third did not, so a race there is likely part of it, not all.
 
 ## Not built yet
 
 - **Things do not turn or tilt,** and do not feel each other.
-- **Nothing covers a thing.** One that sinks under water leaves a hole above it, so diving does not work. Floating and wading do.
-- **Walking and swimming** need legs and arms: a controller that sets `push`. The ground's side of it is here.
+- **Loose ground cannot cover a thing.** Water, mud and lava can, if it has a height (`tall`): it floats, dives and gets stuck ([23](23-a-body-in-matter.md)).
+- **Walking and swimming** need a controller that sets `stride`, the speed that feet or strokes try to go at. The grip it gets is here.
 - **Digging** works as pressing, pushing and chipping. Lifting a spadeful out still means an edit list.
 - **Suction** when pulling a foot out of mud is missing. For quicksand it is large: about 10,000 N at 1 cm/s ([Khaldoun and others, 2005](https://www.nature.com/doifinder/10.1038/437635a), read in summary).
 - **Snow is pushed aside, not packed down,** and dry pits close too far. Prints in both are too weak.

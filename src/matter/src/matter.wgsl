@@ -44,7 +44,7 @@ struct Params {
 struct Cell { rock: i32, h: array<i32, 6>, kind: u32 }
 /// A solid thing, such as a foot, a crate or a pick: a box that keeps its shape. `z` is the height of its underside above
 /// the floor of the tile under its middle. `push` is the force from whoever moves it, N.
-struct Thing { at: vec2<f32>, z: i32, mass: f32, speed: vec3<f32>, grip: f32, half: vec2<f32>, bears: f32, spot: u32, push: vec3<f32>, give: f32, stiff: f32 }
+struct Thing { at: vec2<f32>, z: i32, mass: f32, speed: vec3<f32>, grip: f32, half: vec2<f32>, bears: f32, spot: u32, push: vec3<f32>, give: f32, stiff: f32, tall: f32, stride: vec2<f32> }
 struct Faces { x: array<f32, 6>, y: array<f32, 6> }
 struct Moves { x: array<i32, 6>, y: array<i32, 6> }
 struct Freight { x: array<i32, 7>, y: array<i32, 7> }   // what those moves carry; only meaningful where something moved
@@ -908,23 +908,27 @@ fn commit(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: 
 
 // ---- solid things ----
 
-// A thing is weight on top of the columns under it, and nothing more. Whether it stands, sinks or floats is left to the
+// A thing with a height (`tall`) takes up room in whatever flows, and that carries, drags and holds it. One without is weight on
+// top of the columns under it, and nothing more. Then whether it stands, sinks or floats is left to the
 // motion law: matter that cannot hold the weight is squeezed out from under it, and water leaves until it floats.
 
 const REACH = 16u;                  // a thing and one cell around it must fit in this many cells
 /// One column under or beside a thing: height above its underside, depth over density of what lies on the rock, whether
 /// that is moving, the most it can press back (Pa), the area it bears on, its slope, whether it keeps a shape of its own, and
 /// how well the thing touches it, 0 to 1.
-struct Prop { top: f32, soft: f32, flows: f32, most: f32, area: f32, slope: vec2<f32>, firm: f32, touch: f32 }
+struct Prop { top: f32, soft: f32, flows: f32, most: f32, area: f32, slope: vec2<f32>, firm: f32, touch: f32, wet: f32, stream: vec2<f32>, sea: vec2<f32>, lifts: f32, grabs: vec2<f32> }
 /// How it holds sideways: friction, stickiness (Pa), viscous drag (Pa s/m) and density if it is a liquid.
 struct Hold { mu: f32, stick: f32, thick: f32, liquid: f32, mass: vec2<f32>, flow: vec2<f32> }
 var<workgroup> props: array<Prop, 256>;
 var<workgroup> holds: array<Hold, 256>;
+var<workgroup> seas: array<vec2<f32>, 256>;  // surface of what flows round a body, and how much it counts
+var<workgroup> level: f32;                    // the surface it lies in
 var<workgroup> wall: array<atomic<u32>, 4>;   // is there a step too high to ride over: right, left, down, up
 var<workgroup> bedrocks: array<i32, 256>;   // rock level under each thread's cell, for the unilateral floor
 var<workgroup> fall_to: f32;                  // vertical speed after the step
 var<workgroup> spring: vec3<f32>;             // stiffness, damping (both Pa/m), and sag after the last step
 var<workgroup> ease_off: f32;                 // how far the spring was let out this step
+var<workgroup> surge: vec2<f32>;              // change of speed of the water it swims in
 var<workgroup> kick: vec2<f32>;               // change of speed of the loose matter it stands on
 var<workgroup> blow: f32;                     // energy spent on bare rock by a sudden stop, J/m2
 
@@ -956,6 +960,25 @@ fn met(w: vec2<f32>, m: f32, hold: f32, drag: f32) -> vec2<f32> {
     return w / size * (hold + drag * (size - hold) / (m + drag));
 }
 
+/// Matter that a body can be in rather than on: it has no friction of its own and is not frozen.
+fn flows(k: u32, s: Cell, q: array<i32, 9>) -> bool { return k < SNOW && p.mats[k].mu == 0.0 && !(k == WATER && strength(WATER, s, q) > 0.0); }
+/// Snow on water floats while it weighs less than the water that would take its place. Then it holds a body by its strength, not
+/// as ground does.
+fn snow_afloat(s: Cell, q: array<i32, 9>) -> bool {
+    return s.h[SNOW] > FILM && s.h[WATER] > FILM && flows(WATER, s, q) && p.mats[SNOW].rho * f32(s.h[SNOW]) < p.mats[WATER].rho * f32(s.h[WATER]);
+}
+fn bare_of(c: vec2<i32>, first: vec2<i32>, last: vec2<i32>, mid: vec2<i32>, rock: i32, b: Thing) -> f32 {
+    let o = vec2(select(0, select(1, -1, c.x < first.x), c.x < first.x || c.x > last.x), select(0, select(1, -1, c.y < first.y), c.y < first.y || c.y > last.y));
+    return f32(rock - b.z) * UNIT - b.give - goes_on(c, o, mid).y;
+}
+/// How far the ground goes on rising past `c` in direction `o`, m: the smaller of the steps before and after it. A slope goes
+/// on, a ledge does not. x for all solid ground, y for rock alone.
+fn goes_on(c: vec2<i32>, o: vec2<i32>, mid: vec2<i32>) -> vec2<f32> {
+    if !inside(c - o) || !inside(c + o) { return vec2(0.0); }
+    let a = near(c - o, mid); let b = near(c, mid); let e = near(c + o, mid);
+    return UNIT * vec2(f32(max(min(solid_top(b) - solid_top(a), solid_top(e) - solid_top(b)), 0)), f32(max(min(b.rock - a.rock, e.rock - b.rock), 0)));
+}
+
 @compute @workgroup_size(16, 16)
 fn press(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: vec3<u32>, @builtin(local_invocation_index) j: u32) {
     if awake.paused == 1u { return; }
@@ -963,18 +986,31 @@ fn press(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: v
     let mid = clamp(vec2<i32>(b.at / p.dx), vec2(0), vec2<i32>(p.size) - 1);
     // Take last step's weight away before putting down this step's.
     let was = vec2<i32>(vec2(b.spot & 65535u, b.spot >> 16u) + l.xy);
+    // A body with a height lies in what flows round it. The surface there is that of the ring of columns just outside it, where it
+    // presses on nothing; if there is none, that of the columns under it, with the room it takes, which they keep as load.
+    if b.tall > 0.0 {
+        let f = vec2<i32>(floor((b.at - b.half) / p.dx)); let e = vec2<i32>(ceil((b.at + b.half) / p.dx)) - 1; let c = f - 1 + vec2<i32>(l.xy); seas[j] = vec2(0.0);
+        if inside(c) && all(c <= e + 1) {
+            let s = near(c, mid); let q = held_at(c); var k = N; for (var i = 0u; i < N; i++) { if s.h[i] > FILM { k = i; } }
+            let own = all(c >= f) && all(c <= e);
+            if k < N && (flows(k, s, q) || snow_afloat(s, q)) { seas[j] = vec2(f32(top(s)) * UNIT + select(0.0, stood(s) / p.mats[k].rho, own), select(1.0, 1e-6, own)); }
+        }
+        workgroupBarrier();
+        if j == 0u { var a = vec2(0.0); for (var i = 0u; i < 256u; i++) { a += vec2(seas[i].x * seas[i].y, seas[i].y); } level = a.x / max(a.y, 1e-12); }
+    }
+    storageBarrier(); workgroupBarrier();
     var before = 0u;
     if inside(was) { let i = kind_of(was); before = bitcast<u32>(stock[i]) >> 2u; stock[i] &= 3; }
     storageBarrier();
     // Cells whose middle lies under it, or the nearest one if it is smaller than a cell. Its weight always rests on its true area.
     let lo = vec2<i32>(ceil((b.at - b.half) / p.dx - 0.5)); let hi = max(vec2<i32>(ceil((b.at + b.half) / p.dx - 0.5)) - 1, lo);
-    var first = lo; var last = hi;
-    for (var i = 0u; i < 2u; i++) { if 2.0 * b.half[i] < p.dx { first[i] = mid[i]; last[i] = mid[i]; } }
+    var first = lo; var last = hi; if b.tall > 0.0 { first = vec2<i32>(floor((b.at - b.half) / p.dx)); last = max(vec2<i32>(ceil((b.at + b.half) / p.dx)) - 1, first); }
+    for (var i = 0u; i < 2u; i++) { if 2.0 * b.half[i] < p.dx && b.tall == 0.0 { first[i] = mid[i]; last[i] = mid[i]; } }
     let c = first - 1 + vec2<i32>(l.xy);
     let whole_area = 4.0 * b.half.x * b.half.y; let count = f32((last.x - first.x + 1) * (last.y - first.y + 1));
     let mine = there && inside(c) && all(c >= first) && all(c <= last);
-    var a = Prop(-1e6, 0.0, 0.0, 0.0, 0.0, vec2(0.0), 0.0, 1.0); var h = Hold();
-    var s = Cell(); var k = N; let slab = b.mass * p.g / whole_area;
+    var a = Prop(-1e6, 0.0, 0.0, 0.0, 0.0, vec2(0.0), 0.0, 1.0, 0.0, vec2(0.0), vec2(0.0), 0.0, vec2(0.0)); var h = Hold();
+    var s = Cell(); var k = N; var swims = 0u; let slab = b.mass * p.g / whole_area;
     if l.x == 0u && l.y < 4u { atomicStore(&wall[l.y], 0u); }
     workgroupBarrier();
     if inside(c) {
@@ -985,9 +1021,32 @@ fn press(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: v
         // A point narrower than a cell goes through a skin of grains thinner than itself, such as its own chips.
         if pored(k) && 2.0 * max(b.half.x, b.half.y) < p.dx && deep < min(b.half.x, b.half.y) { k = N; }
         let ice = k == WATER && strength(WATER, s, q) > 0.0;
-        a.top = f32(top(s) - b.z) * UNIT;
+        let dives = b.tall > 0.0 && k < N && (flows(k, s, q) || snow_afloat(s, q)); var ground = top(s);
+        if dives {
+            let over = max(min(b.at + b.half, vec2<f32>(c + 1) * p.dx) - max(b.at - b.half, vec2<f32>(c) * p.dx), vec2(0.0)); let base = over.x * over.y;
+            let under = f32(b.z) * UNIT + b.give; let wide = b.half.x + b.half.y; let part = base / whole_area;
+            let v = vel_at(c); let w = vel_at(c - vec2(1, 0)); let n = vel_at(c - vec2(0, 1)); let runs = tiles[tile_of(c)].stamp == awake.clock;
+            let e = c + vec2(1, 0); let d = c + vec2(0, 1); var i = k;
+            loop {
+                let m = p.mats[i]; let up = select(f32(ground) * UNIT, max(level - f32(top(s) - ground) * UNIT, f32(ground - s.h[i]) * UNIT), i == k || (i == WATER && k == SNOW)); ground -= s.h[i];
+                let long = max(min(up, under + b.tall) - max(f32(ground) * UNIT, under), 0.0);
+                if long > 0.0 && base > 0.0 {
+                    swims |= 1u << i;
+                    let mass = m.rho * base * long; let run = 0.5 * vec2(v.x[i] + w.x[i], v.y[i] + n.y[i]);
+                    a.wet += base * long; a.lifts += mass; a.stream += mass * run;
+                    // Strength and thickness: 5.14 times under a base (Prandtl), 9 times against a side (Broms), and along its skin.
+                    let holds = m.yield_pa + strength(i, s, q) + m.eta * length(b.speed - vec3(b.stride + run, 0.0)) / wide;
+                    a.grabs += holds * vec2(9.0 * wide * long * part, 4.0 * wide * long * part + select(0.0, 5.14 * base, f32(ground) * UNIT <= under));
+                    let unit = 0.5 * m.rho * UNIT * p.dx * p.dx;
+                    if runs { if inside(e) { a.sea.x += unit * f32(s.h[i] + layer_at(e, i)); } if inside(d) { a.sea.y += unit * f32(s.h[i] + layer_at(d, i)); } }
+                }
+                if i == 0u || !flows(i - 1u, s, q) { break; } i -= 1u;
+            }
+            k = N; for (var i = 0u; i < SNOW; i++) { if s.h[i] > FILM && !flows(i, s, q) { k = i; } }
+        }
+        a.top = f32(ground - b.z) * UNIT;
         if k < N {
-            a.soft = deep / p.mats[k].rho;
+            a.soft = (deep - f32(top(s) - ground) * UNIT) / p.mats[k].rho;
             let v = vel_at(c); let w = vel_at(c - vec2(1, 0)); let n = vel_at(c - vec2(0, 1));
             a.flows = f32(max(max(abs(v.x[k]), abs(v.y[k])), max(abs(w.x[k]), abs(n.y[k]))) > UNIT * f32(p.rest.z));
         }
@@ -1012,16 +1071,29 @@ fn press(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: v
             // this exactly the push that the motion law gives the matter. A step in the rock is not a slope, and a steep side of
             // loose ground leans on it no harder than a slope it can keep.
             for (var i = 0u; i < 2u; i++) {
-                var o = vec2(0); o[i] = 1; var z = vec2(top(s));
+                var o = vec2(0); o[i] = 1; var z = vec2(ground);
                 for (var e = 0u; e < 2u; e++) {
                     let d = c + select(-o, o, e == 1u); if !inside(d) { continue; }
-                    let t = near(d, mid); let most = i32(0.6 * p.dx / UNIT); let step = solid_top(t) - solid_top(s) + t.h[SNOW] - s.h[SNOW];
+                    let t = near(d, mid); let most = i32(0.6 * p.dx / UNIT); let far = c + select(o, -o, e == 1u); var bend = 0; if inside(far) { bend = t.rock + near(far, mid).rock - 2 * s.rock; } let step = solid_top(t) - solid_top(s) + t.h[SNOW] - s.h[SNOW];
                     if abs(t.rock - s.rock) < most && abs(step) > most { limited(STEEP, f32(abs(step) - most)); }
-                    if abs(t.rock - s.rock) < most { z[e] = top(t) - step + clamp(step, -most, most); }
+                    if abs(t.rock - s.rock) >= most && inside(far) && abs(bend) < most { z[e] = select(top(t), solid_top(t), dives); } // steep, but it goes on: a slope
+                    if abs(t.rock - s.rock) < most { z[e] = select(top(t) - step, ground, dives) + clamp(step, -most, most); }
                 }
                 a.slope[i] = f32(z.y - z.x) * UNIT / (2.0 * p.dx);
             }
-        } else if all(c <= last + 1) && f32(solid_top(s) - b.z) * UNIT > 0.6 * p.dx {
+        } else if all(c <= last + 1) {
+            let o = vec2(select(0, select(1, -1, c.x < first.x), c.x < first.x || c.x > last.x), select(0, select(1, -1, c.y < first.y), c.y < first.y || c.y > last.y)); let on_top = goes_on(c, o, mid);
+            // Loose ground beside it bears up to what it can sideways (Rankine), from nothing as it is no higher than the thing.
+            let up = f32(solid_top(s) - b.z) * UNIT - b.give - on_top.x; let bare = f32(s.rock - b.z) * UNIT - b.give - on_top.y;
+            var w = 0.0; var mu = 0.0; var weak = 0.0; let q = held_at(c);
+            for (var i = 0u; i < 4u; i++) { let m = p.mats[i].rho * f32(s.h[i]); w += m; mu += m * p.mats[i].mu; weak += f32(s.h[i]) * (p.mats[i].yield_pa + strength(i, s, q)); }
+            let high = min(max(up, 0.0), f32(solid_top(s) - s.rock) * UNIT); let thick = max(f32(solid_top(s) - s.rock), 1.0);
+            mu = mu / max(w, 1e-9); let root = mu + sqrt(1.0 + mu * mu);
+            a.firm = 0.0; a.soft = 0.0; if k < N { a.soft = f32(top(s) - s.rock) * UNIT / p.mats[k].rho; }
+            h.stick = (0.5 * w / thick * p.g * root * root * high * high + 2.0 * weak / thick * root * high) * p.dx;
+            h.mu = -1.0; if bare <= 0.6 * p.dx { if c.x > last.x || c.x < first.x { h.flow.x = select(-1.0, 1.0, c.x > last.x); } if c.y > last.y || c.y < first.y { h.flow.y = select(-1.0, 1.0, c.y > last.y); } }
+        }
+        if !mine && all(c <= last + 1) && bare_of(c, first, last, mid, s.rock, b) > 0.6 * p.dx {
             let row = c.y >= first.y && c.y <= last.y; let line = c.x >= first.x && c.x <= last.x;
             if row { atomicStore(&wall[select(1u, 0u, c.x > last.x)], 1u); }
             if line { atomicStore(&wall[select(3u, 2u, c.y > last.y)], 1u); }
@@ -1058,7 +1130,14 @@ fn press(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: v
         // not exist) from drop energy (which belongs in matter as compaction/splash, booked). Dissipation
         // must live in the matter response with a ledger entry, not in the body solve. See rest-lane.
         // Vertical: the one speed at which its weight, its push and the ground agree. More speed down always meets more resistance.
-        let free = b.speed.z + (b.push.z / b.mass - p.g) * p.dt;
+        // Water carries the part of it that is under water, and drags on it from every side (a blunt body, Cd about 1).
+        // The water it must take along counts as half its own volume.
+        var wet = 0.0; var lifts = 0.0; var stream = vec2(0.0); var grabs = vec2(0.0);
+        for (var i = 0u; i < 256u; i++) { wet += props[i].wet; lifts += props[i].lifts; stream += props[i].stream; grabs += props[i].grabs; }
+        stream /= max(lifts, 1e-9); let heavy = b.mass + 0.5 * lifts; let thick_of = lifts / max(whole_area * b.tall, 1e-9);
+        var free = b.speed.z + (b.push.z - b.mass * p.g + p.g * lifts) / heavy * p.dt;
+        free = sign(free) * max(abs(free) - grabs.y / heavy * p.dt, 0.0);
+        free /= 1.0 + 0.5 * whole_area * min(4.0 * thick_of, lifts / max(wet, 1e-9)) * abs(b.speed.z) / heavy * p.dt;
         var low = free; var high = free;
         for (var i = 0u; i < 256u; i++) { if props[i].area > 0.0 { high = max(high, props[i].top / p.dt); } }
         // Anchor brake: a dive puts the anchor through rock while the body rides high, and only the
@@ -1110,20 +1189,29 @@ fn press(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: v
             let holds_here = min(grip, h.mu * pa + h.stick) * a.area + select(0.0, h.stick * (a.area + 2.0 * side), h.liquid > 0.0);
             if min(h.mass.x, h.mass.y) > 0.0 {
                 hold += holds_here; mass += h.mass; flow += h.mass * h.flow;
-                drag += h.thick * a.area + 0.25 * h.liquid * side * length(b.speed.xy - h.flow);
+                drag += h.thick * a.area + 0.25 * h.liquid * side * length(b.speed.xy - b.stride - h.flow);
             } else { firm += select(holds_here, b.grip * pa * a.area, h.stick + h.mu == 0.0 && h.liquid == 0.0); }
         }
-        var v = b.speed.xy + force / b.mass * p.dt; kick = vec2(0.0);
+        var v = b.speed.xy + force / b.mass * p.dt; kick = vec2(0.0); surge = vec2(0.0);
         if min(mass.x, mass.y) > 0.0 {
             let m = 1.0 / (1.0 / b.mass + 1.0 / min(mass.x, mass.y));
-            let give = met((v - flow / mass) * m, m, hold * p.dt, drag * p.dt);
+            let give = met((v - b.stride - flow / mass) * m, m, hold * p.dt, drag * p.dt);
             v -= give / b.mass; kick = give / mass;
         }
-        v -= met(v * b.mass, b.mass, firm * p.dt, 0.0) / b.mass;
+        if wet > 0.0 { var sea = vec2(0.0); for (var i = 0u; i < 256u; i++) { sea += props[i].sea; } let was = v; let u = v - b.stride - stream; let c = 0.5 * (b.half.x + b.half.y) * b.tall * thick_of * length(u) / heavy * p.dt; v -= u * c / (1.0 + c);
+            let left = v - b.stride - stream; v -= left * min(grabs.x / heavy * p.dt / max(length(left), 1e-9), 1.0); surge = select(vec2(0.0), heavy * (was - v) / max(sea, vec2(1e-9)), sea > vec2(0.0)); }
+        v -= met((v - b.stride) * b.mass, b.mass, firm * p.dt, 0.0) / b.mass;
+        var side = vec4(0.0);
+        for (var i = 0u; i < 256u; i++) { let h = holds[i]; if h.mu != -1.0 || (h.flow.x != 0.0 && h.flow.y != 0.0) { continue; }
+            if h.flow.x > 0.0 { side.x += h.stick; } if h.flow.x < 0.0 { side.y += h.stick; } if h.flow.y > 0.0 { side.z += h.stick; } if h.flow.y < 0.0 { side.w += h.stick; } }
+        let against = vec2(select(side.y, side.x, v.x > 0.0), select(side.w, side.z, v.y > 0.0)) * p.dt / b.mass;
+        v = sign(v) * max(abs(v) - against, vec2(0.0));
         // A step too high to ride over stops it. It must be pushed or lifted over.
         if (v.x > 0.0 && atomicLoad(&wall[0]) == 1u && b.at.x + b.half.x + v.x * p.dt > (f32(last.x) + 1.5) * p.dx) || (v.x < 0.0 && atomicLoad(&wall[1]) == 1u && b.at.x - b.half.x + v.x * p.dt < (f32(first.x) - 0.5) * p.dx) { v.x = 0.0; }
         if (v.y > 0.0 && atomicLoad(&wall[2]) == 1u && b.at.y + b.half.y + v.y * p.dt > (f32(last.y) + 1.5) * p.dx) || (v.y < 0.0 && atomicLoad(&wall[3]) == 1u && b.at.y - b.half.y + v.y * p.dt < (f32(first.y) - 0.5) * p.dx) { v.y = 0.0; }
-        b.speed = vec3(v, high); b.bears = total; b.give = select(0.0, sag / max(total, 1e-9), total > 0.0);
+        // Ground that keeps its shape moves a thing out of itself, but it stands still, so it gives it no speed upwards.
+        var kept = 0.0; for (var i = 0u; i < 256u; i++) { if props[i].firm > 0.0 { kept += (presses(props[i], high * p.dt) + rock_bearing(b.z - bedrocks[i], spring.z, high * p.dt, slab, p.dx, props[i].most)) * props[i].area; } }
+        b.speed = vec3(v, select(high, min(high, max(free, 0.0)), kept > 0.5 * total)); b.bears = total; if total == 0.0 && b.tall > 0.0 { ease_off = b.give; } b.give = select(0.0, sag / max(total, 1e-9), total > 0.0);
         if b.give > 0.1 * p.dx { limited(SAGS, b.give / UNIT); }
         b.at = clamp(b.at + v * p.dt, b.half, vec2<f32>(p.size) * p.dx - b.half);
     }
@@ -1136,6 +1224,9 @@ fn press(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: v
             if sag > 0.0 && over > 0.0 { limited(SOFT_PUSH, over * a.area * p.dt); }
         }
         weight = min(u32(pa * a.area / (p.g * p.dx * p.dx) * 4.0 + 0.5), 0x3fffffffu);
+        if now.wet > 0.0 { weight = u32(now.lifts / (p.dx * p.dx) * 4.0 + 0.5); 
+            for (var e = 0u; e < SNOW; e++) { let i = pages[tile_of(c) * 32u + e] * 512u; if i == 0u || !on(swims, e) { continue; }
+                if now.sea.x > 0.0 { vel[i + spot(c)] += surge.x; } if now.sea.y > 0.0 { vel[i + 256u + spot(c)] += surge.y; } } }
         stock[kind_of(c)] |= bitcast<i32>(weight << 2u);
         if h.mass.x > 0.0 { let i = pages[tile_of(c) * 32u + k] * 512u; if i != 0u { vel[i + spot(c)] += kick.x; } }
         if h.mass.y > 0.0 { let i = pages[tile_of(c) * 32u + k] * 512u; if i != 0u { vel[i + 256u + spot(c)] += kick.y; } }

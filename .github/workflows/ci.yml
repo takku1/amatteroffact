@@ -55,6 +55,8 @@ jobs:
         run: cd src/matter && cargo test --release --test room
       - name: things
         run: cd src/matter && cargo test --release --test things
+      - name: bodies
+        run: cd src/matter && cargo test --release --test bodies
       - name: steps
         run: cd src/matter && cargo test --release --test steps
       - name: asking
@@ -68,6 +70,9 @@ jobs:
       - name: known fault, thin lava on mud follows the grid (informational, does not block)
         continue-on-error: true
         run: cd src/matter && cargo test --release --test physics a_thin_skin -- --ignored --nocapture
+      - name: known fault, the bed lets go of a body late (informational, does not block)
+        continue-on-error: true
+        run: cd src/matter && cargo test --release --test bodies the_bed_lets_go_late -- --ignored --nocapture
       - name: tracked launch regression (informational, does not block)
         continue-on-error: true
         run: cd src/matter && cargo test --release --test things resting_crate -- --ignored --nocapture

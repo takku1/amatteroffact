@@ -42,15 +42,9 @@ A block of sand, 4 m wide and 2 m high, falls apart. Share of it that ends elsew
 
 Only the first was traced.
 
-### A crate that hung on rounding dust
+### A crate that stopped at a crumb
 
-The crate stands on sand alone, where the corrections should change nothing. Yet in 12 starts, micrometres apart, it now goes 1.6 to 3.6 m, and in 46 earlier runs it always stayed at 0.1 m.
-
-- The old way of adding up left a load of a few tenths of a gram per square metre where there is none. The new way gives zero.
-- **In the old engine, dropping only loads below 10 g/m² gives 1.9 to 3.0 m as well.** Nothing else was changed.
-- Adding a small steady hold instead of the dust does not bring 0.1 m back, so how dust turns into metres is not known.
-
-**So neither number can be trusted. The contact makes a 4 t crate depend on grams.** This is a fault of its own, apart from runs that do not repeat ([STATUS](../STATUS.md)), and any scene with heavy things in moving water shares it.
+**Traced and mended since ([23](23-a-body-in-matter.md)).** The cause first given here, rounding dust, was only the trigger. The contact treated any step over 0.15 m as a wall, sand as well as rock, and measured it from an inner height. A crate in the wave was stopped dead about 120 times a second, so a grain more or less decided where it ended.
 
 ## The cure: layers that belong to nobody
 

@@ -194,10 +194,15 @@ pub struct Thing {
     pub push: [f32; 3],
     pub give: f32,
     pub stiff: f32,
-    pub _pad: [f32; 3],
+    /// Its height, m. With one it takes up room in water, mud and lava: it floats, dives and is held by them. 0: it only lies on top.
+    pub tall: f32,
+    /// Speed its feet or strokes try to go at, m/s. The ground or water gives what grip it has, and is pushed back as hard.
+    pub stride: [f32; 2],
 }
 impl Thing {
     pub fn new(at: [f32; 2], z: f64, size: [f32; 2], mass: f32) -> Self { Thing { at, z: units(z), mass, grip: 0.8, half: size.map(|s| s / 2.0), ..Default::default() } }
+    /// The same, so high, m: it takes up room in what flows.
+    pub fn tall(mut self, m: f32) -> Self { self.tall = m; self }
     /// Height of the underside above its tile's floor, m, without the small sag of the contact spring.
     pub fn height(&self) -> f64 { metres(self.z) + self.give as f64 }
 }

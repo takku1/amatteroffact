@@ -223,7 +223,7 @@ The same sand stored in each of the three places, dry and soaked, ends 0 µm apa
 | Ice thaws | three things bob out of step with before, by millimetres; same end | Not traced |
 | Snowmelt | 14 → 15 m³ dried up | Last digit of a rounded number |
 
-**The 4 t crate is not a matter of the new numbers.** Its start was moved by 0 to 64 µm, 17 runs with each version. Before the change it went 0.4 to 2.1 m, after it 0.4 to 0.9 m, and one start repeated exactly gave both 0.4 and 0.9 m. So the scene decides nothing about that crate. **It is a weakness of the contact:** a wave that nearly moves 4 t is a close call, but identical starts should give identical ends. The *other* 4 t crate turned out to hang on rounding dust ([19](19-partitions.md#a-crate-that-hung-on-rounding-dust)).
+**The 4 t crate is not a matter of the new numbers.** Its start was moved by 0 to 64 µm, 17 runs with each version. Before the change it went 0.4 to 2.1 m, after it 0.4 to 0.9 m, and one start repeated exactly gave both 0.4 and 0.9 m. So the scene decides nothing about that crate. **It is a weakness of the contact:** a wave that nearly moves 4 t is a close call, but identical starts should give identical ends. The *other* 4 t crate was stopped by crumbs of sand, a fault of the contact since mended ([23](23-a-body-in-matter.md)).
 
 **Still fixed in the code:**
 

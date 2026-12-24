@@ -1,0 +1,8 @@
+The same light block (500 kg/m3) with its middle 1.2 m deep in 2 m of matter, let go. Height of its middle, m
+  matter     0 s    1 s    2 s    4 s    6 s
+  water      0.80   1.18   1.80   1.93   1.88
+  mercury    0.80   1.36   1.66   1.71   1.71
+  oil        0.80   1.12   1.70   1.92   1.87
+  honey      0.80   1.33   1.99   2.00   1.96
+  mud        0.80   0.94   1.15   1.51   1.56
+  clay       0.80   0.80   0.79   0.79   0.79

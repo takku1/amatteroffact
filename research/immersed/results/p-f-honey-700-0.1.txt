@@ -1,0 +1,1 @@
+  honey        700 cell 0.100  ends  0.301  exact  0.240

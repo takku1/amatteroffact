@@ -1,0 +1,6 @@
+A block (1000 kg/m3) lies on 0.5 m of matter; a pile of the same matter 2 m high beside it is let go. After 5 s:
+  matter   block moved m   its middle m   matter over it m   then pulled up with twice its weight for 1 s: rises m
+  water          0.68           1.07             0.15                       3.42
+  mud           -0.03           1.43             0.00                       3.00
+  sand           0.08           0.66             0.73                      -0.00
+(195 s)
