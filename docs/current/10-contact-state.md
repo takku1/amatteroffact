@@ -166,3 +166,31 @@ instead of another forcing rule. Verify against avalanche and sandcastle scenes 
 4. Narrow-vs-wide print physics: which displacement field matches damp-sand bearing behavior.
 5. Implicit spring coupling / bearing-capacity limit for heavy bodies (P2 press-race work should cover the
    same code; do both together, measuring p95/p99 GPU time against the baseline).
+
+## Candidate verdict (tested, NOT landed — shader reverted to pristine, suite 10+1 green)
+
+Tested all of prediction 1–2 plus an overlap backstop, then reverted. Spec: plane-touch
+(`touch = 1 − |top − z − give|/reach`, `reach = 0.5dx + |vz|dt`) + Courant clamp
+(`high` clamped to ±0.5dx/dt after the bisection, matching the matter face-speed caps) + overlap backstop
+(if plane-touch engages <1% of the footprint while a surface sits above the underside plane, the overlap
+is contact — "no interpenetration without contact"; silent whenever the plane rule engages).
+
+- **Falsified: `give` clamp** (`give` to [0, 10dx]). The plane references last step's `give`; clamping it
+  saturates the plane while the body keeps moving → mismatch → blindness → 980 cm sink. Removed.
+- **exp10 (light crate, sintered): RESTS.** Settles buried on rock (height 1.023, vz → 0, bears = weight
+  exactly, snow infills around it). Worst excursion min z −2.34, no launch (was −7.1 + 4.3 m launch).
+  Blindness spiral fixed for light bodies; residual: 3 m dive-and-emergence transient, still too deep.
+- **exp7 (3000 kg plate): NOT fixed.** Bottoms out at z −9.1 around t 2.6 (decelerating −6 → 0, height steady
+  at 1.10), then rebounds at the +6 clamp. Slow catch + clamped rebound = still a hop. Soft-spring
+  overshoot needs bearing-capacity/floor semantics (prediction 5), not engagement.
+- **Footprints: press phase identical (39–40 cm), retention still red** (−0.08 mound vs +0.2 retained).
+  exp12 shows why: pristine digs a narrow pit (floor 0.11, rim 0.6+, perches on rim); the candidate leaves a
+  uniform bulb (0.55–0.60, sits in it). exp11 shows retention is dt-driven: candidate at half dt retains
+  +0.40. So the retention discrepancy is missing compaction (STATUS #11: no density state, bulb can't lock)
+  plus the matter rest defect ([11] problem 14) — not the touch law. Do NOT tune touch to rescue it.
+- **Drop-in interpenetration** (crate placed 0.5 into the pack) ejects under pristine, emerges gently under
+  the backstop. Overlap backstop kept as a required piece of any plane-touch landing.
+
+Landing is blocked on: (a) heavy-body bearing-capacity semantics, (b) compaction/rest for retention.
+Next: land the rest fix first (second agent's problem 14 lane), then re-test candidate retention at full dt;
+pursue prediction 5 for heavy bodies alongside P2. No shader change ships from this round.
