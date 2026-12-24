@@ -223,6 +223,6 @@ With the old numbers written back as constants, one scene without grains gave th
 
 **MatterBaby defines how matter behaves. Gaia defines a world in which matter exists.** Gaia's draft contract says *substance* for a row of data. Here that is a *material definition*, which may hold several *species*. The two words must not be mixed.
 
-**Version 2 of the contract** uses these words and has all seven corrections asked for here. It is approved as binding by the owner of both projects. It becomes so when it is committed in Gaia; the exact revision is named here then.
+**Version 2 of the contract** uses these words and has all seven corrections asked for here. It is approved as binding by the owner of both projects. **The revision that counts is Gaia commit `6154090224f722395b53a3ea414d74e18a26eef3`,** file `docs/current/architecture/matter-contract.md`, of 24 December 2026. Its heading there still says "draft" and "not binding", from before the approval; Gaia has been asked to correct that.
 
 **Who chooses the form of storage:** Gaia states physical requirements, domains, borders, accuracy and the budget. MatterBaby chooses and runs the form, by validity, accuracy, stability and measured cost. None is preferred everywhere. Until automatic choice is validated, it may be chosen by hand through experimental interfaces. **If no form meets the requirements, that is reported,** never replaced in silence. Open, with no silent default: trapped gas as matter, how much history a law needs, how uncertainty is written.
