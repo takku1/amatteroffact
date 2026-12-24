@@ -10,7 +10,7 @@
 
 **Current phase:** Working prototype. 63 tests pass; three more record known faults, are skipped, and run separately in CI.
 
-**Active focus:** *Contact* ([15](current/15-what-a-column-must-know.md)): a column must remember its sideways stress, and a body must meet the ground without a spring. Joined, both work in one line of columns outside the engine, on mud, sand and water. In a copy of the engine the stored stress held loads but broke slopes, and cost too much. Of three forms compared without time steps, only the volume gets piles, cuts and loads right ([16](current/16-slip-inside-ground.md)). Next: how the engine can tell that a simple form no longer suffices, and the volume in motion. *Programming model* ([14](current/14-programming-model.md)): questions and single-meaning numbers are in; the milestone is a new material as data alone. Tile stepping waits for a measured gain.
+**Active focus:** *Contact* ([15](current/15-what-a-column-must-know.md)): a column must remember its sideways stress, and a body must meet the ground without a spring. Joined, both work in one line of columns outside the engine, on mud, sand and water. In a copy of the engine the stored stress held loads but broke slopes, and cost too much. Of three forms compared without time steps, only the volume gets piles, cuts and loads right ([16](current/16-slip-inside-ground.md)). A first test of whether a simple form still suffices misses 0.2% of wrong verdicts, with 20% false alarms ([17](current/17-when-a-form-suffices.md)). Next: that test cheap and local, and the volume in motion. *Programming model* ([14](current/14-programming-model.md)): questions and single-meaning numbers are in; the milestone is a new material as data alone. Tile stepping waits for a measured gain.
 
 ## Architecture summary
 
@@ -55,6 +55,7 @@
 | 24 Dec 2026 | Official description and programming model approved, with corrections | Your call ([14](current/14-programming-model.md)) |
 | 24 Dec 2026 | One owner for contact and time steps; the spring is not tuned further | Your call. The form itself may be questioned ([15](current/15-what-a-column-must-know.md)) |
 | 24 Dec 2026 | No wedge strength per face | Right under a sharp edge, over ten times too strong under a tapered load ([15](current/15-what-a-column-must-know.md#a-cure-that-looked-right-and-is-wrong)) |
+| 24 Dec 2026 | A form is judged by whether it can express the state, by a test for each mechanism | Not by events, motion or distance to a player ([17](current/17-when-a-form-suffices.md)) |
 | 24 Dec 2026 | Contract with Gaia, version 2, approved; MatterBaby chooses the form of storage | Binding once committed in Gaia. If no form fits, that is reported ([14](current/14-programming-model.md#matterbaby-and-gaia)) |
 | 24 Dec 2026 | Slices inside a column are not the cure for slopes and deep sand | They halve what a cut can stand. An adequate form must pass weight sideways too, also in ground at rest; which form is open ([16](current/16-slip-inside-ground.md)) |
 | 24 Dec 2026 | Stored stress not put into the engine | With many rounds it holds loads close to theory, but loose piles stand at 2.5 instead of 0.7, and a step takes over three times as long with 4 rounds |
@@ -112,5 +113,6 @@ Moved to `docs/archive/2026-12-23-before-matter-engine/`, which is kept locally 
 | [14 Programming model](current/14-programming-model.md) | What the engine is, in fixed words; today's code against it. Approved |
 | [15 What a column must know](current/15-what-a-column-must-know.md) | Contact: what is missing in the columns, two cures tried outside the engine |
 | [16 Slip inside ground](current/16-slip-inside-ground.md) | Block, slices and volume compared on piles, cuts and loads |
+| [17 When does a form suffice?](current/17-when-a-form-suffices.md) | Three contracts; signs that a simple form no longer suffices, scored on 400 grounds |
 | [13 One height for a thing](current/13-canonical-contact-gauge.md) | Why height and sag drift apart; a planned cure, since tried and rejected |
 | [10 Contact state](current/10-contact-state.md) | Unified P1b+P3 program: facts, hypotheses, experiment matrix, acceptance |

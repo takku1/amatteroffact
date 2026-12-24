@@ -1,0 +1,21 @@
+400 grounds, 400 solved in all three forms, 51 of them never give way; cells 0.2 m
+truth with cells half as wide, 6 grounds: 0.959 of it on average, 0.67 to 1.06
+slices / volume: median 0.89, from 0.14 to 1.14; more than 5 % too strong in 2 % of grounds
+blocks / volume: median 4.45, from 0.78 to 408.91; more than 5 % too strong in 84 % of grounds
+states to set thresholds: 1800, column wrong in 415, of these 401 say it stands though it falls
+states to judge: 1800, column wrong in 399, of these 381 say it stands though it falls
+
+sign, threshold | missed: wrong verdicts not caught, and those that say 'stands' | needless: right verdicts sent on
+slices       1.04 |   1.3 %   0.8 % |    19 %
+wedge        0.63 |   1.0 %   1.0 % |    47 %
+blocks       0.00 |   0.0 %   0.0 % |    98 %
+foot         1.24 |   0.0 %   0.0 % |    87 %
+gradient     1.53 |   1.8 %   1.8 % |    77 %
+steepness    0.00 |   0.0 %   0.0 % |   100 %
+stress       1.38 |   1.8 %   1.8 % |    70 %
+
+with the threshold that theory gives, 1: 
+slices       1.00 |   0.2 %   0.3 % |    20 %
+wedge        1.00 |   9.8 %   7.8 % |    15 %
+
+115 s

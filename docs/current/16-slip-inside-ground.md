@@ -4,7 +4,7 @@ What must a way of storing ground know, so that piles, cuts and loads come out r
 
 ## In short
 
-- **The two column forms tried here do not pass enough stress on inside the ground.** The volume form does: within 1% of three known values.
+- **The two column forms tried here do not pass enough stress on inside the ground.** The volume form does: within about 1% of three known values (−1.2, +0.4, −0.7%).
 - **This says what any form must be able to do, not that ground must be made of equal volume cells.** A cheaper form with the same abilities would do as well.
 - **Slices that move sideways by themselves** cure loose heaps and make sand independent of its depth. But they hold only 40% of the right load on sand, 80% on mud, and half the height of a cut.
 - **What they lack:** shear on *upright* faces, by which ground hands part of its weight to the ground beside it.
@@ -49,6 +49,20 @@ The first version of this page had 113 kPa for volume, still rising. Two changes
 - Values with "–" did not finish in the time given.
 - This holds for stress at the limit. **It does not validate a volume that moves:** that has not been built.
 
+### Is the check with means a proof? No
+
+**It is a good approximation, not a bound.** It keeps the mean of the cells around a point within the strength, and single cells may pass it. They do: in about a third of the ground by more than 5%, and finer cells do not change that. In the worst 1% of cells the excess is 37% in mud and 68% in sand (finest cell 25 mm).
+
+So the load was also closed in by two methods that are proofs, up to the accuracy of the solver: a stress that balances exactly and nowhere passes the strength, and a motion that obeys the flow rule.
+
+| kPa | Surely bears | With means | Surely gives way | Known |
+|---|---|---|---|---|
+| Mud | 25.2 | 25.8 | 26.3 | 25.7 |
+| Sand, 30° | 162 | 184 | 227 | 185 |
+| **Our sand, 31°** | **190** | **218** | **266** | – |
+
+**What is proved for our sand is 190 to 266 kPa.** That 218 is right to about 1% rests on the three known cases, not on a proof. The strict check used before is no proof either.
+
 ### How far to trust the rest
 
 - **Heap:** the slope is built of steps, and steps of loose sand need a little strength. That need halves with the steps up to a slope of 0.65 and levels off at 1.0. At 0.7 it only begins to level off. That fits a border at 0.6, but does not pin it down.
@@ -65,9 +79,8 @@ Not when something moves or breaks, but when the stress it can hold no longer ba
 | Slices | 80% | **40%** | 54% | 54% | 100% |
 | Block | 79% | 37 to 104%, by depth | 106% | 105% | Far over |
 
-- **Slices were never too strong in these cases, blocks often were.** So slices could serve as the *watchman*: as long as they find a balance within the strength of the ground, the column stays. Where they do not, more is needed.
+- **Slices were never too strong in these cases, blocks often were.** So slices could serve as the *watchman*. **Tested since on 400 random grounds:** they catch nearly all wrong verdicts, but are too strong in a few ([17](17-when-a-form-suffices.md)).
 - That is a test of stress, the same for a foundation, a cliff or an arch. It names no event and no player.
-- **It is an idea from five cases, not a proof.** To be compared with others: how steeply the load changes, how near the ground is to its strength, the shape of the surface, and the error against a finer form.
 
 ## What each form must hold
 
@@ -90,9 +103,9 @@ In a cut through the ground that is three stresses and two speeds for each cell.
 
 ## Next
 
-1. **When to change the form:** the slice test above against the other signs, on ground at rest at many shares of its limit.
+1. ~~When to change the form.~~ First test done ([17](17-when-a-form-suffices.md)).
 2. **Motion:** a form with stress in all directions, with time steps: cut, heap, strip, unloading and loading again, moving loads, digging. The limits above are its reference.
 3. **A small region of it inside columns:** what passes the border, how it grows and shrinks, what happens to history, and how small it can be for an error of 10%.
 4. **Not yet looked at:** width, direction and confinement of the load, water in the ground, three dimensions, elastic give.
 
-Run: `py -3 limit.py all`, or one of `strip`, `cut`, `heap`, `cells`, `beside`, `edge`, `mean`, in `research/slip`. Needs SciPy. [Output](../../research/slip/results). The tables are from `mean` and `edge`; the others use the strict check.
+Run: `py -3 limit.py all`, or one of `strip`, `cut`, `heap`, `cells`, `beside`, `edge`, `mean`, `hidden`, in `research/slip`. Needs SciPy. [Output](../../research/slip/results). The tables are from `mean` and `edge`; the others use the strict check. The proofs: `py -3 bound.py`.

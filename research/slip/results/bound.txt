@@ -1,0 +1,7 @@
+Stiff, rough strip 1.6 m wide, kPa: surely borne / surely gives way. Triangles: 576, 880, 1248, 1680
+
+mud                         25.2 /   26.4        - /   26.4        - /   26.3        - /   26.4   25.7 exact
+sand, friction angle 30    129.7 /  227.3        - /  230.2    155.2 /  233.5    162.5 /  229.1   185 published
+sand, friction 0.6         152.7 /  266.4    172.5 /  270.1        - /  274.1    190.2 /  269.6   -
+
+slowest solve 110 s

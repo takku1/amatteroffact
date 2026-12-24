@@ -7,7 +7,7 @@ strength, with two rules of balance:
   slices  each slice of a column can move sideways by itself, but its weight and load bear straight down
 One slice for each column is the column as the engine has it: a block.
 
-usage: py -3 limit.py strip|cut|heap|cells|beside|edge|mean|all
+usage: py -3 limit.py strip|cut|heap|cells|beside|edge|mean|hidden|all
 """
 import sys, time, concurrent.futures as cf
 import numpy as np, scipy.sparse as sp
@@ -15,7 +15,7 @@ from scipy.optimize import linprog
 
 G, SIDES, LIMIT = 9.81, 24, 110      # LIMIT: seconds for one solve
 
-def solve(live, dx, dz, rho, mu, c, rule, seek, load=None, smooth=False, beside=0.0, mean=False):
+def solve(live, dx, dz, rho, mu, c, rule, seek, load=None, smooth=False, beside=0.0, mean=False, hidden=False, press=None, most=None):
     """live[i, j]: is there ground in column i, slice j from the top. Seeks the most mean load on the columns `load`,
     the most weight ('weight', as a multiple), or the least strength ('strength', Pa). `beside`: load on the open top of the other columns, Pa. Pressure counts as positive.
     dx, dz: size of the cells, one number or one for each. Strength is checked with each cell's pressure and each of its
@@ -46,7 +46,7 @@ def solve(live, dx, dz, rho, mu, c, rule, seek, load=None, smooth=False, beside=
             if a: t.append((n + cell(i, j - 1), -dz[j] / d))
             elif load[i] or beside: t.append((top + i, -dz[j] / d))
             if rule == 'volume': t += [(corner(i + 1, j), dz[j] / dx[i]), (corner(i, j), -dz[j] / dx[i])]
-            if seek == 'weight': row(t + [(free, -w * dz[j])], 0)
+            if seek == 'weight': row(t + [(free, -w * dz[j] - (press[i] * dz[j] / d if press is not None and not a else 0))], 0)
             else: row(t, w * dz[j])
     # Open sides and smooth walls carry no shear; a rough load may.
     for i in range(nx + 1):
@@ -56,6 +56,7 @@ def solve(live, dx, dz, rho, mu, c, rule, seek, load=None, smooth=False, beside=
             under = j == 0 and not smooth and 0 < i < nx and load[i - 1] and load[i]
             if i in (0, nx) or not (closed or under) or (j == nz and not (around[0] or around[1])): lo[corner(i, j)] = hi[corner(i, j)] = 0
             elif j == nz and not (around[0] and around[1]): lo[corner(i, j)] = hi[corner(i, j)] = 0
+    if seek == 'weight' and most: hi[free] = most
     lo[top:free] = np.where(load, 0, beside); hi[top:free] = np.where(load, np.inf, beside)
     for i in range(nx):
         for j in range(nz):
@@ -90,6 +91,11 @@ def solve(live, dx, dz, rho, mu, c, rule, seek, load=None, smooth=False, beside=
     if z.status == 3: return np.inf
     if z.status == 2: return np.nan
     if z.x is None or z.status not in (0,): return None
+    if hidden:                                                                    # how far single cells pass the strength that their means keep
+        x = z.x * scale; I, J = np.nonzero(live); p = (x[I * nz + J] + x[n + I * nz + J]) / 2; d = (x[I * nz + J] - x[n + I * nz + J]) / 2
+        can = s * p + c * co; area = dx[I] * dz[J]
+        most = np.max([np.hypot(d, x[2 * n + (I + a) * (nz + 1) + J + b]) for a in (0, 1) for b in (0, 1)], axis=0); part = most / np.maximum(can, 1e-3 * unit)
+        return abs(z.fun) * unit, area[part > 1.05].sum() / area.sum(), np.average(np.maximum(part - 1, 0).clip(0, 9), weights=area), np.sort(part)[int(0.99 * len(part))]
     return abs(z.fun) * (1 if seek == 'weight' else unit)
 
 def strip(soil, rule, deep, cell, slices, wide=1.6, long=None, beside=0.0, mean=False):
@@ -100,10 +106,10 @@ def grade(first, long, growth, most):
     x = [first]
     while sum(x) < long: x.append(min(x[-1] * growth, most))
     return np.array(x) * long / sum(x)
-def edge(soil, first, growth, mean=False, beside=0.0, half=0.8, far=4.8, deep=2.4):
+def edge(soil, first, growth, mean=False, beside=0.0, half=0.8, far=4.8, deep=2.4, hidden=False):
     """The strip again, as volume, with cells of `first` at the edge of the load that grow away from it."""
     rho, mu, c = soil; under = grade(first, half, growth, 0.3)[::-1]; dx = np.r_[under, grade(first, far, growth, 0.3)]; dz = grade(first, deep, growth, 0.3)
-    return solve(np.ones((len(dx), len(dz)), bool), dx, dz, rho, mu, c, 'volume', 'load', np.arange(len(dx)) < len(under), beside=beside, mean=mean)
+    return solve(np.ones((len(dx), len(dz)), bool), dx, dz, rho, mu, c, 'volume', 'load', np.arange(len(dx)) < len(under), beside=beside, mean=mean, hidden=hidden)
 def cut(mu, rule, cell, mean=False):
     """Height at which a cut falls, times weight over strength. Ground 1 m high and 2 m long on rock."""
     n = round(1 / cell); live = np.zeros((round(2.25 * n), n), bool); live[:2 * n] = True
@@ -120,7 +126,12 @@ def run(jobs):
     with cf.ProcessPoolExecutor(6) as pool: return {a: (f, t) for a, f, t in pool.map(job, jobs)}
 def show(x, of=1): return ' ' * 8 + '-' if x is None else f"{'-' if x is None else 'none' if np.isnan(x) else 'any' if np.isinf(x) else f'{x / of:.2f}':>9}"
 
-if __name__ == '__main__':
+if __name__ == '__main__' and sys.argv[1:] == ['hidden']:
+    print('With the strength checked by means: load, kPa; share of the ground where a single cell passes the strength by over 5 %; mean excess; excess of the worst 1 % of cells')
+    for name, soil in (('mud', MUD), ('sand', SAND)):
+        for h, gr in ((0.1, 1.3), (0.05, 1.25), (0.025, 1.2)):
+            a, b, d, e = edge(soil, h, gr, True, hidden=True); print(f'{name:<5} finest cell {h * 1e3:<5g} {a / 1e3:7.1f} {100 * b:6.1f} % {100 * d:6.1f} % {100 * (e - 1):7.0f} %')
+elif __name__ == '__main__':
     what = sys.argv[1] if len(sys.argv) > 1 else 'all'; J = []
     if what in ('strip', 'all'):
         for soil in (MUD, SAND):

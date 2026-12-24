@@ -1,0 +1,7 @@
+With the strength checked by means: load, kPa; share of the ground where a single cell passes the strength by over 5 %; mean excess; excess of the worst 1 % of cells
+mud   finest cell 100      25.7   40.8 %    6.5 %      39 %
+mud   finest cell 50       25.8   32.4 %    4.9 %      34 %
+mud   finest cell 25       25.8   34.5 %    5.6 %      37 %
+sand  finest cell 100     174.5   34.8 %    7.9 %     134 %
+sand  finest cell 50      190.9   33.7 %    5.9 %     120 %
+sand  finest cell 25      204.0   33.2 %    4.9 %      68 %
