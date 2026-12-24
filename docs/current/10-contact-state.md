@@ -97,6 +97,16 @@ the bisection solve itself, and the height-identical-to-ground identity as a dia
 - Takeaway: keep the penalty spring + bisection (implicit, stable), fix the reference freshness and the
   support geometry; do not invent new damping laws.
 
+## H1 discriminator result
+
+Pit in bare rock (no loose layers): the crate falls 0.3 m and rests on the pit floor exactly (0.700 m,
+zero gauge, exact weight, vz 0). The solver core is sound. Under snow the same geometry dives — so the
+pit-trap lives in the loose-layer contact law, which reads only the top layer: buried rock never bears
+(`most` goes 1e30 under any film), support follows rim ranking instead of loading, and squeeze-out recedes
+the equilibrium the gauge then chases. The column state carries the strata (`rock`, `kind`); the law ignores
+them. Fix bearing and support there; the representation question (H1 side-vs-below geometry) stays open for
+overhangs and true cavities, which this experiment does not cover.
+
 ## Leading hypothesis for P1b
 
 Wall loading refills the print because damp-sand walls lack cohesion in the model — check `bond_pa`/healing

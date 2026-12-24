@@ -189,6 +189,25 @@ fn resting_crate_never_leaves_loose_snow() {
     assert!(end.speed[2].abs() < 0.5, "crate did not settle: {:.2} m/s", end.speed[2]);
 }
 
+/// A pit in bare rock is no trap: the crate falls in and rests on the floor with no gauge drift and no launch.
+/// Guards the solver core while P1b reworks loose-layer bearing and support (doc 10, H1 discriminator).
+#[test]
+fn a_bare_rock_pit_holds_it() {
+    let mut p = Params::new(64, 64, 0.1);
+    let cols: Vec<Column> = (0..64 * 64).map(|_| Column { rock: units(1.0), h: [0; LAYERS], kind: 0 }).collect();
+    let mut w = World::new(gpu(), p, &cols);
+    let l: Vec<Edit> = (0..64 * 64).filter(|&i| { let (x, y) = (((i % 64) as f64 + 0.5) * 0.1, ((i / 64) as f64 + 0.5) * 0.1); x > 2.7 && x < 3.7 && y > 2.7 && y < 3.7 })
+        .map(|cell| Edit { cell: cell as u32, rock: -units(0.3), ..Edit::new(0) }).collect();
+    w.run(gpu(), &[&w.edits(gpu(), &l)], &[], 0);
+    w.place(gpu(), &[Thing::new([3.2, 3.2], 1.0, [0.5, 0.5], 150.0)]);
+    for _ in 0..20 { w.run(gpu(), &[], &[], 30); }
+    let t = w.things(gpu())[0].clone();
+    println!("150 kg crate over a 0.3 m rock pit: resting {:.3} m (floor 0.70), underside at {:.3} m, vz {:.2}", t.height(), metres(t.z), t.speed[2]);
+    assert!((t.height() - 0.70).abs() < 0.02, "crate did not come to rest on the pit floor: {:.3}", t.height());
+    assert!((metres(t.z) - 0.70).abs() < 0.02, "gauge drifted while the height rode: {:.3}", metres(t.z));
+    assert!(t.speed[2].abs() < 0.5, "crate did not settle: {:.2}", t.speed[2]);
+}
+
 /// A step in the rock stops it.
 #[test]
 fn a_wall_stops_it() {
