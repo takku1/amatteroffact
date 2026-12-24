@@ -2,9 +2,12 @@
 //!
 //! `bearing`: at which load does ground without friction give way, under a plate and under a load that tapers off?
 //! `body`:    a body held by the condition that ground and body never overlap, instead of by a spring.
+//! `grains`, `plane`: the same for sand, and seen from above.
+mod ground;
+mod joined;
 use std::env::args;
 
-const G: f64 = 9.81;
+pub const G: f64 = 9.81;
 
 // ---- bearing ----
 
@@ -143,5 +146,5 @@ fn body() {
 }
 
 fn main() {
-    match args().nth(1).as_deref() { Some("bearing") => bearing(), Some("body") => body(), _ => { bearing(); println!(); body() } }
+    match args().nth(1).as_deref() { Some("bearing") => bearing(), Some("body") => body(), Some("grains") => ground::grains(), Some("plane") => ground::planes(), Some("joined") => joined::joined(), _ => { bearing(); println!(); body(); println!(); ground::grains(); ground::planes(); joined::joined() } }
 }

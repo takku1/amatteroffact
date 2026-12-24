@@ -6,10 +6,10 @@
 
 | Missing | What it causes | Cure, tested outside the engine |
 |---|---|---|
-| **Sideways stress.** A column knows only the weight on it | Ground that holds by strength gives way at 0.1 to 0.25 of its strength; it should hold about 6 times | One more number per layer and direction that remembers it |
+| **Sideways stress.** A column knows only the weight on it | Ground that holds by strength gives way at 0.1 to 0.25 of its strength; it should hold about 6 times | Two more numbers per layer that remember it |
 | **A shared surface.** Body and ground meet through a spring | Hidden fall, sag of metres, launches | Body and ground may not overlap; the pressure is whatever that needs |
 
-**Nothing of this is in the engine yet.** Overhangs, turning over and pushing in from the side still need another form ([09](09-representations.md)).
+**Nothing of this is in the engine yet.** Both work together in one line of columns; what they cost on the GPU is the open question. Overhangs, turning over and pushing in from the side still need another form ([09](09-representations.md)).
 
 ## What the engine's ground can bear
 
@@ -50,23 +50,58 @@ The plate test liked it: nothing moved up to about 2 times the strength, it gave
 
 "Exact here" is for a line of columns that slide on their foot: 4 + taper / depth. Real ground under a sharp edge holds 5.14, so **columns fall 22% short even when solved well**, on the safe side.
 
-The faces between grains use the same per-face rule today. Whether a tapered load on sand is held too well has not been tested.
+The faces between grains use the same per-face rule today, and fail in the same way ([below](#sand)).
 
 ## Carrying the sideways stress
 
 Each layer keeps the difference between its sideways and its upright stress.
 
-- Squeezing raises it, stretching lowers it, in proportion to a stiffness.
-- It can never pass what the material bears: ±2 × strength, and for grains Rankine's active and passive limits.
-- Ground is pushed by differences in *sideways* stress. A load at rest makes none until the limit is reached.
+- Squeezing raises it, stretching lowers it.
+- It can never pass what the material bears: Rankine's two limits, from friction and strength. Without friction that is ±2 × strength.
+- Ground is pushed by differences in *sideways* stress.
 
-**It has to be remembered.** The same ground under the same weight can press sideways by any amount between the limits, depending on what happened before. No rule can work it out from today's state. Models of avalanches meet this too: [Savage and Hutter's](https://www.cambridge.org/core/journals/annals-of-glaciology/article/limiting-stress-states-in-granular-avalanches/78DDF0B93FB08AFF17FEC1D8FF1E66D4) takes one of the two limits, by whether the flow stretches or squeezes, and has a jump where it changes (read in summary only).
+**It has to be remembered.** The same ground under the same weight can press sideways by any amount between the limits, depending on what happened before. Models of avalanches meet this too: [Savage and Hutter's](https://www.cambridge.org/core/journals/annals-of-glaciology/article/limiting-stress-states-in-granular-avalanches/78DDF0B93FB08AFF17FEC1D8FF1E66D4) takes one of the two limits, by whether the flow stretches or squeezes, and has a jump where it changes (read in summary only).
 
-**What it will cost, not measured:**
+**Corrected:** I wrote that a load at rest pushes on nothing until the limit is reached. That is not so. A column cannot be squeezed, so a new load first presses sideways as hard as it presses down. The ground must stretch a little before it holds, and that little is what costs work below.
 
-- Two more numbers per layer and column, only where a load or slope needs them.
-- **Stiffness is limited by the step:** below about 260 kPa at 0.1 m and 1/120 s, softer than most real ground. Ground would give by a few per cent before it holds. The load it bears does not depend on this; the give does, and must be reported.
-- Shear between the two directions is left out, so a corner may be wrong.
+### Sand
+
+Load at which dry sand gives way, kPa, friction 0.6, in one line of columns:
+
+| Case | Law | 0.4 m | 0.2 m | 0.1 m | 0.05 m | Exact here |
+|---|---|---|---|---|---|---|
+| **Sharp edge,** 1.6 m deep | Engine | 160 | 130 | 119 | 116 | 110 |
+| | **Stress carried** | 154 | 130 | 119 | 113 | 110 |
+| **Load fades over 0.64 m** | Engine | 271 | 514 | 851 | 1,493 | 205 |
+| | **Stress carried** | 253 | 215 | 204 | 201 | 205 |
+
+- **The engine's sand has the fault that mud was spared:** under a load that fades it bears more the finer the cells, without end. A test in Gaia's copy of the law found the same: 521, 996 and 1,852 kPa at 0.4, 0.2 and 0.1 m (their measurement).
+- The stored stress cures it with the same rule as for mud.
+
+### Seen from above
+
+Load at which the ground gives way under a plate, 1.6 m deep, 0.05 m cells:
+
+| | Strip | Square | Square turned by 45° | Round | Exact for columns |
+|---|---|---|---|---|---|
+| Mud, × strength, two numbers | 4.01 | 4.01 | 4.01 | 4.01 | 4 |
+| Mud, with shear as a third | 4.01 | 4.01 | 4.04 | 4.05 | 4 |
+| Sand, kPa, two numbers | 114 | 114 | 114 | 114 | 110 |
+| Sand, with shear as a third | 114 | 114 | 115 | 115 | 110 |
+
+**Two numbers per layer and column are enough.** Shear changes the answer by 1%, and the grid's direction does not show.
+
+### What columns still get wrong
+
+**In sand, the layer's depth decides, and it should not.** A column slides as one block over its whole depth.
+
+| Depth of sand | 0.8 m | 1.6 m | 3.2 m |
+|---|---|---|---|
+| Columns bear, kPa | 55 | 110 | 219 |
+
+Real ground slips along a surface about as deep as the load is wide, so on deep sand the depth stops mattering. For a strip 1.6 m wide a textbook value is about 220 kPa (factor 17.5, from memory, unchecked). So columns are too weak on thin sand and too strong on sand much deeper than the load is wide. Mud does not have this fault: 4.0 at 1.6 and at 3.2 m.
+
+**More cells do not cure it.** It needs ground that can slide on a surface inside a layer: several layers of the same matter, or volumes. That is a limit of this form, as asked for in the review.
 
 ## A body without a spring
 
@@ -83,9 +118,40 @@ One line of columns, 1 m deep, a body 1.6 m wide. The one speed is found at whic
 
 - **One position.** Gravity, contact, ground and the reported height use the same number. There is no sag to hide.
 - **It is a known idea:** pressure under a floating body as the answer to "water may not rise above its underside" ([Lannes](https://arxiv.org/pdf/1609.06136), [Godlewski and others](https://hal.archives-ouvertes.fr/hal-01871708v1); abstracts only, the papers could not be opened). Using it on ground with strength is my step.
-- **Given, not found:** this test is told where the edge of the load is and gives it 4 times the strength there. With the carried stress that should follow by itself. **The two have not been run together.**
+- **Given, not found:** this test is told where the edge of the load is and gives it 4 times the strength there. The next one is not.
 
 Run: `cargo run --release` in `research/contact`. Output: [contact.txt](../../research/contact/results/contact.txt).
+
+## Both together
+
+The same line of columns, 0.1 m cells, 1/120 s, 16 rounds. Nobody tells it where the load ends.
+
+| Ground | Load, t/m² | Columns can bear | Sinks after 1 s | after 6 s | Carried |
+|---|---|---|---|---|---|
+| Mud, 20 kPa | 4 | 9.0 | **6.5 mm** | 6.5 mm | 100% |
+| Sand | 4 | 18.3 | **8.2 mm** | 8.2 mm | 100% |
+| Sand | 12 | 18.3 | 56 mm | 56 mm | 100% |
+| Sand | 25 | 18.3 | **Gives way:** 242 mm | 353 mm | 100% |
+| Mud, 5 kPa | 4 | 2.2 | **Gives way:** 801 mm | 836 mm, at rest | 100% |
+| Mud, 20 kPa, dropped 0.5 m | 4 | 9.0 | 253 mm | 253 mm | 100% |
+| Water | 0.3 | – | Floats 284 mm deep on average | exact: 281 | 100% |
+
+- **What must hold holds, what must not gives way,** then stops where the ground pushed up beside it is enough. Nothing drifts, nothing is thrown.
+- **No run ever has more energy than it began with.** Single steps gain up to 0.23% of the body's own energy, in the drop.
+- A stiff body bears more than an even load, as pressure rises towards its middle. "Can bear" allows for that.
+
+**The price: ground gives before it holds.** How far is a matter of rounds, not of nature:
+
+| Rounds per step, mud 20 kPa | 1 | 4 | 8 | 16 | 32 |
+|---|---|---|---|---|---|
+| Plain, mm | 276 | 85 | – | 21 | – |
+| **Leaning on from the last round,** mm | – | 62 | 22 | **6.5** | 1.4 |
+
+- **Finer cells need more:** 29 mm at 0.05 m with the same 16 rounds. Steps four times smaller need fewer: 0.4 mm.
+- The give comes once, as the load arrives. After that the remembered stress holds, and further rounds have nothing to do.
+- 16 rounds everywhere would be far too slow: `friction` alone takes 0.46 ms for a million columns. They are needed only near bodies and where a load is new. **What that costs on the GPU has not been measured,** and it decides whether this can go into the engine.
+
+Run: `cargo run --release -- joined` in `research/contact`.
 
 ## What a contact must keep apart
 
@@ -93,7 +159,7 @@ Run: `cargo run --release` in `research/contact`. Output: [contact.txt](../../re
 |---|---|---|
 | Support from below | Spring | Pressure from not overlapping |
 | Holding from the sides | Grains only, per face | Carried stress |
-| Elastic give | None; the spring's sag looks like it | Stiffness of the carried stress, softened by the step |
+| Elastic give | None; the spring's sag looks like it | A few mm from unfinished rounds. **Not** the real give of the ground |
 | Lasting mark | Matter that moved | The same |
 | Friction, stickiness | At the underside | The same |
 | Buoyancy | From displaced liquid | Follows from the pressure |
@@ -102,8 +168,8 @@ Run: `cargo run --release` in `research/contact`. Output: [contact.txt](../../re
 
 ## Next
 
-1. Both cures together in one line of columns, with grains, layers and slopes. It must pass every row above.
-2. Two directions, with a square plate against 6 times the strength.
-3. Only then the engine: carried stress first, as it changes ground without any body, then the body.
+1. ~~Both cures together, with grains.~~ Done above. ~~Two directions.~~ Done for ground under a load that stands still.
+2. **Still open in one line:** slopes, several layers on each other, calm ground that must sleep.
+3. **A copy of the engine:** the stored stress first, as it changes ground without any body. Then the body. There, time per step and the plate and fading loads on the GPU.
 
 **To pass before it enters the engine:** a load at rest neither sinks nor drifts, whatever the step; bearing within 25% of theory at three sizes of cell, for sharp *and* tapered loads; no energy added; all tests as they are, unchanged; at most 10% more step time.

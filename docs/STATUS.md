@@ -10,7 +10,7 @@
 
 **Current phase:** Working prototype. 63 tests pass; three more record known faults, are skipped, and run separately in CI.
 
-**Active focus:** *Contact* ([15](current/15-what-a-column-must-know.md)): a column must remember its sideways stress, and a body must meet the ground without a spring. Both work in one line of columns outside the engine; next they are joined. *Programming model* ([14](current/14-programming-model.md)): questions and single-meaning numbers are in; the milestone is a new material as data alone. Tile stepping waits for a measured gain.
+**Active focus:** *Contact* ([15](current/15-what-a-column-must-know.md)): a column must remember its sideways stress, and a body must meet the ground without a spring. Joined, both work in one line of columns outside the engine, on mud, sand and water. Next: a copy of the engine, where the cost on the GPU decides. *Programming model* ([14](current/14-programming-model.md)): questions and single-meaning numbers are in; the milestone is a new material as data alone. Tile stepping waits for a measured gain.
 
 ## Architecture summary
 
@@ -55,6 +55,7 @@
 | 24 Dec 2026 | Official description and programming model approved, with corrections | Your call ([14](current/14-programming-model.md)) |
 | 24 Dec 2026 | One owner for contact and time steps; the spring is not tuned further | Your call. The form itself may be questioned ([15](current/15-what-a-column-must-know.md)) |
 | 24 Dec 2026 | No wedge strength per face | Right under a sharp edge, over ten times too strong under a tapered load ([15](current/15-what-a-column-must-know.md#a-cure-that-looked-right-and-is-wrong)) |
+| 24 Dec 2026 | The stored sideways stress is built here, not in Gaia | Laws of matter live in one place; Gaia tests it against its own cases |
 | 24 Dec 2026 | Every limit is counted and reported | A numerical limit must never pass for nature ([12](current/12-time-steps.md#every-limit-in-the-engine)) |
 
 ## Open problems
@@ -76,7 +77,8 @@
 15. **Limits still change answers,** but no longer in silence: `World::limits` counts them. They act in 53 of 73 scenes, most often in ground water and the contact rounds ([12](current/12-time-steps.md#every-limit-in-the-engine)).
 16. **Single steps go over 2 ms.** In 66 of 73 scenes 99% of steps stay under 1 ms, but in 6 scenes a single step took more than 2 ms, up to 5.2 ([atlas](current/experiments/README.md#time-of-a-step)). Whether that is the engine or the system around it is not known.
 17. **`research/tunnel` cannot be built:** only two of its source files are here.
-18. **Ground that holds by strength is far too weak under a load:** mud gives way at 0.1 to 0.25 of its strength, and should hold about 6 times. What sand bears depends on the cell ([15](current/15-what-a-column-must-know.md#what-the-engines-ground-can-bear)).
+18. **What ground bears is wrong.** Mud gives way at 0.1 to 0.25 of its strength, and should hold about 6 times. Sand under a load that fades bears more the finer the cells, without end ([15](current/15-what-a-column-must-know.md)).
+19. **Columns slide as one block.** So sand bears in proportion to the depth of its layer; real ground goes by the width of the load. No cure within columns is known ([15](current/15-what-a-column-must-know.md#what-columns-still-get-wrong)).
 
 ## Deprecated
 

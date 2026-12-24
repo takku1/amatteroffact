@@ -34,7 +34,7 @@ Everything runs on the processor, except `storage` and `steps`, which need a GPU
 | `… --bin adapt` | `steps` | GPU time and error of one step sized for the whole world. Run it alone | – | 1 min |
 | `cargo run --release --bin load` | `steps` | Does ground under a block come to rest, at three time steps | It should; at 1/120 s it does not | 1 min |
 | `… --bin bear` | `steps` | The load at which the engine's ground gives way under a plate | It should not depend on the cell; it does | 1 min |
-| `cargo run --release` | `contact` | What a column must know: three holding laws, and a body without a spring | Within 10% of the exact load; no overlap | 1 s |
+| `cargo run --release` | `contact` | What a column must know. Parts: `bearing`, `body`, `grains`, `plane` (from above), `joined` (`-- joined`) | Exact load within 10% at 0.1 m (thin sand 20%); no overlap; never more energy than at the start | 1 min |
 | `cargo run --release --bin repeat` | `steps` | Twelve equal worlds side by side. Start three or four at once | No world parts; some do | 15 s |
 
 **`tunnel` cannot be built:** only two of its source files are here.
