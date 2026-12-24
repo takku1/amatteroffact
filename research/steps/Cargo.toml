@@ -1,0 +1,9 @@
+[package]
+name = "steps"
+version = "0.1.0"
+edition = "2021"
+description = "Research: does the engine give the same answer twice, and with a finer time step? Uses the engine as it is."
+
+[dependencies]
+matter = { path = "../../src/matter" }
+bytemuck = "1.21"

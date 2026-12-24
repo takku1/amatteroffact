@@ -1,0 +1,12 @@
+cells 0.1 m,   2 t/m2: ground still moves with     0.000,     0.000,     0.000 J at 1/120, 1/240, 1/480 s
+cells 0.1 m,   4 t/m2: ground still moves with     0.000,     0.000,     0.000 J at 1/120, 1/240, 1/480 s
+cells 0.1 m,   8 t/m2: ground still moves with  1715.460,     4.789,     0.018 J at 1/120, 1/240, 1/480 s
+cells 0.1 m,  16 t/m2: ground still moves with  1923.507,    13.530,     0.000 J at 1/120, 1/240, 1/480 s
+cells 0.1 m,  32 t/m2: ground still moves with  1397.343,    12.408,     4.757 J at 1/120, 1/240, 1/480 s
+cells 0.1 m,  64 t/m2: ground still moves with  2199.151,     1.166,     1.007 J at 1/120, 1/240, 1/480 s
+cells 0.2 m,   2 t/m2: ground still moves with     0.000,     0.000,     0.000 J at 1/120, 1/240, 1/480 s
+cells 0.2 m,   4 t/m2: ground still moves with     0.000,     0.000,     0.000 J at 1/120, 1/240, 1/480 s
+cells 0.2 m,   8 t/m2: ground still moves with     0.000,     5.381,     0.150 J at 1/120, 1/240, 1/480 s
+cells 0.2 m,  16 t/m2: ground still moves with     6.246,     0.001,     0.000 J at 1/120, 1/240, 1/480 s
+cells 0.2 m,  32 t/m2: ground still moves with     0.110,     2.664,     3.296 J at 1/120, 1/240, 1/480 s
+cells 0.2 m,  64 t/m2: ground still moves with    14.625,  2073.827,     0.033 J at 1/120, 1/240, 1/480 s

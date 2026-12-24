@@ -1,0 +1,4 @@
+0 of 11 worlds parted from the first
+world 8 parted at step 188, by these last places: [("vx", 1)]
+1 of 11 worlds parted from the first
+0 of 11 worlds parted from the first
