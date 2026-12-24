@@ -1,0 +1,15 @@
+Sand of friction 0.6 and slippery grains of 0.3, half each. Reach and height, m:
+  slippery below   slots, exact order   5.93 0.803
+  slippery below   1 levels fitted     4.95 1.178  19.7% elsewhere than exact
+  slippery below   2 levels fitted     5.93 0.803  0.0% elsewhere than exact
+  slippery below   2 levels even       5.93 0.803  0.0% elsewhere than exact
+  slippery below   3 levels fitted     5.93 0.803  0.0% elsewhere than exact
+  slippery below   3 levels even       5.93 0.803  0.0% elsewhere than exact
+  slippery below   4 levels fitted     5.93 0.803  0.0% elsewhere than exact
+  slippery below   4 levels even       5.93 0.803  0.0% elsewhere than exact
+  slippery on top  slots, exact order   5.74 1.110
+  slippery on top  1 levels fitted     4.95 1.178  14.6% elsewhere than exact
+  slippery on top  2 levels fitted     5.62 1.110  2.4% elsewhere than exact
+  slippery on top  2 levels even       5.31 1.254  9.3% elsewhere than exact
+  slippery on top  3 levels fitted     5.55 1.109  3.6% elsewhere than exact
+  slippery on top  3 levels even       5.31 1.279  10.5% elsewhere than exact

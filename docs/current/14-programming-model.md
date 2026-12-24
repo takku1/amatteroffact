@@ -139,8 +139,8 @@ println!("{:?} ± {:?}, {:?}", ground.sinks, ground.error, ground.validity);
 
 | Today | What it really holds | Where it belongs | What is mixed |
 |---|---|---|---|
-| `materials/earth.toml`, `Materials` | What each material is, with units, and its family of laws | Material definition | A family has one slot, so there can be six loose materials at once and one of each family |
-| `Material` | 14 numbers, one meaning each | The same, as the GPU reads it | – |
+| `materials/earth.toml`, `Materials` | What each material is, with units, and its family of laws | Material definition | Six loose materials at once. Three places take any mix of grains and pastes, grains below; melt, water and snow have one each |
+| `Material` | Its numbers, one meaning each, gaps and heat among them | The same, as the GPU reads it | – |
 | `mats: [Material; 6]`, `RUBBLE … SNOW` | Which material, *and* its place in the stack | Definition; representation | **Identity and order are one number** |
 | `Params` | Size, step, gravity, weather, laws, sleep limits | Domain, boundaries, influences, definitions, numerics | Physics with tuning |
 | `Column`, `held` | Amounts, heat, bonds | State, written as columns | `kind` also carries the weight on top while running |
@@ -151,7 +151,7 @@ println!("{:?} ± {:?}, {:?}", ground.sinks, ground.error, ground.validity);
 | `World` | State, memory, GPU passes, reading back | Domain, runtime, observation | All in one type |
 | `Room`, `Use` | Memory | Runtime | Rightly separate |
 | `contact.rs` | Friction between layers | Solver | Clean |
-| `matter.wgsl` | Laws, discretization, storage | Operators, constitutive models, runtime | `k < MUD` stands for "is porous" ([audit](reviews/2026-12-24-forced-list.md)) |
+| `matter.wgsl` | Laws, discretization, storage | Operators, constitutive models, runtime | What a layer does follows from its numbers. Melt, water and snow are still known by their place |
 
 **Missing altogether:** species apart from materials, elements, equation of state, errors for answers (only the width of the patch and "not modelled" are given).
 
@@ -164,9 +164,9 @@ It follows the audit's order. Steps 1 and 2 run beside the contact work, as neit
 | 0 | Use these words in documents | – |
 | 1 | **Questions** beside `columns()`. *Done:* height, what is here, interfaces, state, limits that acted. *Open:* what it can bear, which needs [15](15-what-a-column-must-know.md) | Reads only; same bits |
 | 2 | **One meaning per number.** *Done:* `a` and `b` split into `lift_pa`, `fall`, `stiffen`, `glow`. *Done:* materials read from a file; most fixed fractions out of the shader; several grains or pastes in one world. *Open:* the rest, below | Same bits with today's numbers; step time within 2% |
-| 3 | Porosity as data; any flow may pick up any loose grains | Old scenes the same where nothing new applies; new ones against measurements |
+| 3 | *Done:* porosity as data. *Open:* water may carry several kinds of grains | Old scenes the same where nothing new applies; new ones against measurements |
 | 4 | Species with one heat curve each; snow, ice and water become one | Heat exact; melting and freezing checked by hand |
-| 5 | Material apart from place in the stack | Renaming materials changes nothing; no energy added. A first try failed ([09](09-representations.md#named-materials-in-todays-engine)) |
+| 5 | Material apart from place in the stack | Renaming materials changes nothing; no energy added. A first try failed ([09](09-representations.md#named-materials-in-todays-engine)). **Levels that belong to no material pass outside the engine ([19](19-partitions.md))** |
 | 6 | A second representation behind the same questions | Valid where columns are not, or better at equal cost |
 | 7 | The new interface as the main one; modules split along it | Gaia uses only that |
 
@@ -201,17 +201,7 @@ With the old numbers written back as constants, one scene without grains gave th
 
 The shader no longer asks for a place in the list. It asks whether a layer has gaps, whether broken rock becomes it, whether water carries it. The lowest three layers may be **any mix of grains and pastes, grains below:** three sands and no mud, or one sand and two clays. The order stands in the file under `[arrangement]`, apart from the materials. It costs no time (steps −1.5%, median of 18 cases).
 
-| Test | Result |
-|---|---|
-| The same sand stored in each of the three places, dry and soaked | 0 µm apart |
-| One sand under two names, side by side | 0.5% of it lies elsewhere |
-| One on the other | 4.5% elsewhere |
-| **In stripes one column wide** | **11.5% elsewhere** |
-| **Chequered** | **14.7% elsewhere: it stands 2.00 m high, where one sand slumps to 1.42 m** |
-
-**So two sands work in broad pieces, not finely mixed.** The cause is known: the law for uneven loads takes sand *beside* a layer for sand *on* it. Without that law the chequered case comes to 2.3%, but loads would no longer be carried. Comparing loads at one common level was tried and **rejected:** chequered still 10.7%, one on the other worse (10.3%), and one test on sleeping ground failed.
-
-**Proposed next, to be tried apart from the engine first:** what moves as one is a *body*; what it is made of is its *mixture*, carried along like silt and cement are today. Neighbouring grains then share one speed and one load, and a sand under two names is one sand by construction. Order from bottom to top is the order of bodies, and that may then repeat. Price: a mixture for each body, and mixing inside a body is not resolved in height.
+The same sand stored in each of the three places, dry and soaked, ends 0 µm apart. **One sand under two names does not yet behave as one:** up to 3.2% of it ends elsewhere, down from 14.7%. Why, and the way out, is in [19](19-partitions.md).
 
 **Three faults found on the way:**
 
@@ -233,7 +223,7 @@ The shader no longer asks for a place in the list. It asks whether a layer has g
 | Ice thaws | three things bob out of step with before, by millimetres; same end | Not traced |
 | Snowmelt | 14 → 15 m³ dried up | Last digit of a rounded number |
 
-**The 4 t crate is not a matter of the new numbers.** Its start was moved by 0 to 64 µm, 17 runs with each version. Before the change it went 0.4 to 2.1 m, after it 0.4 to 0.9 m, and one start repeated exactly gave both 0.4 and 0.9 m. So the scene decides nothing about that crate. **It is a weakness of the contact:** a wave that nearly moves 4 t is a close call, but identical starts should give identical ends.
+**The 4 t crate is not a matter of the new numbers.** Its start was moved by 0 to 64 µm, 17 runs with each version. Before the change it went 0.4 to 2.1 m, after it 0.4 to 0.9 m, and one start repeated exactly gave both 0.4 and 0.9 m. So the scene decides nothing about that crate. **It is a weakness of the contact:** a wave that nearly moves 4 t is a close call, but identical starts should give identical ends. The *other* 4 t crate turned out to hang on rounding dust ([19](19-partitions.md#a-crate-that-hung-on-rounding-dust)).
 
 **Still fixed in the code:**
 

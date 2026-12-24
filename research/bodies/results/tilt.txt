@@ -1,0 +1,5 @@
+Endless slope of 0.45, 2 m deep, after 0.5 s. Speed at the bottom and at the top, m/s:
+  0.6 under 0.3                 exact 0.00 0.74 | 1: 0.00 0.00 | 2: 0.00 0.74 | 3: 0.00 0.74 | 4: 0.00 0.74
+  0.3 under 0.6                 exact 0.74 0.74 | 1: 0.00 0.00 | 2: 0.74 0.74 | 3: 0.74 0.74 | 4: 0.74 0.74
+  thin weak seam in the middle  exact 0.00 1.23 | 1: 0.00 0.00 | 2: 0.00 0.00 | 3: 0.00 1.23 | 4: 0.00 1.23
+  weak seams at 1/4, 1/2, 3/4   exact 0.00 1.23 | 1: 0.00 0.00 | 2: 0.00 1.23 | 3: 0.00 1.23 | 4: 0.00 1.23

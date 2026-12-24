@@ -1,0 +1,11 @@
+[package]
+name = "play3d"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+matter = { path = "../../src/matter" }
+wgpu = "24"
+winit = "0.29"
+pollster = "0.4"
+bytemuck = { version = "1.21", features = ["derive"] }

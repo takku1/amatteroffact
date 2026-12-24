@@ -46,6 +46,7 @@ Everything runs on the processor, except `storage` and `steps`, which need a GPU
 | `py -3 ground.py why 0` to `11`, `py -3 waves.py` | `motion` | Why sand loses its hold | Wave speeds squared below zero when sand widens less than friction | up to 55 s; 1 s |
 | `py -3 rate.py` | `motion` | Whether strength that grows with speed makes sand sound, and at what size | Growth bounded below a millimetre only | 2 s |
 | `py -3 compare.py <before> <after>` | `regress` | What changed between two runs of the scenes, by size | [14](../docs/current/14-programming-model.md#how-runs-are-compared) | 1 s |
+| `py -3 bodies.py names` | `bodies` | Layers that belong to no material: one sand under two names, real borders, slopes (`grid`, `order`, `nearly`, `tilt`) | [19](../docs/current/19-partitions.md) | 20 min; `tilt` 5 s |
 | `cargo run --release --bin repeat` | `steps` | Twelve equal worlds side by side. Start three or four at once | No world parts; some do | 15 s |
 
 **`tunnel` cannot be built:** only two of its source files are here.

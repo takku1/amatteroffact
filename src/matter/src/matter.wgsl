@@ -476,11 +476,18 @@ fn lock(f: f32) -> f32 { return max(f - p.mats[WATER].lock, 0.0) / p.mats[WATER]
 
 /// Grains carry an uneven load instead of squeezing out from under it like a liquid. Rankine: the loaded side
 /// leans with only Ka of its weight, and the free side pushes back with up to Kp of its own. `step` is the
-/// difference in load across the face, kg/m2. Returns how much of that push is held.
+/// difference in load across the face, kg/m2, of all that is not grains: grains lying on grains are one pile, and its own
+/// slope is not a load on it. `weight` is that of the layer and twice the grains above it, so that a pile cut into
+/// layers holds as much as the same pile whole. Returns how much of that push is held.
 fn prop(mu: f32, weight: f32, step: f32) -> f32 {
     let r = mu + sqrt(1.0 + mu * mu); let kp = r * r; let ka = 1.0 / kp;
     return min((1.0 - ka) * step + 0.5 * (kp - ka) * weight, step);
 }
+/// Weight of all grains, kg/m2, and twice the mean weight of the grains above layer k at a face.
+fn dry(s: Cell) -> f32 { var w = 0.0; for (var k = 0u; k < GRAINS; k++) { w += p.mats[k].rho * f32(s.h[k]) * UNIT; } return w; }
+/// Weight of the grains above layer k in one column, kg/m2.
+fn grains_above(k: u32, s: Cell) -> f32 { var w = 0.0; for (var i = k + 1u; i < GRAINS; i++) { w += p.mats[i].rho * f32(s.h[i]) * UNIT; } return w; }
+fn dry_over(k: u32, s: Cell, t: Cell) -> f32 { var w = 0.0; for (var i = k + 1u; i < GRAINS; i++) { w += p.mats[i].rho * f32(s.h[i] + t.h[i]) * UNIT; } return w; }
 /// Weight pressing on the layers below, kg/m2. Water is left out: it fills the gaps and lifts as much as it presses.
 /// So is a thing afloat on it.
 fn burden(s: Cell) -> f32 {
@@ -640,7 +647,7 @@ fn walk(s: Cell, hs: array<i32, 9>, t: Cell, ht: array<i32, 9>) -> Walk {
     let a = burden(s); let b = burden(t);
     // What stands on snow presses it down too.
     let snow = p.mats[SNOW].rho * f32(s.h[SNOW] + t.h[SNOW]) + select(0.0, (stood(s) + stood(t)) / UNIT, s.h[SNOW] + t.h[SNOW] > FILM); let water = p.mats[WATER].rho * f32(s.h[WATER] + t.h[WATER]);
-    return Walk(max(1.0 - water / max(snow, 1.0), 0.0), s.rock, t.rock, 0.5 * (a + b), a - b, both_full(s, hs, t, ht), 1e30, 0.0, vec2(0.0));
+    return Walk(max(1.0 - water / max(snow, 1.0), 0.0), s.rock, t.rock, 0.5 * (a + b), a - b - dry(s) + dry(t), both_full(s, hs, t, ht), 1e30, 0.0, vec2(0.0));
 }
 
 /// The layers in the order they touch. Snow in water too shallow to float it stands on what is under the water, and the
@@ -655,8 +662,11 @@ fn contact(w: ptr<function, Walk>, k: u32, s: Cell, hs: array<i32, 9>, t: Cell, 
     let nothing = Body(0.0, 0.0, 0.0, vec2(0.0));
     if s.h[k] + t.h[k] == 0 { return nothing; }
     let q = p.mats[k];
-    if k != WATER { (*w).load = max((*w).load - 0.5 * q.rho * f32(s.h[k] + t.h[k]) * UNIT, 0.0); (*w).step -= q.rho * f32(s.h[k] - t.h[k]) * UNIT; }
-    let load = (*w).load; var zs = (*w).zs; var zt = (*w).zt;
+    if k != WATER { (*w).load = max((*w).load - 0.5 * q.rho * f32(s.h[k] + t.h[k]) * UNIT, 0.0); if !pored(k) { (*w).step -= q.rho * f32(s.h[k] - t.h[k]) * UNIT; } }
+    // The grains above press with the weight of the side they come from, as the layer itself does. Otherwise a sand cut in
+    // two would grip less at its front than the same sand whole.
+    var load = (*w).load; if pored(k) { load += select(-0.5, 0.5, v.x > 0.0) * (grains_above(k, s) - grains_above(k, t)); }
+    var zs = (*w).zs; var zt = (*w).zt;
     // Taken out of turn, each of the two still lies where it lies.
     if (*w).rests > 0.0 { if k == SNOW { zs += s.h[WATER]; zt += t.h[WATER]; } else if k == WATER { zs -= s.h[SNOW]; zt -= t.h[SNOW]; } }
     let m = meet(zs, s.h[k], zt, t.h[k]); let units = upwind(m, v.x);
@@ -670,7 +680,7 @@ fn contact(w: ptr<function, Walk>, k: u32, s: Cell, hs: array<i32, 9>, t: Cell, 
     // The slip surface under a tall cut is as long as the cut is high, however fine the grid.
     let cut = min(abs(m.y - m.x) * UNIT, h);
     var inside_it = firm * max(tall(q.mu) * cut * cut / (h * p.dx) - 1.0, 0.0);
-    if pored(k) && (*w).step != 0.0 { inside_it += p.g * prop(q.mu * wet, q.rho * h, abs((*w).step)) * h / p.dx; }
+    if pored(k) && (*w).step != 0.0 { inside_it += p.g * prop(q.mu * wet, q.rho * h + dry_over(k, s, t), abs((*w).step)) * h / p.dx; }
     let foot = q.mu * p.g * (wet * mass + load) + firm;
     // Liquids shear, or tumble over what is below; solids do neither. Two in contact shear one after the other.
     let rub = q.rho * p.g * q.manning * q.manning * length(v - (*w).under) / pow(h, 1.0 / 3.0);

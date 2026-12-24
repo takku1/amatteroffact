@@ -1,0 +1,6 @@
+Chequered, second friction a little less than 0.6. % that lies elsewhere than in one sand of 0.6: slots, 1 level, 3 levels
+  0.000 less:   0.16    0.000    0.000
+  0.001 less:   0.21    0.036    0.036
+  0.010 less:   0.90    0.365    0.365
+  0.050 less:   2.27    1.865    1.865
+  0.100 less:   4.42    3.846    3.846

@@ -115,25 +115,28 @@ fn where_a_material_is_stored_means_nothing() {
     }
 }
 
-/// One sand under two names must behave as one sand. It nearly does where the two lie in broad pieces.
+/// What a thing is called, and how its matter is shared out among names, must change nothing. This stands beside keeping
+/// weight as a test of the whole engine: every law that counts layers instead of matter fails it. The columns still give
+/// each material one fixed place, so a little is left; the bounds hold it down until layers and materials are apart. See
+/// docs/current/19-partitions.md.
 #[test]
-fn two_names_for_one_sand_behave_as_one_in_broad_pieces() { let apart = two_names(); assert!(apart[0] < 0.06 && apart[1] < 0.01, "{apart:?}"); }
-/// It does not where they change from column to column: the law for uneven loads takes the sand beside a layer for sand on
-/// top of it. See docs/current/14-programming-model.md.
-#[test]
-#[ignore = "known fault: chequered sand stands where the same sand under one name falls"]
-fn two_names_for_one_sand_behave_as_one_when_finely_mixed() { let apart = two_names(); assert!(apart[2] < 0.01 && apart[3] < 0.01, "{apart:?}"); }
-/// Share of the sand that lies elsewhere: one on the other, side by side, in stripes, chequered.
-fn two_names() -> Vec<f64> {
+fn two_names_for_one_sand_behave_as_one() {
     let gpu = Gpu::new(); let all = two_sands(&[], &[]); let one = falls(&gpu, &all, false, |_, _| fill(1)).0;
-    let half = |a: f64| { let mut h = [0; LAYERS]; h[1] = units(a); h[2] = units(2.0 - a); h };
+    let split = |a: f64| { let mut h = [0; LAYERS]; h[1] = units(2.0 * a); h[2] = units(2.0) - h[1]; h }; let pick = |first: bool| fill(if first { 1 } else { 2 });
     let far = |h: &[i32]| (0..4096).filter(|&i| h[i] > 20_000).map(|i| ((i % 64) as f64 - 31.5).hypot((i / 64) as f64 - 31.5) * 0.25).fold(0.0, f64::max);
-    let ways: [(&str, Box<dyn Fn(usize, usize) -> [i32; LAYERS]>); 4] = [("one on the other", Box::new(|_, _| half(1.0))), ("side by side", Box::new(|x, _| fill(if x < 32 { 1 } else { 2 }))), ("in stripes", Box::new(|x, _| fill(1 + x % 2))), ("chequered", Box::new(|x, y| fill(1 + (x + y) % 2)))];
-    ways.iter().map(|(name, way)| {
-        let h = falls(&gpu, &all, false, way).0; let most = one.iter().zip(&h).map(|(a, b)| a.abs_diff(*b)).max().unwrap() as f64 / 1e6; let mean = one.iter().zip(&h).map(|(a, b)| a.abs_diff(*b) as f64).sum::<f64>() / one.iter().map(|a| *a as f64).sum::<f64>();
-        println!("{name}: height up to {most:.3} m apart, {:.1}% of the sand lies elsewhere; reach {:.2} m, as one {:.2} m; top {:.2}, as one {:.2} m", 50.0 * mean, far(&h), far(&one), *h.iter().max().unwrap() as f64 / 1e6, *one.iter().max().unwrap() as f64 / 1e6);
-        0.5 * mean
-    }).collect()
+    type Way = Box<dyn Fn(usize, usize) -> [i32; LAYERS]>; let mut faults = vec![];
+    let ways: Vec<(&str, f64, Way)> = vec![
+        ("side by side", 0.01, Box::new(move |x, _| pick(x < 32))), ("one on the other", 0.03, Box::new(move |_, _| split(0.5))),
+        ("a trace below, 1 in 1000", 0.03, Box::new(move |_, _| split(0.001))), ("a trace above, 1 in 1000", 0.03, Box::new(move |_, _| split(0.999))),
+        ("stripes 4 wide", 0.05, Box::new(move |x, _| pick(x / 4 % 2 == 0))), ("stripes 1 wide", 0.05, Box::new(move |x, _| pick(x % 2 == 0))), ("slanted stripes", 0.05, Box::new(move |x, y| pick((x + y) / 2 % 2 == 0))),
+        ("chequered 4 wide", 0.05, Box::new(move |x, y| pick((x / 4 + y / 4) % 2 == 0))), ("chequered 1 wide", 0.05, Box::new(move |x, y| pick((x + y) % 2 == 0))),
+        ("at random", 0.05, Box::new(move |x, y| pick((x as u32).wrapping_mul(2654435761).wrapping_add((y as u32).wrapping_mul(1597334677)).wrapping_mul(2246822519) >> 31 == 0)))];
+    for (name, most, way) in &ways {
+        let h = falls(&gpu, &all, false, way).0; let up = one.iter().zip(&h).map(|(a, b)| a.abs_diff(*b)).max().unwrap() as f64 / 1e6; let apart = 0.5 * one.iter().zip(&h).map(|(a, b)| a.abs_diff(*b) as f64).sum::<f64>() / one.iter().map(|a| *a as f64).sum::<f64>();
+        println!("{name}: {:.1}% of the sand lies elsewhere, height up to {up:.3} m apart; reach {:.2} m, as one {:.2} m; top {:.2}, as one {:.2} m", 100.0 * apart, far(&h), far(&one), *h.iter().max().unwrap() as f64 / 1e6, *one.iter().max().unwrap() as f64 / 1e6);
+        if apart > *most { faults.push(format!("{name}: {:.1}%", 100.0 * apart)); }
+    }
+    assert!(faults.is_empty(), "{faults:?}");
 }
 
 /// A slightly different density must not change how rock takes a knock. Exact lots alone made rubble of 1801 kg/m3
