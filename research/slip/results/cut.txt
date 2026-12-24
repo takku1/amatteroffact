@@ -1,0 +1,9 @@
+
+Height of a cut that just stands, x strength / weight. Known: 3.78 without friction, 6.7 to 6.8 with 0.6; Culmann 4 and 7.06
+
+friction 0.0, slices   cells 1/8, 1/16, 1/32:      2.13     2.06     2.03
+friction 0.0, volume   cells 1/8, 1/16, 1/32:      3.48     3.60     3.68
+friction 0.6, slices   cells 1/8, 1/16, 1/32:      3.77     3.65     3.59
+friction 0.6, volume   cells 1/8, 1/16, 1/32:      6.05     6.39     6.58
+
+slowest solve 50 s; 0 not finished

@@ -10,7 +10,7 @@
 
 **Current phase:** Working prototype. 63 tests pass; three more record known faults, are skipped, and run separately in CI.
 
-**Active focus:** *Contact* ([15](current/15-what-a-column-must-know.md)): a column must remember its sideways stress, and a body must meet the ground without a spring. Joined, both work in one line of columns outside the engine, on mud, sand and water. In a copy of the engine the stored stress held loads but broke slopes, and cost too much. Next: ground that can slip inside a layer. *Programming model* ([14](current/14-programming-model.md)): questions and single-meaning numbers are in; the milestone is a new material as data alone. Tile stepping waits for a measured gain.
+**Active focus:** *Contact* ([15](current/15-what-a-column-must-know.md)): a column must remember its sideways stress, and a body must meet the ground without a spring. Joined, both work in one line of columns outside the engine, on mud, sand and water. In a copy of the engine the stored stress held loads but broke slopes, and cost too much. Compared without time steps, only a full volume gets piles, cuts and loads right ([16](current/16-slip-inside-ground.md)). Next: that volume in motion, and how small it can be. *Programming model* ([14](current/14-programming-model.md)): questions and single-meaning numbers are in; the milestone is a new material as data alone. Tile stepping waits for a measured gain.
 
 ## Architecture summary
 
@@ -55,6 +55,8 @@
 | 24 Dec 2026 | Official description and programming model approved, with corrections | Your call ([14](current/14-programming-model.md)) |
 | 24 Dec 2026 | One owner for contact and time steps; the spring is not tuned further | Your call. The form itself may be questioned ([15](current/15-what-a-column-must-know.md)) |
 | 24 Dec 2026 | No wedge strength per face | Right under a sharp edge, over ten times too strong under a tapered load ([15](current/15-what-a-column-must-know.md#a-cure-that-looked-right-and-is-wrong)) |
+| 24 Dec 2026 | Contract with Gaia, version 2, approved; MatterBaby chooses the form of storage | Binding once committed in Gaia. If no form fits, that is reported ([14](current/14-programming-model.md#matterbaby-and-gaia)) |
+| 24 Dec 2026 | Slices inside a column are not the cure for slopes and deep sand | They halve what a cut can stand; ground that breaks needs volume ([16](current/16-slip-inside-ground.md)) |
 | 24 Dec 2026 | Stored stress not put into the engine | With many rounds it holds loads close to theory, but loose piles stand at 2.5 instead of 0.7, and a step takes over three times as long with 4 rounds |
 | 24 Dec 2026 | Gaia's stacks and confined liquids are a candidate for the second form, not chosen | To be compared with columns and volumes; no code taken yet |
 | 24 Dec 2026 | The stored sideways stress is built here, not in Gaia | Laws of matter live in one place; Gaia tests it against its own cases |
@@ -80,7 +82,7 @@
 16. **Single steps go over 2 ms.** In 66 of 73 scenes 99% of steps stay under 1 ms, but in 6 scenes a single step took more than 2 ms, up to 5.2 ([atlas](current/experiments/README.md#time-of-a-step)). Whether that is the engine or the system around it is not known.
 17. **`research/tunnel` cannot be built:** only two of its source files are here.
 18. **What ground bears is wrong.** Mud gives way at 0.1 to 0.25 of its strength, and should hold about 6 times. Sand under a load that fades bears more the finer the cells, without end ([15](current/15-what-a-column-must-know.md)).
-19. **Columns slide as one block.** So sand bears in proportion to the depth of its layer; real ground goes by the width of the load. No cure within columns is known ([15](current/15-what-a-column-must-know.md#what-columns-still-get-wrong)).
+19. **Columns slide as one block.** So sand bears in proportion to the depth of its layer; real ground goes by the width of the load. No form in which weight bears straight down gets piles, cuts and sand all right ([16](current/16-slip-inside-ground.md)).
 
 ## Deprecated
 
@@ -109,5 +111,6 @@ Moved to `docs/archive/2026-12-23-before-matter-engine/`, which is kept locally 
 | [Forced-outcomes audit](current/reviews/2026-12-24-forced-list.md) | Which outcomes are typed in vs emergent; the refactor order |
 | [14 Programming model](current/14-programming-model.md) | What the engine is, in fixed words; today's code against it. Approved |
 | [15 What a column must know](current/15-what-a-column-must-know.md) | Contact: what is missing in the columns, two cures tried outside the engine |
+| [16 Slip inside ground](current/16-slip-inside-ground.md) | Block, slices and volume compared on piles, cuts and loads |
 | [13 One height for a thing](current/13-canonical-contact-gauge.md) | Why height and sag drift apart; a planned cure, since tried and rejected |
 | [10 Contact state](current/10-contact-state.md) | Unified P1b+P3 program: facts, hypotheses, experiment matrix, acceptance |

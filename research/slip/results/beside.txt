@@ -1,0 +1,9 @@
+
+Sand with 10 kPa of weight on the ground beside the load, kPa. Block, then slices and volume with cells of 0.4, 0.2, 0.133, 0.1 m. Weightless on deep ground is exactly 205
+
+weightless, 1.6 m    106.06 |   103.04   109.06   112.44   115.07 |   121.13   147.27   162.66   173.27
+sand, 0.8 m          202.77 |   167.72   199.58   222.54   240.56 |   179.10   242.03   288.58   328.30
+sand, 1.6 m          226.67 |   167.68   193.50   208.68   218.00 |   179.10   241.58   285.69   319.34
+sand, 3.2 m          327.32 |   167.68   193.50   208.66        - |   179.10   241.58   285.69        -
+
+slowest solve 8 s; 0 not finished

@@ -1,0 +1,11 @@
+Most mean load on a stiff, rough strip 1.6 m wide. Mud: x strength (exact on deep ground 5.14). Sand, friction 0.6: kPa
+
+                        1        2        4        8       16  vol 0.2  vol 0.1   (slices to a column, 0.1 m wide; volume)
+mud, 0.8 m deep      4.23     4.23     4.31     4.38     4.45     4.65     4.89
+mud, 1.6 m deep      4.07     4.07     4.09     4.11     4.13     4.64     4.84
+mud, 3.2 m deep      4.03     4.03     4.03     4.04     4.04     4.64     4.84
+sand, 0.8 m deep    76.50    64.88    60.00    59.82    60.93    52.54    78.18
+sand, 1.6 m deep   121.80    76.50    64.88    60.00    59.81    52.54    78.18
+sand, 3.2 m deep   227.21   121.80    76.50    64.88    60.00    52.54    78.18
+
+slowest solve 96 s; 0 not finished

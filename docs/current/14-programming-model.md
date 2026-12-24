@@ -186,4 +186,8 @@ It follows the audit's order. Steps 1 and 2 run beside the contact work, as neit
 
 ## MatterBaby and Gaia
 
-**MatterBaby defines how matter behaves. Gaia defines a world in which matter exists.** Gaia's draft contract says *substance* for a row of data. Here that is a *material definition*, which may hold several *species*. The two words must not be mixed, so its next version should use these. That draft is not confirmed on this side yet.
+**MatterBaby defines how matter behaves. Gaia defines a world in which matter exists.** Gaia's draft contract says *substance* for a row of data. Here that is a *material definition*, which may hold several *species*. The two words must not be mixed.
+
+**Version 2 of the contract** uses these words and has all seven corrections asked for here. It is approved as binding by the owner of both projects. It becomes so when it is committed in Gaia; the exact revision is named here then.
+
+**Who chooses the form of storage:** Gaia states physical requirements, domains, borders, accuracy and the budget. MatterBaby chooses and runs the form, by validity, accuracy, stability and measured cost. None is preferred everywhere. Until automatic choice is validated, it may be chosen by hand through experimental interfaces. **If no form meets the requirements, that is reported,** never replaced in silence. Open, with no silent default: trapped gas as matter, how much history a law needs, how uncertainty is written.

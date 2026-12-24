@@ -218,7 +218,7 @@ Files: `stored-stress-rankine` and `stored-stress-foot-shear` in [attempts](../.
 1. ~~Both cures together, with grains.~~ Done above. ~~Two directions.~~ Done for ground under a load that stands still.
 2. **Still open in one line:** slopes, several layers on each other, calm ground that must sleep.
 3. ~~A copy of the engine with the stored stress.~~ Done, rejected as it stands.
-4. **The decision this leaves:** slopes and deep sand fail for one reason, a layer that moves as one block. More rounds or other limits do not touch that. The next trial is therefore ground that can slip inside a layer: first two speeds per layer (above and below the slip) in one line of columns, on the pile, the cut, the strip and the three depths. Beside it the same cases on volumes, as reference.
+4. **The decision this leaves:** slopes and deep sand fail for one reason, a layer that moves as one block. More rounds or other limits do not touch that. **Then compared, in [document 16](16-slip-inside-ground.md):** slices that move by themselves cure piles and deep sand, but halve what a cut can stand. Only a full volume gets all cases right.
 5. **Rounds only where they are needed** are worth building once a law passes the slopes.
 
 **To pass before it enters the engine:** a load at rest neither sinks nor drifts, whatever the step; bearing within 25% of theory at three sizes of cell, for sharp *and* tapered loads; no energy added; all tests as they are, unchanged; at most 10% more step time.

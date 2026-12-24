@@ -1,0 +1,7 @@
+
+The same on sand 1.2 m deep, slices as thin as the cells are wide, kPa. Cells 0.2, 0.1, 0.067, 0.05 m
+
+slices      48.15    59.81    67.32    72.46
+volume      52.54    78.18    97.84   112.76
+
+slowest solve 23 s; 0 not finished
