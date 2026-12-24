@@ -155,10 +155,10 @@ fn footprints_stay_where_the_ground_can_hold_them() {
 
 /// Tracked failing regression for STATUS open problem #13. A crate resting on snow must never leave the ground:
 /// no spontaneous launches in passive resting configurations. A single 150 kg crate set down on half a metre of
-/// snow currently hops metres high when the snow sloshes (3 to 32 m seen across runs; full scene exp 59
-/// reached 22 m at HEAD). Magnitude varies between runs on identical code, so only the bound is asserted; the
-/// variance itself points at the press-pass race (P2). Ignored until the unified contact-state investigation
-/// (P1b+P3) lands it; un-ignore when it passes. Do not weaken the bound.
+/// snow currently hops metres high when the snow sloshes (metres seen; full scene exp 59 reached 22 m).
+/// Magnitudes varied across investigation builds while back-to-back reruns are bit-identical, so bounds—not
+/// trajectories—are asserted. Ignored until the unified contact-state investigation (P1b+P3) lands it;
+/// un-ignore when it passes. Do not weaken the physics.
 #[ignore]
 #[test]
 fn resting_crate_never_leaves_loose_snow() {
@@ -167,16 +167,26 @@ fn resting_crate_never_leaves_loose_snow() {
     let mut w = World::new(gpu(), p, &cols);
     w.place(gpu(), &[Thing::new([11.2, 3.2], 1.0, [0.5, 0.5], 150.0)]);
     let books = (w.mass(gpu()), w.heat_book(gpu()));
-    let mut max_h = 0.0f64;
-    for _ in 0..40 {
-        w.run(gpu(), &[], &[], 30);
-        max_h = max_h.max(w.things(gpu())[0].height());
+    // Sampled every 5 steps: a hop lasts dozens of steps, so no excursion above the rise bound escapes.
+    // Single-step spikes would need GPU-side max-tracking; that instrumentation is queued, not this test.
+    let (mut max_up, mut max_e) = (0.0f64, 0.0f64);
+    for _ in 0..240 {
+        w.run(gpu(), &[], &[], 5);
+        let t = w.things(gpu())[0].clone();
+        max_up = max_up.max(t.height() - 1.0);
+        max_e = max_e.max(0.5 * t.mass as f64 * t.speed.map(|v| (v as f64).powi(2)).iter().sum::<f64>() + t.mass as f64 * 9.81 * (t.height() - 1.0));
     }
-    let rest = w.things(gpu())[0].height();
-    println!("150 kg crate on 0.5 m snow for 10 s: highest {max_h:.3} m, resting {rest:.3} m (set down at 1.00)");
+    let end = w.things(gpu())[0].clone();
+    println!("150 kg crate on 0.5 m snow for 10 s: highest rise {max_up:.3} m, peak crate energy {max_e:.0} J, resting {:.3} m at {:.2} m/s (set down at 1.00 m)",
+        end.height(), end.speed[2].abs());
     assert_eq!((w.mass(gpu()), w.heat_book(gpu())), books, "books must still balance exactly");
-    assert!(max_h < 0.60, "crate left the ground: {max_h:.2} m");
-    assert!(rest < 0.60, "crate did not come to rest on the snow: {rest:.2} m");
+    // Spring sag is millimetric and the crate was set down at contact: any rise past 10 cm is unjustified
+    // (30x below the smallest observed launch, 10x above any spring scale).
+    assert!(max_up < 0.10, "crate rose without justification: {max_up:.2} m");
+    // At rest the crate holds no kinetic energy and sits in the snow, not above its start or inside the rock.
+    assert!(max_e < 200.0, "crate gained unjustified energy: {max_e:.0} J (a 3 m launch is 4400 J)");
+    assert!((0.50..0.95).contains(&end.height()), "crate did not come to rest in the snow: {:.3} m", end.height());
+    assert!(end.speed[2].abs() < 0.5, "crate did not settle: {:.2} m/s", end.speed[2]);
 }
 
 /// A step in the rock stops it.

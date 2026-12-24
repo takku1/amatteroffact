@@ -1,6 +1,11 @@
 # Matterbaby CI. GPU test binaries contend for one device, so every GPU target
 # runs in its own step (never in one multi-target command). Within a binary
 # the default threads are kept: no within-binary flake has been observed.
+#
+# The GPU job needs a self-hosted Windows + NVIDIA runner (stock runners have
+# no GPU and Gpu::new requests a high-performance adapter). Fork pull requests
+# never touch that machine: they run the CPU job only. Atlas scenes (73) are
+# not run here; see nightly/manual.
 name: ci
 on:
   push:
@@ -8,29 +13,39 @@ on:
   pull_request:
   workflow_dispatch:
 
+concurrency:
+  group: matterbaby-gpu
+  cancel-in-progress: false
+
 jobs:
   cpu:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
       - name: Compile the engine (no GPU needed to build)
         run: cd src/matter && cargo build --release
       - name: CPU-only research tests (material points)
         run: cd research/points && cargo test --release
 
   gpu:
-    # Self-hosted Windows + NVIDIA GPU only. Stock runners have no GPU and
-    # Gpu::new requests a high-performance adapter, so this job cannot run
-    # anywhere else. Atlas scenes (73) are NOT run here; see nightly/manual.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, windows, gpu]
+    env:
+      # Pinned and recorded: backend is part of the test configuration.
+      WGPU_BACKEND: vulkan
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
       - name: Record environment
         run: |
           git rev-parse HEAD
           rustc -V; cargo -V
+          echo "WGPU_BACKEND=$env:WGPU_BACKEND"
           nvidia-smi --query-gpu=name,driver_version --format=csv,noheader
       - name: contacts
         run: cd src/matter && cargo test --release --test contacts
@@ -42,3 +57,6 @@ jobs:
         run: cd src/matter && cargo test --release --test things
       - name: physics
         run: cd src/matter && cargo test --release --test physics
+      - name: tracked launch regression (informational, does not block)
+        continue-on-error: true
+        run: cd src/matter && cargo test --release --test things resting_crate -- --ignored --nocapture

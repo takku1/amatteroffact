@@ -23,7 +23,11 @@ reverted. The retune teleport is gone (tag `contact-p1a-teleport-cure`, commit `
   cannot say which matter is *below* (support, bearing) versus *beside* (confinement, friction) a body, nor
   which surfaces touch. If proven, it guides representation research (P5/P6) instead of accumulating workarounds.
 - **H2:** snow slosh speed is a matter-side driver (0.5 m infill in 0.25 s); contact only amplifies.
-- **H3:** the gauge walk is harmless once support is geometric (position follows from support, not vice versa).
+- **H3 (resolved):** distinguish the physical position from internal coordinates. The split `(z, give)` is
+  representational freedom ONLY if every observable — reported height, contact forces, matter loading, energy —
+  is invariant under its redecomposition. The current split is not invariant (ease teleported height, ranking
+  blinded support, the lagged damper reference cancelled the spring), so the acceptance criterion stands:
+  no drift with observable consequences. Any future split must carry an invariance proof, not an assumption.
 
 ## Experiment matrix
 
@@ -61,3 +65,41 @@ spatial (`dx`, `dx/2`) convergence for every equilibrium and transient claim.
 A correction that passes one experiment while invalidating another is rejected until the discrepancy is
 understood. Consult unilateral contact, compliant contact, complementarity, contact manifolds and
 distributed continuum contact literature before inventing mechanism.
+
+## Falsified paths (do not retry without new evidence)
+
+- **Absolute-velocity damper** (damp the thing's own velocity): breaks pick energy (−30%) and push momentum
+  (+10%) on moving ground, which needs ground-following. Fails the suite it was meant to save.
+- **Gauge transfer** (fold `give` into `z` each step): freezes falling — with tops near zero, `give_new = −rise`
+  exactly cancels the position update. The split is not pure gauge; it carries sub-step penetration dynamics.
+- **Burial/uniform touch** (support wherever matter stands over the underside): catches the dive but loads pit
+  walls, and the pit refills — damp-sand prints vanish (21 cm and gone vs 40 cm and standing). Two variants
+  (grid-scale, body-scale) fail identically, so the threshold is not the issue.
+- **Absolute damper part at 0.15 of critical**: 26 m launch, worse than the defect. Absolute damping inside the
+  implicit solve destabilises instead of settling; mechanism unclear, do not relitigate by ratio.
+- **Relative damper part at 0.15 of critical**: 4/9 tests red and the crate falls through the world (−488 m).
+  The lagged reference is unfixable by ratio — bounded or not, it cancels the spring during fast motion.
+
+What survives: retune removal (landed), relative critical damping on the sag rate (exact on moving ground),
+the bisection solve itself, and the height-identical-to-ground identity as a diagnostic lens.
+
+## Literature grounding
+
+- Compliant/penalty contact replaces rigid constraints with smooth forces; stiffness then limits step size
+  and smoothing can bias impact (affinedrift contact notes). Our spring is this family; the pick test guards
+  the impact bias directly.
+- MuJoCo formulates soft contact as convex optimisation (Gauss principle): each contact follows a reference
+  acceleration `a_ref = −b·v − k·r` with `solref = (timeconstant, damping ratio)`, default damping ratio 1.
+  Our damper coefficient is the same ratio-1.0 choice (`2·√(k·m)`), so the formulation is textbook — the defect
+  is the *lagged* reference (`spring.z` = last step), where MuJoCo evaluates penetration fresh each solve.
+  A correct fix needs a fresh ground-velocity reference, which the column state does not carry (see H1):
+  columns store matter positions, not their velocities, so relative motion must be inferred across steps.
+- Takeaway: keep the penalty spring + bisection (implicit, stable), fix the reference freshness and the
+  support geometry; do not invent new damping laws.
+
+## Leading hypothesis for P1b
+
+Wall loading refills the print because damp-sand walls lack cohesion in the model — check `bond_pa`/healing
+data for sand (A8 direction) before touching support again. If cohesive walls stand under load, burial-style
+support may stop breaking footprints, and the pit-trap fix becomes a data change plus side-vs-below geometry
+instead of another forcing rule. Verify against avalanche and sandcastle scenes before adopting.
