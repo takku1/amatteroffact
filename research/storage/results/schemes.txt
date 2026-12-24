@@ -1,0 +1,6 @@
+fixed slots, together        0.285 / 0.287 / 0.312 / 0.516 / 0.656 ms   32.0 B a column   same end: true, mass off by 0
+fixed planes, with notes     0.065 / 0.091 / 0.107 / 0.114 / 0.116 ms   32.0 B a column   same end: true, mass off by 0
+tile pool, exact planes      0.069 / 0.096 / 0.108 / 0.112 / 0.124 ms   12.3 B a column   same end: true, mass off by 0
+tile pool, classes 1 2 4 8   0.082 / 0.119 / 0.136 / 0.160 / 0.465 ms   15.1 B a column   same end: true, mass off by 0
+packed columns               0.107 / 0.125 / 0.135 / 0.141 / 0.143 ms   11.1 B a column   same end: true, mass off by 0
+materials in a column at the end, 0..8: [0, 0, 1671804, 1891444, 507408, 123648, 0, 0, 0]

@@ -51,6 +51,14 @@ A box 0.3 m wide, on half a metre of each (lava 0.8 m):
 
 **Cost:** 0.07 to 0.10 ms for 64 things. The matter they stir up costs more: 64 of them wading woke enough water to bring a sleeping 1 km² from 0.2 to 1.2 ms.
 
+## Known faults
+
+Found by the [atlas of experiments](experiments/README.md), none fixed yet:
+
+- **Things get thrown** when the ground under them gives way: off loose snow (59), sand past its limit (46, 58) and thawing ice (09).
+- **Walls that are not walls.** Soft ground (12) or steep rock (60) that is 0.6 of a cell higher next door stops a thing dead.
+- **Runs do not always repeat** once things press on moving ground (05, 08, 09, 13, 47, 61). With stronger barriers in `press`, two of three scenes repeated six times out of six and the third did not, so a race there is likely part of it, not all.
+
 ## Not built yet
 
 - **Things do not turn or tilt,** and do not feel each other.

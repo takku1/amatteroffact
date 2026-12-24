@@ -130,3 +130,4 @@ In `src/matter`:
 - `cargo test --release` runs the checks.
 - `cargo run --release -- bench` times it, and `-- profile` times every pass.
 - `cargo run --release -- island <folder>` saves the pictures.
+- `cargo run --release -- experiments [folder] [names]` runs the 73 scenes of the [atlas](experiments/README.md), about ten minutes for all. `names` are parts of scene names, with commas. Then, from the top folder, `py tools/experiments/atlas.py` draws them (needs numpy and Pillow).

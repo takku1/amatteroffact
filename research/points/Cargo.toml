@@ -1,0 +1,12 @@
+[package]
+name = "points"
+version = "0.1.0"
+edition = "2021"
+description = "Research: material points, pieces of matter, and changing between them. Not part of the engine."
+default-run = "points"
+
+[profile.release]
+opt-level = 3
+
+[profile.test]
+opt-level = 3

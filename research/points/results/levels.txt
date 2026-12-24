@@ -1,0 +1,10 @@
+the bank at its fastest, 0.7 s: what each level of pieces cannot show
+  0.05 m: 15974 pieces, motion not shown   4.33% (2.5e0 J/kg at worst), springs not shown  14.34%, least left over -2e-16 J
+  0.10 m:  2086 pieces, motion not shown   7.45% (1.6e0 J/kg at worst), springs not shown  17.16%, least left over -6e-17 J
+  0.20 m:   282 pieces, motion not shown  10.53% (1.3e0 J/kg at worst), springs not shown  18.69%, least left over -1e-20 J
+  0.40 m:    48 pieces, motion not shown  16.08% (1.1e0 J/kg at worst), springs not shown  21.80%, least left over -9e-30 J
+  0.80 m:    12 pieces, motion not shown  25.73% (7.5e-1 J/kg at worst), springs not shown  30.76%, least left over -9e-30 J
+  1.60 m:     3 pieces, motion not shown  39.86% (6.0e-1 J/kg at worst), springs not shown  40.24%, least left over 0e0 J
+  3.20 m:     2 pieces, motion not shown  54.93% (6.0e-1 J/kg at worst), springs not shown  40.89%, least left over 0e0 J
+  6.40 m:     1 pieces, motion not shown  68.80% (5.9e-2 J/kg at worst), springs not shown  41.35%, least left over 0e0 J
+  level by level against all at once: units 0 apart, second moments 1e-14, moment of momentum 2e-12, strain 6e-15

@@ -1,0 +1,3 @@
+open passage | off by 0 | most above the roof 0 um | rounds per step 2.0 | (s, left, right) [(0.5, 1.0, 0.1), (2.0, 1.0, 0.1), (8.0, 0.788, 0.1)] end 0.4036 0.3965 pressure head in passage 0.3999 | 1 s
+passage 0.1 m high, full | off by 0 | most above the roof 0 um | rounds per step 3.0 | (s, left, right) [(0.5, 1.0, 0.1), (2.0, 1.0, 0.1), (8.0, 0.984, 0.1)] end 0.637 0.4617 pressure head in passage 0.5477 | 2 s
+dip, U-tube | off by 0 | above roof 0 um | surface left 1.6036 right 1.5963

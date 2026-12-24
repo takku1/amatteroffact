@@ -1,0 +1,9 @@
+mud thrown onto a lava pool: off by 0, height energy -2.26% (largest rise in a step 0e+00), at most 2 layers
+   middle, bottom to top: lava 34.6 cm, mud 28.7 cm
+lava poured onto mud: off by 0, height energy -12.18% (largest rise in a step 9e-03), at most 2 layers
+   middle, bottom to top: mud 38.0 cm, lava 20.6 cm
+sand, mud, sand, mud: off by 0, height energy -2.25% (largest rise in a step 0e+00), at most 4 layers
+   middle, bottom to top: sand 20.0 cm, mud 20.0 cm, sand 20.0 cm, mud 29.2 cm
+strong mud holds lava up: off by 0, height energy -12.98% (largest rise in a step 0e+00), at most 2 layers
+   middle, bottom to top: mud 50.0 cm, lava 21.7 cm
+random heap, 400 steps: renamed gives the same units: True | mirrored gives the same units: False | at most 812 layers

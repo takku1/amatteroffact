@@ -1,0 +1,4 @@
+200000 random edits, splits, joins and moves: off by 0 | most pieces in one place 219 | 22 s
+side contacts never exceed pieces a+b-1: True | mean pieces 153.3, mean side contacts 227.1
+open tunnel | water off by 0 | columns where water overlaps rock 0 | levels left, tunnel, right: [134, 101, 66]
+low tunnel, fills up | water off by 0 | columns where water overlaps rock 10 | levels left, tunnel, right: [134, 101, 66]

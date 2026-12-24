@@ -1,0 +1,485 @@
+{
+ "intro": [
+  "These are runs of the engine as it is. No physical law was changed or added for any of them. Each scene sets a start, feeds and boundaries, and the expectation was written before the final run. Several scenes were corrected after a first run because the set-up was wrong, never to turn a surprise into a success. Material numbers were changed in some scenes; each record lists them.",
+  "Read the verdict, not the colour of the prediction: some runs did what was expected because the engine was expected to fail. Verdicts: credible, partly credible, incorrect, inconclusive, or unsupported (the engine has no such mechanism). They are judgements from the numbers and the pictures; only some have an exact or measured value to compare with.",
+  "Mass and heat balance to the last unit in all of them. That proves nothing is lost, not that the motion is right.",
+  "All 73 were run twice, and 67 gave the same state to the last bit. The other 6 all have solid things in them; the 62 scenes without any all repeated. Speeds and memory are from runs one at a time on an RTX 4090."
+ ],
+ "findings": [
+  [
+   "Solid things get thrown. On snow, on failing sand and on thawing ice a block can be launched, by a metre or by a kilometre. This is the worst fault found.",
+   [
+    "ice-thaws",
+    "same-push-seven-grounds",
+    "crates-on-snow",
+    "plate-loads",
+    "impacts"
+   ]
+  ],
+  [
+   "Runs with solid things do not always repeat. Six scenes gave different states from the same start, also when run alone. Heights, crates and boulders then end elsewhere. The cause is not found; a race between threads in the solid-thing pass is likely to be part of it.",
+   [
+    "avalanche",
+    "wave-on-beach",
+    "ice-thaws",
+    "boulders-downhill",
+    "rising-water-table",
+    "trodden-path"
+   ]
+  ],
+  [
+   "Soft ground and steep rock count as walls for solid things. Anything 0.6 of a cell higher next door stops them dead, even mud.",
+   [
+    "blocks-on-steep-rock",
+    "same-push-seven-grounds"
+   ]
+  ],
+  [
+   "Ground water leaks upward through mud. The level of covered ground water ignores the water and mud above it, so a rough bed drives a flow that should not exist.",
+   [
+    "quiet-layers"
+   ]
+  ],
+  [
+   "Speeds are capped at half a cell per step. High dams, chutes and small models with fine cells hit it, and tall dams then pile into spikes.",
+   [
+    "dam-heights",
+    "chute-race",
+    "dam-bursts-model"
+   ]
+  ],
+  [
+   "Heat has no place to go. It never crosses between columns, ice and crust do not insulate, and the ground has no temperature.",
+   [
+    "hot-beside-cold",
+    "lava-cools",
+    "pond-freezes",
+    "frozen-ground"
+   ]
+  ],
+  [
+   "One speed per column hides vertical flow. Waves, scour, dunes, bends and tall collapses are wrong or absent for the same reason.",
+   [
+    "short-waves",
+    "pier-scour",
+    "bedforms",
+    "meander",
+    "column-collapse"
+   ]
+  ],
+  [
+   "The fixed order of six layers forbids common sights: sand on snow, rubble on mud, oil on water.",
+   [
+    "sand-on-snow",
+    "oil-under-water"
+   ]
+  ],
+  [
+   "Missing memory in matter: no packing, no cracks or damage in rock, no slow creep of ice, no undercutting.",
+   [
+    "trodden-path",
+    "shaken-heap",
+    "frost-cycles",
+    "glacier",
+    "waterfall",
+    "towers"
+   ]
+  ],
+  [
+   "The grid shows where flow is slow or thin: crosses in lava, lobes in a pool, squares in tall collapses.",
+   [
+    "lava-shield",
+    "pit-below-water",
+    "column-collapse",
+    "turned-ridges"
+   ]
+  ],
+  [
+   "What emerged unasked: eddies behind a pillar, a hydraulic jump, fine rills, ground that fails when it fills with water, and a chain failure along a bluff.",
+   [
+    "pillar-wake",
+    "hydraulic-jump",
+    "rills",
+    "rising-water-table",
+    "cemented-bluff"
+   ]
+  ],
+  [
+   "Strong ground: long waves, spreading syrup, friction angles, gravity scaling and rain-triggered slides agree with theory or measurement.",
+   [
+    "seiche-earth",
+    "seiche-moon",
+    "syrup",
+    "pile-on-a-table",
+    "collapse-moon",
+    "collapse-heavy",
+    "rain-landslide"
+   ]
+  ],
+  [
+   "Not modelled at all, so no scene was made: wind, pressure of the air, things that turn or touch each other, electrical or biological effects, plants.",
+   []
+  ]
+ ],
+ "experiments": {
+  "rain-on-hills": {
+   "verdict": "credible",
+   "why": "Runoff finds its own streams and lakes; no channel was drawn. No outside measurement to compare with.",
+   "repeat": true
+  },
+  "river-cuts-sand": {
+   "verdict": "partly",
+   "why": "Cutting and settling are both there and the books agree. The erosion rate has never been checked against an experiment, and the fan is too smooth.",
+   "repeat": true
+  },
+  "dam-bursts": {
+   "verdict": "partly",
+   "why": "It overtops, cuts and floods in the right order. The breach stalls: three quarters of the bar and the lake are left after 8 minutes, and the cut never runs away as in a real burst.",
+   "repeat": true
+  },
+  "rain-landslide": {
+   "verdict": "credible",
+   "why": "Six times as much sand came down on the rained side, from water in the gaps alone.",
+   "repeat": true
+  },
+  "avalanche": {
+   "verdict": "partly",
+   "why": "Bonds snap and the snow runs. It let go everywhere, also on the thin side that was meant to hold, so it does not show a slab breaking at a line and spreading."
+  },
+  "cliffs-of-three-rocks": {
+   "verdict": "credible",
+   "why": "The order and the amounts follow the strength of the rock, by the textbook height rule that is built in.",
+   "repeat": true
+  },
+  "slide-into-lake": {
+   "verdict": "partly",
+   "why": "A ring wave forms, crosses and reflects. The far shore saw only 9 cm of run-up, and the wave shows ripples of one cell behind its front.",
+   "repeat": true
+  },
+  "wave-on-beach": {
+   "verdict": "credible",
+   "why": "Light crates carried 25 m, heavy ones 1.0 to 1.8 m depending on the run (see the finding on repeating), dunes cut through. Nothing marks a crate as light but its weight."
+  },
+  "ice-thaws": {
+   "verdict": "incorrect",
+   "why": "Ice carries the crates correctly, but as it thawed one was thrown 0.8 to 1.9 km up, a different height in each of five runs, and in some runs a second one followed. A solid thing sinking into weakening matter is launched."
+  },
+  "lava-dams-river": {
+   "verdict": "credible",
+   "why": "The lava fills the bed, steam leaves and the water rises behind it. The lava stays hot throughout; only the edge sets.",
+   "repeat": true
+  },
+  "mudflow-blocks-stream": {
+   "verdict": "credible",
+   "why": "The mud stops by its own strength and holds back water, 37 m3 above against 13 below.",
+   "repeat": true
+  },
+  "same-push-seven-grounds": {
+   "verdict": "incorrect",
+   "why": "Grains hold and mud swallows, as they should. The crate in mud stops dead at a cell edge, because soft mud beside it counts as a rigid wall, and the crate on snow was thrown a metre up.",
+   "repeat": true
+  },
+  "boulders-downhill": {
+   "verdict": "credible",
+   "why": "Rock 22 m, water 5.8 or 7.6 m depending on the run, sand and mud about 1 m: the right order from one contact rule. Without turning, a boulder can only slide, never roll."
+  },
+  "seepage-through-bank": {
+   "verdict": "inconclusive",
+   "why": "The wet front moves into the bank and half fills its far toe, but no water had come out after 15 minutes. The run is too short to judge the time.",
+   "repeat": true
+  },
+  "salt-pond-dries": {
+   "verdict": "credible",
+   "why": "All but 0.2 of 318 litres has turned to cement where the pond stood last.",
+   "repeat": true
+  },
+  "cemented-bluff": {
+   "verdict": "partly",
+   "why": "Dissolving works. The dry half fell as well, because its neighbour's fall left it unsupported and the break ran on; see the walled version.",
+   "repeat": true
+  },
+  "cemented-bluff-walled": {
+   "verdict": "credible",
+   "why": "With a wall between them only the rained half falls. That isolates the cause: water removes the cement.",
+   "repeat": true
+  },
+  "snowmelt": {
+   "verdict": "partly",
+   "why": "Mass and heat of melting are right. The melt gathers in pools at the foot, but much of the snow had already slid off as an avalanche.",
+   "repeat": true
+  },
+  "nine-heaps": {
+   "verdict": "credible",
+   "why": "Nine materials, one law, and a believable order of heights. Loose snow keeps spreading after 20 s.",
+   "repeat": true
+  },
+  "column-collapse": {
+   "verdict": "partly",
+   "why": "The short column matches published runs within 2%, the middle one is 10% too wide and the tall one 53% too wide. Tall ones fall mostly downwards, and one speed per column has no vertical motion to lose energy in.",
+   "repeat": true
+  },
+  "collapse-moon": {
+   "verdict": "credible",
+   "why": "Same final heap as on Earth and the time scales as the square root of height over gravity, as measured in real collapses.",
+   "repeat": true
+  },
+  "collapse-earth": {
+   "verdict": "credible",
+   "why": "The reference for the gravity series.",
+   "repeat": true
+  },
+  "collapse-heavy": {
+   "verdict": "credible",
+   "why": "2% wider than on the Moon, and the scaled time agrees within 2%.",
+   "repeat": true
+  },
+  "turned-ridges": {
+   "verdict": "partly",
+   "why": "Widths agree within 5%, about one cell. The ends of the turned ridges are visibly notched, so the grid does show.",
+   "repeat": true
+  },
+  "pile-on-a-table": {
+   "verdict": "partly",
+   "why": "The slope is the friction angle, 0.59 for 0.60. Real piles shed in bursts of many sizes; this one sheds evenly.",
+   "repeat": true
+  },
+  "slot": {
+   "verdict": "partly",
+   "why": "Water leaves and sand mostly holds itself up, but the sand goes on creeping out for a minute where real sand would have stopped.",
+   "repeat": true
+  },
+  "shaken-heap": {
+   "verdict": "unsupported",
+   "why": "No effect at all. Shaking below 1 g flattens real heaps because grains loosen; there is no packing or grain agitation here.",
+   "repeat": true
+  },
+  "chute-race": {
+   "verdict": "partly",
+   "why": "The order is as friction and viscosity say. Water and mud hit the engine's speed limit of 15 m/s, so their lead is too small.",
+   "repeat": true
+  },
+  "sand-on-snow": {
+   "verdict": "unsupported",
+   "why": "Sand dropped on snow ends up under it, and rubble under mud. The six layers have one fixed order, so stacks like this cannot exist.",
+   "repeat": true
+  },
+  "hydraulic-jump": {
+   "verdict": "credible",
+   "why": "A jump forms by itself and its height is within 6% of the exact one.",
+   "repeat": true
+  },
+  "seiche-earth": {
+   "verdict": "credible",
+   "why": "The period agrees with theory to four figures and the swing does not fade.",
+   "repeat": true
+  },
+  "seiche-moon": {
+   "verdict": "credible",
+   "why": "Same accuracy at a sixth of the gravity.",
+   "repeat": true
+  },
+  "short-waves": {
+   "verdict": "unsupported",
+   "why": "Waves 2 m long run four times too fast. All waves here travel at the long-wave speed, so ripples and wind waves cannot be right.",
+   "repeat": true
+  },
+  "dam-heights": {
+   "verdict": "incorrect",
+   "why": "The two low dams come out 8 and 17% slow. Above about 10 m the front is held at the speed limit, and the water behind piles into spikes over twice the height of the reservoir.",
+   "repeat": true
+  },
+  "pillar-wake": {
+   "verdict": "credible",
+   "why": "Eddies leave the two sides in turn, unprompted, about every 5 s where a rule of thumb says 8. The best unplanned result in fluids.",
+   "repeat": true
+  },
+  "syrup": {
+   "verdict": "credible",
+   "why": "Within 5% of the exact solution at all three times.",
+   "repeat": true
+  },
+  "oil-under-water": {
+   "verdict": "unsupported",
+   "why": "The oil never rises. Layers do not swap by weight, and there are no two liquids that may.",
+   "repeat": true
+  },
+  "infiltration": {
+   "verdict": "credible",
+   "why": "Coarse ground drinks, mud and rock shed. Depths add up to the rain that fell.",
+   "repeat": true
+  },
+  "bedforms": {
+   "verdict": "unsupported",
+   "why": "The bed stays smooth to a few millimetres. A depth-averaged flow lacks the shift between drag and crest that grows dunes.",
+   "repeat": true
+  },
+  "meander": {
+   "verdict": "unsupported",
+   "why": "The bends neither grow nor move in half an hour. The cross-current that drives this is not modelled; the run is also short.",
+   "repeat": true
+  },
+  "pier-scour": {
+   "verdict": "unsupported",
+   "why": "A shallow hole of 6 to 10 cm at the sides, and sand piled up in front, where a real pier is dug out to a metre or more. The water has no downward flow at the face.",
+   "repeat": true
+  },
+  "gravel-and-sand": {
+   "verdict": "partly",
+   "why": "The stream strips the sand and leaves every bit of the rubble. Shielding of sand by gravel in a mix cannot be shown.",
+   "repeat": true
+  },
+  "drawdown-fast": {
+   "verdict": "credible",
+   "why": "The full bank slides when the pond goes. A dry comparison is still missing, because the slow version did not drain either.",
+   "repeat": true
+  },
+  "drawdown-slow": {
+   "verdict": "inconclusive",
+   "why": "Meant as the drained control, but the bank still held 95% of its water after 40 minutes and slid too. It does not test the idea.",
+   "repeat": true
+  },
+  "sandcastle": {
+   "verdict": "partly",
+   "why": "The upright tower had slumped to a cone before the tide came, so damp stickiness was too weak at this size. The cone then stood in the water, as a cone would.",
+   "repeat": true
+  },
+  "plate-loads": {
+   "verdict": "incorrect",
+   "why": "Half a tonne and 1 t are carried and 2 t fails, close to the textbook 2.1 t. After failure the blocks are thrown about and the sand erupts in spikes.",
+   "repeat": true
+  },
+  "rising-water-table": {
+   "verdict": "credible",
+   "why": "It stands until the ground is quite full, then sinks 0.66 m. Nothing names quicksand; only the weight between grains changed."
+  },
+  "frozen-ground": {
+   "verdict": "unsupported",
+   "why": "The ground does not freeze. Only water on top has a temperature, so a frozen soil crust cannot form.",
+   "repeat": true
+  },
+  "pit-below-water": {
+   "verdict": "partly",
+   "why": "The walls run in and a pool appears at the bottom. It is in four lobes along the grid, and still 0.2 m below the old water table after 40 minutes.",
+   "repeat": true
+  },
+  "pond-freezes": {
+   "verdict": "partly",
+   "why": "The 19 mm is right for this air: heat transfer to the wind, not the ice, sets the pace while ice is thin (about 20 mm by hand). Later growth will be too fast, because ice does not insulate.",
+   "repeat": true
+  },
+  "lava-cools": {
+   "verdict": "incorrect",
+   "why": "Metre-thick lava has set to 826 mm after 4 hours, where 156 mm was measured in Hawaii. The whole depth radiates as if it were surface.",
+   "repeat": true
+  },
+  "hot-beside-cold": {
+   "verdict": "unsupported",
+   "why": "Hot and cold stay side by side. Heat does not pass between columns, and density does not depend on it.",
+   "repeat": true
+  },
+  "icing": {
+   "verdict": "partly",
+   "why": "A little of the trickle freezes and turns it aside, but 4% of the water makes a sheet 2 cm thick; most runs off before it freezes.",
+   "repeat": true
+  },
+  "glacier": {
+   "verdict": "unsupported",
+   "why": "Ice stands still or rushes off at 27 m/s. Once it yields it has the thinness of water; there is no slow creep of ice.",
+   "repeat": true
+  },
+  "towers": {
+   "verdict": "partly",
+   "why": "The needle sheds and stops at 16.7 m, the wide ones keep their full 20 m and shed at the edges. Nothing can buckle or topple.",
+   "repeat": true
+  },
+  "karst": {
+   "verdict": "partly",
+   "why": "Rock dissolves evenly and the books hold it. The hollows did not deepen, so no grooves form at this scale and time.",
+   "repeat": true
+  },
+  "frost-cycles": {
+   "verdict": "unsupported",
+   "why": "Twenty cycles do nothing. Rock has no cracks, damage or gaps for water to freeze in.",
+   "repeat": true
+  },
+  "impacts": {
+   "verdict": "incorrect",
+   "why": "Slow blocks leave no mark at all. The 10 m/s block ends a metre up in the air, and the sand jumps in single-cell spikes instead of a crater with a rim.",
+   "repeat": true
+  },
+  "crates-on-snow": {
+   "verdict": "incorrect",
+   "why": "Of six crates set down gently, one was seen 55 m up. Loose snow under a load behaves like a spring that fires.",
+   "repeat": true
+  },
+  "blocks-on-steep-rock": {
+   "verdict": "incorrect",
+   "why": "Blocks slide at 0.40 and 0.55 but stand still at 0.65, 0.80 and 1.20. A step of 0.6 of a cell counts as a wall, so steep rock holds a block for ever.",
+   "repeat": true
+  },
+  "trodden-path": {
+   "verdict": "unsupported",
+   "why": "The mud rut gets no deeper after the first pass and in snow the bottom rises. Matter is pushed aside but never packed."
+  },
+  "quiet-layers": {
+   "verdict": "incorrect",
+   "why": "Resting layers do not rest: open water rose about 10 mm in 20 minutes, and ground water fell by exactly the same amount. It wells up through mud that lets nothing down, so it is a one-way leak.",
+   "repeat": true
+  },
+  "heap-in-a-flood": {
+   "verdict": "credible",
+   "why": "Not one unit moved beside a flood 0.76 m deep. The sleeping of quiet ground does no harm here.",
+   "repeat": true
+  },
+  "dam-bursts-model": {
+   "verdict": "partly",
+   "why": "As expected a tenth-size model breaks less than the large one, as sand does not scale. Its speed limit of 1.5 m/s was reached, which also holds it back.",
+   "repeat": true
+  },
+  "waterfall": {
+   "verdict": "unsupported",
+   "why": "A pool 0.38 m deep forms at the foot. The ledge is untouched: water wears only sand, and a column cannot be undercut.",
+   "repeat": true
+  },
+  "rills": {
+   "verdict": "partly",
+   "why": "Fine channels appear downslope from random roughness and the relief doubles. They stay a cell or two wide, so their spacing comes from the grid and not from the physics.",
+   "repeat": true
+  },
+  "thirty-waves": {
+   "verdict": "inconclusive",
+   "why": "Each wave moves only 0.01 to 0.07 m3, so the beach is hardly changed and it cannot be said whether it nears a steady shape.",
+   "repeat": true
+  },
+  "delta": {
+   "verdict": "partly",
+   "why": "15 m3 of sand reached the lake, but it slid down as an underwater slope. No bar broke the surface and the flow never split.",
+   "repeat": true
+  },
+  "bluff-and-waves": {
+   "verdict": "partly",
+   "why": "The first waves take 7 m2 and the bluff steps back. Then it nearly stops: the fallen sand shields the foot and is not carried off.",
+   "repeat": true
+  },
+  "lava-shield": {
+   "verdict": "partly",
+   "why": "It thickens flow by flow and sends out lobes where the old rock is low. The lobes line up with the grid as a cross, which is not physical.",
+   "repeat": true
+  },
+  "volcano": {
+   "verdict": "partly",
+   "why": "Lava, melt, steam and a lake act together with no script. Most of the snow slid off as an avalanche first, so the meltwater flood ahead of the lava did not appear.",
+   "repeat": true
+  },
+  "valley-storm": {
+   "verdict": "partly",
+   "why": "The soaked slope slides and more than doubles the sand on the valley floor. It spreads out rather than blocking the river, so no lake rose or burst.",
+   "repeat": true
+  },
+  "megaflood": {
+   "verdict": "partly",
+   "why": "The gap is cut and a fan of muddy water crosses the plain. It cut 7 m of 31, and there is no measurement to check the pace; half a million columns ran 27 times faster than real time.",
+   "repeat": true
+  }
+ }
+}

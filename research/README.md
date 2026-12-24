@@ -1,0 +1,44 @@
+# Research
+
+Experiments on writing matter down in other ways. **The engine in `src/matter` does not use anything here.** What the results mean is in [docs/current/09](../docs/current/09-representations.md).
+
+**Rules.** An experiment stays while its result is quoted. Methods that failed stay as evidence. A method moves into the engine only when it is valid and measurably better, and then one version of it is kept.
+
+## Run it
+
+Everything runs on the processor, except `storage`, which needs a GPU. Run from the folder named.
+
+| Command | Folder | Shows | Must hold | Time |
+|---|---|---|---|---|
+| `cargo test --release` | `points` | The invariants below, on small cases | All pass | 2 s |
+| `cargo run --release -- simple` | `points` | Translation, rotation, free fall, ringing, rest, collapse | Account closes | 1 min |
+| `… frames` | `points` | One spinning body travelling, shifted, turned; six transfers | Same energy at any travel speed | 1 min |
+| `… changes` | `points` | Points to pieces and back, 100 times | Momentum and spin kept, no energy added | 5 s |
+| `… levels` | `points` | Pieces made of pieces, up to one for everything | Same sums as merging at once | 10 s |
+| `… converge` | `points` | Time step and cell size | Differences shrink | 3 min |
+| `… scales` | `points` | The full law on coarser cells everywhere | – | 3 min |
+| `… border 0`, `1`, `2` | `points` | What the edge of the resolved region does, at 0.1, 0.067, 0.05 m | – | 15 s to 5 min |
+| `… adaptive` | `points` | Changing form during a collapse | Units exact | 3 min |
+| `cargo run --release --bin first -- one ref 8` | `points` | First version. **Its energy account is wrong**; kept as evidence | – | – |
+| `py -3 order.py` | `intervals` | Layers in order of place, with repeats | Units exact; names do not matter | 1 min |
+| `py -3 intervals.py` | `intervals` | Pieces with gaps: tunnels, splits, joins | Units exact | 25 s |
+| `py -3 filled-passages.py` | `intervals` | Pressure in full passages, one line of cells | Units exact, nothing above the roof | 10 s |
+| `cargo run --release` | `storage` | Five ways to store matter on a GPU | Same end state | 1 min |
+
+Times are for 32 threads. Output is in each `results` folder, from 23 December 2026. **No output is stored for `converge`, `adaptive` and `first`:** their figures in doc 09 come from earlier versions of this code and have not been run again since the clean-up. Nothing is random except where a fixed seed is set.
+
+## Set-up of `points`
+
+- **Method:** material points on a grid (MLS-MPM), quadratic kernel, explicit steps of 0.25 × cell / wave speed.
+- **Soil:** 1600 kg/m³, stiffness 1 MPa, Poisson 0.3, friction 35°, cohesion 5 kPa that is gone after 5% plastic strain.
+- **Bank:** 2.4 × 0.8 × 1 m, 20 kPa on a patch near the edge until 0.6 s, measured at 1.6 s. "Misplaced" is half the summed difference in height on 0.2 m tiles, times their area.
+- **Account:** kinetic, height and elastic energy against work, plastic work, and four numerical paths, each measured by itself.
+
+| File | Holds |
+|---|---|
+| `main.rs` | The solver, its account, the tests |
+| `simple.rs` | Simple motions and frames of reference |
+| `pieces.rs` | Pieces as sums, changing form, levels |
+| `bank.rs` | The bank: resolved, coarse, adaptive, borders |
+
+**Not here yet:** PolyPIC, GIMP, CPDI, implicit or variational steps, coupling between cell sizes, pressure in two or three directions.

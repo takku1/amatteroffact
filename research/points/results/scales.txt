@@ -1,0 +1,5 @@
+dx 0.200 everywhere: fell 0.2020 m3, off the finest by 0.0574 m3, 1.78 M point-steps; plastic 77.2%, transfers 16.0%, open by 4e-14
+dx 0.133 everywhere: fell 0.1938 m3, off the finest by 0.0435 m3, 9.03 M point-steps; plastic 79.5%, transfers 14.8%, open by 2e-13
+dx 0.100 everywhere: fell 0.1945 m3, off the finest by 0.0379 m3, 28.52 M point-steps; plastic 82.8%, transfers 12.2%, open by 2e-13
+dx 0.067 everywhere: fell 0.2099 m3, off the finest by 0.0156 m3, 144.37 M point-steps; plastic 87.1%, transfers 9.0%, open by 1e-14
+dx 0.050 everywhere: fell 0.2037 m3, off the finest by 0.0000 m3, 456.25 M point-steps; plastic 87.0%, transfers 8.9%, open by 2e-13

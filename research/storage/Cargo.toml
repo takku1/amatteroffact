@@ -1,0 +1,11 @@
+[package]
+name = "storage"
+version = "0.1.0"
+edition = "2021"
+description = "Research: five ways to store matter on the GPU, one workload. Uses the engine only to reach the GPU."
+
+[dependencies]
+matter = { path = "../../src/matter" }
+wgpu = "24.0"
+pollster = "0.4"
+bytemuck = { version = "1.21", features = ["derive"] }

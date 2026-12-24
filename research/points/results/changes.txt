@@ -1,0 +1,21 @@
+a tumbling, ringing clod with random motion inside, turned into pieces and back
+ pieces up to 0.2 m tall
+  before        : momentum [518.8368005600, 103.8165664800, -242.0551033200] spin [-359.7677757285, 795.6625933985, -394.8040132964] kinetic 635.80693 elastic 3.16995 J
+  after   1      : momentum [518.8368005600, 103.8165664800, -242.0551033200] spin [-359.7677757285, 795.6625933985, -394.8040132964] kinetic 632.26078 elastic 2.81694 J
+     this change: unresolved kinetic 3.546144 J, lost elastic 0.353011 J
+  after   2      : momentum [518.8368005600, 103.8165664800, -242.0551033200] spin [-359.7677757285, 795.6625933985, -394.8040132964] kinetic 631.95440 elastic 2.78673 J
+     this change: unresolved kinetic 0.306382 J, lost elastic 0.030211 J
+  after 100      : momentum [518.8368005600, 103.8165664800, -242.0551033200] spin [-359.7677757285, 795.6625933985, -394.8040132964] kinetic 631.83904 elastic 2.77190 J
+     this change: unresolved kinetic -0.000000 J, lost elastic 0.000000 J
+  most negative left-over of any piece in 100 changes: -2.1e-14 J
+  50 changes with 4 steps between: energy 634.6109 to 623.7877 J; unresolved 5.8773, elastic lost 3.5117, solver's own losses 1.4343; momentum off 1e-12, spin off 5e-3
+ pieces up to 0.6 m tall
+  before        : momentum [518.8368005600, 103.8165664800, -242.0551033200] spin [-359.7677757285, 795.6625933985, -394.8040132964] kinetic 635.80693 elastic 3.16995 J
+  after   1      : momentum [518.8368005600, 103.8165664800, -242.0551033200] spin [-359.7677757285, 795.6625933985, -394.8040132964] kinetic 631.71372 elastic 2.65045 J
+     this change: unresolved kinetic 4.093203 J, lost elastic 0.519501 J
+  after   2      : momentum [518.8368005600, 103.8165664800, -242.0551033200] spin [-359.7677757285, 795.6625933985, -394.8040132964] kinetic 631.55788 elastic 2.63294 J
+     this change: unresolved kinetic 0.155841 J, lost elastic 0.017511 J
+  after 100      : momentum [518.8368005600, 103.8165664800, -242.0551033200] spin [-359.7677757285, 795.6625933985, -394.8040132964] kinetic 631.43020 elastic 2.61183 J
+     this change: unresolved kinetic -0.000000 J, lost elastic -0.000000 J
+  most negative left-over of any piece in 100 changes: -1.2e-13 J
+  50 changes with 4 steps between: energy 634.0420 to 622.9168 J; unresolved 6.1904, elastic lost 3.9609, solver's own losses 0.9740; momentum off 9e-13, spin off 5e-3

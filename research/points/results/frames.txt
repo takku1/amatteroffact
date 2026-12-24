@@ -1,0 +1,36 @@
+plain APIC                             travels [0.0, 0.0, 0.0] shift [0.0, 0.0, 0.0] axis 2 cfl 0.2500: energy -7.858%, spin off 2e-14, transfers lost 7.999%, largest gain in one step -3e-4 J, size 0.997
+plain APIC                             travels [2.0, 0.0, 0.0] shift [0.0, 0.0, 0.0] axis 2 cfl 0.2500: energy -7.855%, spin off 4e-14, transfers lost 7.996%, largest gain in one step -3e-4 J, size 0.997
+plain APIC                             travels [2.0, 1.3, 0.7] shift [0.0, 0.0, 0.0] axis 2 cfl 0.2500: energy -7.853%, spin off 2e-14, transfers lost 7.993%, largest gain in one step -3e-4 J, size 0.997
+plain APIC                             travels [0.0, 0.0, 0.0] shift [0.5, 0.25, 0.1] axis 2 cfl 0.2500: energy -7.855%, spin off 2e-14, transfers lost 7.997%, largest gain in one step -3e-4 J, size 0.997
+plain APIC                             travels [0.0, 0.0, 0.0] shift [0.0, 0.0, 0.0] axis 0 cfl 0.2500: energy -7.858%, spin off 2e-14, transfers lost 7.999%, largest gain in one step -3e-4 J, size 0.997
+plain APIC                             travels [0.0, 0.0, 0.0] shift [0.0, 0.0, 0.0] axis 2 cfl 0.0625: energy -7.854%, spin off 8e-14, transfers lost 7.887%, largest gain in one step -2e-5 J, size 0.997
+spin repaid at each point              travels [0.0, 0.0, 0.0] shift [0.0, 0.0, 0.0] axis 2 cfl 0.2500: energy +2.703%, spin off 6e-16, transfers lost -3.720%, largest gain in one step 6e-2 J, size 0.997
+spin repaid at each point              travels [2.0, 0.0, 0.0] shift [0.0, 0.0, 0.0] axis 2 cfl 0.2500: energy +8.918%, spin off 5e-14, transfers lost -12.937%, largest gain in one step 9e-2 J, size 0.997
+spin repaid at each point              travels [2.0, 1.3, 0.7] shift [0.0, 0.0, 0.0] axis 2 cfl 0.2500: energy +16.486%, spin off 2e-14, transfers lost -23.384%, largest gain in one step 1e-1 J, size 0.997
+spin repaid at each point              travels [0.0, 0.0, 0.0] shift [0.5, 0.25, 0.1] axis 2 cfl 0.2500: energy +2.737%, spin off 2e-15, transfers lost -3.687%, largest gain in one step 5e-2 J, size 0.997
+spin repaid at each point              travels [0.0, 0.0, 0.0] shift [0.0, 0.0, 0.0] axis 0 cfl 0.2500: energy +2.703%, spin off 2e-15, transfers lost -3.720%, largest gain in one step 6e-2 J, size 0.997
+spin repaid at each point              travels [0.0, 0.0, 0.0] shift [0.0, 0.0, 0.0] axis 2 cfl 0.0625: energy +2.854%, spin off 3e-15, transfers lost -3.455%, largest gain in one step 1e-2 J, size 0.997
+moved by own velocity                  travels [0.0, 0.0, 0.0] shift [0.0, 0.0, 0.0] axis 2 cfl 0.2500: energy -35.734%, spin off 2e-15, transfers lost 35.119%, largest gain in one step -4e-2 J, size 1.191
+moved by own velocity                  travels [2.0, 0.0, 0.0] shift [0.0, 0.0, 0.0] axis 2 cfl 0.2500: energy -35.793%, spin off 5e-14, transfers lost 35.088%, largest gain in one step -4e-2 J, size 1.191
+moved by own velocity                  travels [2.0, 1.3, 0.7] shift [0.0, 0.0, 0.0] axis 2 cfl 0.2500: energy -35.697%, spin off 1e-14, transfers lost 34.979%, largest gain in one step -4e-2 J, size 1.190
+moved by own velocity                  travels [0.0, 0.0, 0.0] shift [0.5, 0.25, 0.1] axis 2 cfl 0.2500: energy -35.589%, spin off 4e-16, transfers lost 34.908%, largest gain in one step -4e-2 J, size 1.189
+moved by own velocity                  travels [0.0, 0.0, 0.0] shift [0.0, 0.0, 0.0] axis 0 cfl 0.2500: energy -35.734%, spin off 3e-15, transfers lost 35.119%, largest gain in one step -4e-2 J, size 1.191
+moved by own velocity                  travels [0.0, 0.0, 0.0] shift [0.0, 0.0, 0.0] axis 2 cfl 0.0625: energy -35.599%, spin off 3e-15, transfers lost 35.154%, largest gain in one step -1e-2 J, size 1.190
+gradient carried                       travels [0.0, 0.0, 0.0] shift [0.0, 0.0, 0.0] axis 2 cfl 0.2500: energy -4.704%, spin off 2e-6, transfers lost 4.417%, largest gain in one step 2e-2 J, size 0.997
+gradient carried                       travels [2.0, 0.0, 0.0] shift [0.0, 0.0, 0.0] axis 2 cfl 0.2500: energy -4.700%, spin off 2e-6, transfers lost 4.434%, largest gain in one step 2e-2 J, size 0.997
+gradient carried                       travels [2.0, 1.3, 0.7] shift [0.0, 0.0, 0.0] axis 2 cfl 0.2500: energy -4.696%, spin off 2e-6, transfers lost 4.441%, largest gain in one step 2e-2 J, size 0.997
+gradient carried                       travels [0.0, 0.0, 0.0] shift [0.5, 0.25, 0.1] axis 2 cfl 0.2500: energy -4.696%, spin off 5e-6, transfers lost 4.416%, largest gain in one step 2e-2 J, size 0.997
+gradient carried                       travels [0.0, 0.0, 0.0] shift [0.0, 0.0, 0.0] axis 0 cfl 0.2500: energy -4.704%, spin off 2e-6, transfers lost 4.417%, largest gain in one step 2e-2 J, size 0.997
+gradient carried                       travels [0.0, 0.0, 0.0] shift [0.0, 0.0, 0.0] axis 2 cfl 0.0625: energy -4.688%, spin off 8e-7, transfers lost 4.415%, largest gain in one step 4e-3 J, size 0.997
+gradient turned                        travels [0.0, 0.0, 0.0] shift [0.0, 0.0, 0.0] axis 2 cfl 0.2500: energy -4.686%, spin off 9e-5, transfers lost 4.379%, largest gain in one step 2e-2 J, size 0.997
+gradient turned                        travels [2.0, 0.0, 0.0] shift [0.0, 0.0, 0.0] axis 2 cfl 0.2500: energy -4.682%, spin off 9e-5, transfers lost 4.398%, largest gain in one step 2e-2 J, size 0.997
+gradient turned                        travels [2.0, 1.3, 0.7] shift [0.0, 0.0, 0.0] axis 2 cfl 0.2500: energy -4.677%, spin off 9e-5, transfers lost 4.405%, largest gain in one step 2e-2 J, size 0.997
+gradient turned                        travels [0.0, 0.0, 0.0] shift [0.5, 0.25, 0.1] axis 2 cfl 0.2500: energy -4.678%, spin off 9e-5, transfers lost 4.378%, largest gain in one step 2e-2 J, size 0.997
+gradient turned                        travels [0.0, 0.0, 0.0] shift [0.0, 0.0, 0.0] axis 0 cfl 0.2500: energy -4.686%, spin off 9e-5, transfers lost 4.379%, largest gain in one step 2e-2 J, size 0.997
+gradient turned                        travels [0.0, 0.0, 0.0] shift [0.0, 0.0, 0.0] axis 2 cfl 0.0625: energy -4.665%, spin off 9e-5, transfers lost 4.357%, largest gain in one step 5e-3 J, size 0.997
+turned, with a limiter                 travels [0.0, 0.0, 0.0] shift [0.0, 0.0, 0.0] axis 2 cfl 0.2500: energy -11.478%, spin off 3e-2, transfers lost 11.174%, largest gain in one step 3e-2 J, size 0.997
+turned, with a limiter                 travels [2.0, 0.0, 0.0] shift [0.0, 0.0, 0.0] axis 2 cfl 0.2500: energy -11.437%, spin off 3e-2, transfers lost 11.147%, largest gain in one step 2e-2 J, size 0.997
+turned, with a limiter                 travels [2.0, 1.3, 0.7] shift [0.0, 0.0, 0.0] axis 2 cfl 0.2500: energy -11.411%, spin off 3e-2, transfers lost 11.127%, largest gain in one step 2e-2 J, size 0.997
+turned, with a limiter                 travels [0.0, 0.0, 0.0] shift [0.5, 0.25, 0.1] axis 2 cfl 0.2500: energy -11.469%, spin off 3e-2, transfers lost 11.167%, largest gain in one step 3e-2 J, size 0.997
+turned, with a limiter                 travels [0.0, 0.0, 0.0] shift [0.0, 0.0, 0.0] axis 0 cfl 0.2500: energy -11.478%, spin off 3e-2, transfers lost 11.174%, largest gain in one step 3e-2 J, size 0.997
+turned, with a limiter                 travels [0.0, 0.0, 0.0] shift [0.0, 0.0, 0.0] axis 2 cfl 0.0625: energy -11.171%, spin off 3e-2, transfers lost 10.984%, largest gain in one step 6e-3 J, size 0.997

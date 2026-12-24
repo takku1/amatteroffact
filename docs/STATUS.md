@@ -8,7 +8,7 @@
 
 **Current phase:** Working prototype. All 57 tests pass; one more records a known fault and is skipped.
 
-**Active focus:** Taking material names out of the column engine: heavy liquids now sink by weight and strength, not by name. Next is an order of layers that belongs to the place. Beside it, outside the engine, the point method: its energy account now closes, but it is not yet fit to use ([09](current/09-representations.md#next-in-this-order)).
+**Active focus:** Two tracks. In the engine: an order of layers that belongs to the place; a first try exists but splinters layers. In [`research/`](../research/README.md): the same law at every size, for changing how closely matter is worked out ([09](current/09-representations.md#next-in-this-order)).
 
 ## Architecture summary
 
@@ -32,6 +32,7 @@
 | 23 Dec 2026 | Rules that depend on material numbers are written out when the shader is built | General at no cost; loops over all pairs made a step 14 to 40% slower |
 | 23 Dec 2026 | Edit lists come in two kinds: column by column, or all or nothing | Running short of room must never be a surprise ([08](current/08-storage.md#the-page-pool)) |
 | 23 Dec 2026 | Layers are never reordered by a density sort | Your call. Contact, strength and history decide ([09](current/09-representations.md)) |
+| 23 Dec 2026 | Experiments live in `research/`, apart from the engine; failed methods stay as evidence | Your call: results must be checkable by others ([research](../research/README.md)) |
 | 23 Dec 2026 | No other method replaces the column engine until it shows a measured gain | Your call ([09](current/09-representations.md)) |
 | 23 Dec 2026 | A column is a way to store matter, not what matter is | Leaves room for gaps, repeats and volumes ([08](current/08-storage.md#the-storage-contract)) |
 | 23 Dec 2026 | Keep the six layers; no separate composition model yet | Rock, sand and cemented sand already share one rock and differ by structure ([02](current/02-mechanisms.md#composition-and-structure)) |
@@ -44,10 +45,15 @@
 
 1. **Six named layers in a fixed order.** No gaps, repeats, caves or overhangs. Prototypes exist outside the engine ([09](current/09-representations.md)).
 2. **Lava falling steeply onto mud spreads square,** and finer cells do not cure it ([05](current/05-contacts.md#known-faults-and-limits)).
-3. **The point method** either loses 8% of a spinning body's energy or adds 3 to 9%, and adaptive runs drift from the resolved one on finer cells ([09](current/09-representations.md#the-energy-account)).
+3. **Adaptive runs do not pay yet:** coarser cells everywhere are two to three times as good at the same cost ([09](current/09-representations.md#why-the-adaptive-run-drifts)).
 4. **Erosion** has not been compared with an experiment. **Total energy** is tested never to rise, but not booked: only heat is.
 5. **Open sea** never sleeps.
-6. **Solid things** do not turn, touch each other or go under water. Snow does not pack under them ([06](current/06-solid-things.md#not-built-yet)).
+6. **Solid things get thrown** off snow, failing sand and thawing ice, by a metre to over a kilometre. Soft ground and rock steeper than 0.6 next to them count as walls ([atlas](current/experiments/README.md), 09, 12, 46, 58 to 60).
+7. **Runs with solid things do not always repeat.** Six of 73 scenes differed between runs, all with things in them. Likely in part a race in the `press` pass; not solved ([atlas](current/experiments/README.md), 09, 13, 47).
+8. **Ground water leaks up through mud,** as its level ignores what lies on top (atlas, 62).
+9. **Tall water breaks up:** speeds stop at half a cell per step, and an 80 m dam piles into spikes (atlas, 34).
+10. **Heat stays in its column,** and ice, crust and ground do not insulate or freeze (atlas, 48 to 52).
+11. **Solid things** do not turn, touch each other or go under water. Snow does not pack under them ([06](current/06-solid-things.md#not-built-yet)).
 
 ## Deprecated
 
@@ -69,4 +75,5 @@ Moved to `docs/archive/2026-12-23-before-matter-engine/`, which is kept locally 
 | [07 Execution](current/07-execution.md) | Where the time goes, special programs, which limits are which, next architecture |
 | [08 Storage](current/08-storage.md) | Only the matter that exists: what is built, schemes compared, steps to free arrangements |
 | [09 Representations](current/09-representations.md) | The same matter in different forms: experiment, contract, methods, named rules to remove |
+| [Atlas of experiments](current/experiments/README.md) | 73 natural scenes with pictures: what the engine gets right, wrong and cannot do. Open `index.html` there |
 | [03 Sources](current/03-sources.md) | What was read, and how closely |

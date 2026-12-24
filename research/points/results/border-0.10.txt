@@ -1,0 +1,6 @@
+dx 0.100: fully resolved fell 0.1945 m3, 28.5 M point-steps
+  held border                  fell 0.1794, misplaced 0.0198 m3, 60 tiles resolved, 10.2 M point-steps, 0.00038 m3 flew off
+  1 elastic tile, then held    fell 0.1817, misplaced 0.0224 m3, 61 tiles resolved, 13.3 M point-steps, 0.00013 m3 flew off
+  2 elastic tiles, then held   fell 0.1871, misplaced 0.0191 m3, 60 tiles resolved, 15.6 M point-steps, 0.00013 m3 flew off
+  all else elastic             fell 0.1826, misplaced 0.0234 m3, 61 tiles resolved, 28.5 M point-steps, 0.00025 m3 flew off
+  all else elastic, earlier    fell 0.1914, misplaced 0.0074 m3, 60 tiles resolved, 28.5 M point-steps, 0.00013 m3 flew off

@@ -2,9 +2,13 @@
 
 This is an engine for matter. Columns, intervals, cells, points and rigid bodies are ways to **write matter down**. None of them is what matter is. A material point is a finite amount of matter with a history. It is neither an atom nor a block.
 
-**Where it stands.** In a small 3D test, soil went from intervals to material points, collapsed, settled, and went back. Every unit of mass was kept. The change of form no longer creates energy, and every joule in the point method is now accounted for. **Two things are still wrong:** the more accurate point method adds energy to spinning bodies, and the adaptive run does not get closer to the resolved one on finer cells.
+**Where it stands.** In a small 3D test, soil goes from intervals to material points, collapses, settles, and goes back. Every unit of mass is kept, changing form adds no energy, and every joule is accounted for. That the account closes does not make the method right: it only shows where it is wrong.
 
-Measured on 23 December 2026, on the processor. It is a prototype, outside the engine. Nothing here has been timed on the GPU. The code is not in this repository, so these numbers cannot be checked from it.
+- **Solved:** spinning bodies no longer behave differently when they travel.
+- **Explained:** the adaptive run drifted from the resolved one for two separate reasons, a border held still and yielding that starts too late.
+- **Sobering:** plain coarser cells everywhere still beat the adaptive run at the same cost.
+
+Measured on 23 December 2026, on the processor, outside the engine. Code, commands and output: [`research/`](../../research/README.md).
 
 ## The energy account
 
@@ -22,36 +26,50 @@ Each path that energy can take is measured on its own. The sum then matches the 
 
 ### Simple motions, one at a time
 
-Two ways to move speeds between points and grid: **plain APIC**, and **APIC that keeps differences** (each point keeps the part of its motion that the grid cannot show, fading at 5 per second, with its spin repaid).
+Two ways to move speeds between points and grid: **plain APIC**, and **turned**: each point also keeps the part of its motion that the grid cannot show. That part fades at 5 per second and turns with the matter around it.
 
-| Test, 0.1 m cells | Plain APIC | Keeps differences |
+| Test, 0.1 m cells | Plain APIC | Turned |
 |---|---|---|
 | Translation, 1 s | Exact | Exact |
 | Free fall, 0.5 s | 2 mm off in 1.23 m | The same |
-| Rotation, 6 per second for 1 s: energy | −7.9% | **+2.7%** |
-| The same while travelling at 2 m/s: energy | −7.9% | **+8.9%** |
-| Spin in both | Exact | Exact |
+| Rotation, 6 per second for 1 s: energy | −7.9% | −4.7% |
+| Spin in it | Exact | 0.009% off |
 | Elastic ringing, 0.5 s: energy | −12% | −2.5% |
-| The same with a quarter of the time step | −36% | −4.2% |
 | Column at rest: worst stress error | 3.9% of the base | 4.4% |
 | Loose collapse: share lost in transfers | 19% | 5% |
 
-- **Plain APIC never adds energy, but loses a lot,** and loses more the smaller the time step.
-- **Keeping differences is far closer in every other test, but adds energy in rotation.** A smaller step does not cure it, and it depends on how fast the body travels, which no law of motion allows. It must not go near the engine like this.
+### Why spinning bodies gained energy
+
+The same body, spinning the same way, at three travel speeds:
+
+| Transfer | At rest | 2 m/s | 2.5 m/s, slanted | Verdict |
+|---|---|---|---|---|
+| Plain APIC | −7.9% | −7.9% | −7.9% | Sound, lossy |
+| Keeps differences, spin repaid at each point | +2.7% | +8.9% | **+16.5%** | Wrong: depends on travel |
+| Points move by their own velocity | −35.7% | −35.8% | −35.7% | Body swells by 19% |
+| Kept gradient carried with the flow | −4.7% | −4.7% | −4.7% | Blows up in a fast collapse |
+| **Kept gradient turned** | −4.7% | −4.7% | −4.7% | **In use** |
+| Turned, with an energy limiter | −11.5% | −11.4% | −11.4% | Loses 3% of the spin and still gains in some steps |
+
+- **The cause was my own repair of spin.** It multiplied by the absolute velocity. Summed over the body that part cancels, but point by point it was noise, and noise is energy.
+- **Why a repair was needed at all:** a point moves with the grid, but the part it keeps did not turn with it. Turning it removes the cause, and uses only differences of velocity, which do not know about travel.
+- **Moving points by their own velocity** also keeps spin without repair. But their strain no longer describes where they are. The authors of [ASFLIP](https://qig.github.io/asflip.pdf) report that matter passes through itself that way.
+- **Shifting the body against the grid or spinning it about another axis** changes the energy by 0.01% at most.
+- **Still open:** single steps can gain up to 0.02 J, because turning changes how the kept part overlaps the rest. Without fading that adds up to +5.7%. So the fading is needed, and it is a chosen number.
 
 ### Is the reference converged?
 
 A loaded bank, 1 m high. About 0.2 m³ falls.
 
-| Change | Plain APIC | Keeps differences |
+| Change | Plain APIC | Turned |
 |---|---|---|
 | A quarter of the time step, 0.1 m cells | 0.016 m³ | 0.007 m³ |
 | Half the time step, 0.067 m cells | – | 0.002 m³ |
 | 0.1 m cells against 0.05 | – | 0.038 m³ |
-| 0.067 m cells against 0.05 | – | 0.018 m³ |
+| 0.067 m cells against 0.05 | – | 0.016 m³ |
 | Share of energy lost in transfers | 30 to 39% | 7 to 11% |
 
-**In time, yes. In space, not yet:** the difference shrinks steadily, but the finest pair still differs by 9% of what fell. The time and transfer figures were taken before the spin repair, which hardly changes a collapse.
+**In time, yes. In space, not yet:** the difference shrinks steadily, but the finest pair still differs by 8% of what fell. The figures for the time step were taken before the kept part was turned, which hardly changes a collapse.
 
 ## Changing form without creating energy
 
@@ -70,20 +88,64 @@ Before, this step created 2.6%. Both left-overs are counted by themselves, never
 
 **Stress now survives,** through the mean strain. Plastic strain survives only as an average.
 
-## The adaptive run, measured again
+## Why the adaptive run drifts
 
-It starts as intervals, resolves where strength says it fails, and resolves neighbours when yielding reaches the border.
+Earlier I put this down to the border alone. A controlled test says there are two causes. Points stay points throughout, so changing form plays no part.
 
-| Cells | Against its own reference | Work |
+| Outside the resolved region | 0.1 m cells | 0.067 m | 0.05 m |
+|---|---|---|---|
+| Held still | 0.020 m³ | 0.048 | 0.057 |
+| One tile moves elastically, then held | 0.022 | 0.022 | 0.025 |
+| All moves elastically | 0.023 | 0.021 | 0.022 |
+| **All moves, and yields 4 times earlier** | **0.007** | **0.005** | **0.005** |
+
+About 0.2 m³ falls. The numbers are soil in the wrong place against a fully resolved run on the same cells.
+
+- **The border held still makes the error grow on finer cells.** One moving tile is enough to stop that.
+- **Yielding that starts too late leaves about 0.02 m³,** whatever the cells. Elastic surroundings are not enough: they have to be able to fail.
+- **Neither cure is free.** One moving tile takes the work from about 35% to 47% of the full run. In the last two rows everything is worked out, so they explain the error but save nothing.
+- Under 0.2% of what fell flew off the end of the floor and was taken out.
+
+**What any adaptive scheme has to beat** is the same law on coarser cells everywhere:
+
+| Cells everywhere | Off the 0.05 m run | Work |
 |---|---|---|
-| 0.1 m | 0.019 m³ | 33% |
-| 0.067 m | 0.029 m³ | 32% |
-| 0.05 m | 0.034 m³ | 30% |
-| 0.067 m, resolving 4 times earlier | 0.015 m³ | 37% |
+| 0.2 m | 0.057 m³ | 0.4% |
+| 0.133 m | 0.044 m³ | 2% |
+| 0.1 m | 0.038 m³ | 6% |
+| 0.067 m | 0.016 m³ | 32% |
+| *Adaptive at 0.05 m, held border* | *0.034 to 0.057 m³* | *30 to 34%* |
 
-- **The gap grows on finer cells.** So the match at 0.1 m was partly luck.
-- **The border is the cause, not the way back.** Never going back to intervals gives the same gap. Resolving earlier halves it.
-- **A fixed limit on yielding is not a sound error estimate.** It needs one that follows cell size, and a border that moves with the soil in place of one that holds it still.
+At the same cost, coarser cells everywhere are two to three times as good. **Resolving some places and freezing the rest does not pay.** This bank is small and most of it fails, so a wide world may differ. That has not been shown. The first adaptive figure is with changes of form and the older transfer, the second from the table above.
+
+## The same law at every size
+
+The idea: matter as pieces made of pieces, like a fractal, with no size that is special. The two tests above ask for just that. Surroundings must move **and** be able to fail, only more coarsely.
+
+**What makes it possible:** a piece holds only sums, so a piece of pieces is again a piece. Merging 16,000 pieces level by level up to one gives the same sums as merging them at once, to 11 digits, with every unit kept.
+
+**What each size cannot show,** in the bank at its fastest:
+
+| Piece size | Pieces | Motion not shown | Springs not shown |
+|---|---|---|---|
+| 0.05 m | 15,974 | 4% | 14% |
+| 0.1 m | 2,086 | 7% | 17% |
+| 0.2 m | 282 | 11% | 19% |
+| 0.4 m | 48 | 16% | 22% |
+| 0.8 m | 12 | 26% | 31% |
+
+This share is never negative, needs no reference run, and means the same at every size. That makes it a candidate for deciding where to look closer, in place of a fixed limit on yielding. **Not tested in that role yet.**
+
+The sailing autopilot of an earlier project works in the same way, and its rules carry over:
+
+| Autopilot | Matter |
+|---|---|
+| A coarse chart guides and never rules | Large pieces always follow the full law, but where the detail matters the small ones decide |
+| Soundings only where the course goes | Split only where a piece cannot show enough |
+| The finished course is checked against the world itself | A split piece reports back; if its parent was wrong, the neighbours split too |
+| A new course must be 5% better | Merging needs a margin, so nothing flickers |
+
+**Where the likeness ends:** matter is not a true fractal. Cracks, grains and thin layers have sizes of their own, and an average cannot stand for them. There a piece must not merge ([contract](#the-matter-contract)).
 
 ## Pressure in filled passages
 
@@ -118,7 +180,8 @@ This is a line of cells for one incompressible liquid. A network in two directio
 - **Merging two points into one** cannot keep both momentum and energy ([Teunissen and Ebert](https://homepages.cwi.nl/~ebert/JCPJannis2014.pdf)). Groups can. That is why unresolved energy needs a place of its own.
 - **Remapping with energy:** multi-material methods exist that keep total energy exact and internal energy positive ([Kenamond and others](https://www.osti.gov/biblio/1771097)). They are a model for keeping the energy left over in a change of form.
 
-- **Points with a volume.** [CPDI](https://my.mech.utah.edu/~brannon/pubs/7-2011-SadeghiradBrannonBurghardt-NME.pdf) lets each point's domain deform as a parallelogram. That is the closest published thing to finite pieces of matter without cells or point samples. It has **not been tried here**. The smooth kernel in this experiment treats noise from crossing cells in another way.
+- **Points with a volume.** In [CPDI](https://my.mech.utah.edu/~brannon/pubs/7-2011-SadeghiradBrannonBurghardt-NME.pdf) each point's domain deforms as a parallelogram. Its authors show better accuracy than GIMP once domains shear, and no false tearing in a long stretch, in two dimensions and for elastic matter. **Not tried here.**
+- **Richer motion per point.** [PolyPIC](https://math.ucdavis.edu/~jteran/papers/FGGJT17.pdf) gives each point more than a straight-line motion, so less is lost and nothing has to be kept aside. It could replace the turned part and its fading. **Not tried here.**
 - **Energy in APIC.** [Jiang and others](https://www.math.ucla.edu/~cffjiang/research/apicjcp/apicjcp.pdf) prove that spin is kept, not energy. A [comparison](https://hal.inrae.fr/hal-04707839v1/document) puts its loss down to the averaging it shares with the oldest method. That fits the table above. I found no published proof of a closed account with plastic soil.
 
 **Likely cost.** Published kernels take about 1 ns per point and step ([CK-MPM](https://arxiv.org/pdf/2412.10399): 3.7 ms for 4 million). At 0.1 m cells this soil needs about 14 small steps per frame step. By that estimate 50,000 points cost 0.7 ms, a third of the 2 ms budget, before any fixed cost. So points are for places that need them.
@@ -166,7 +229,22 @@ Seven things stay apart: state, form, material laws, solvers, exchanges between 
 
 **How sinking works now.** A heavier liquid resting on a lighter one pushes on it with the difference in weight. That is only a push. The contact law decides whether anything moves, so yield strength, bonds and ice resist it, and matter that holds by friction neither sinks in nor lets it through. This is not a sort: nothing changes places. In a test the slot of water holds a brine heavier than mud: bumps of 5.8 mm in the mud settle to 0.7 mm in 10 s. The old rule left them as they were.
 
-**What still cannot happen:** two layers trading places. Mud thrown onto lava still ends up under it. That needs an order that belongs to the place, not to the material.
+**What still cannot happen:** two layers trading places. Mud thrown onto lava still ends up under it. That needs an order that belongs to the place.
+
+**A first try** ([`order.py`](../../research/intervals/order.py)) keeps layers as they came to lie. Matter enters the next column at the height at which it left. Nothing is sorted.
+
+| Test | Result |
+|---|---|
+| Mud on lava | Stays on top |
+| Lava on weak and on strong mud | Presses weak mud aside; strong mud holds it |
+| Sand, mud, sand, mud | All four stay |
+| Other names for the same materials | The same units |
+| Mass | Off by 0 |
+| Mirror image of a random heap | **Not the same** |
+| Energy, lava on weak mud | **Rises by up to 0.9% in a step** |
+| Random heap | **Splinters into 812 layers** |
+
+So the rule is right for simple cases, but **not fit for the engine**. It needs a sound way to join thin layers and to choose between two seams.
 
 Densities, melting points and solubilities stay as data. Those are facts about substances.
 
@@ -184,10 +262,10 @@ I could not confirm the claims about Meridian's "Cairn" and "Torsant". The [publ
 
 ## Next, in this order
 
-1. **Order that belongs to the place** in the column engine, with porosity by number. It replaces the first two open rows of the table above.
-2. **A point method that never adds energy** and loses little: limit what each point keeps so that every step pays for itself. Compare with CPDI on the same simple motions.
-3. **A two-way border.** Today it is held still. It takes up force but does not yet move.
-4. **An error estimate** for where to resolve that holds on any cell size.
+1. **Order that belongs to the place:** cure the splintering, the energy rise and the mirror fault in the prototype, then bring it into the column engine together with porosity by number.
+2. **Two cell sizes that move together,** both with the full law. It has to beat coarser cells everywhere at the same cost, or it is not worth having.
+3. **Splitting by what a piece cannot show,** against the fixed limit on yielding.
+4. **Other transfers and steps** on the same simple motions: PolyPIC, CPDI, implicit and energy-keeping steps.
 5. **A finer reference,** until two cell sizes agree to a few percent.
 6. **Pressure** across connected filled regions in two and three directions.
 7. Only then a GPU prototype, with its cost measured.
