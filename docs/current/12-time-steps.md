@@ -85,7 +85,7 @@ So the cause is right and the remedy is wrong. The spring still drives what happ
 
 ## Handoff to the contact work
 
-Contact has its own owner ([10](10-contact-state.md)); nothing in this document changes its code.
+Contact work goes on in [15](15-what-a-column-must-know.md), with the same owner as this document.
 
 | To see | Run | Expect |
 |---|---|---|
@@ -249,39 +249,29 @@ Every scene that got clearly worse at double the step had met the speed cut, the
 
 ## Every limit in the engine
 
-| Limit | Why it is there | When it acts, it | Counted |
+**The engine now counts them.** `World::limits` tells how often each acted and how much it held back. Counting changes no result: 71 of 73 scenes of the atlas give the same bits as before, and the two others (08, 12) did not repeat before either. It costs 1 to 2% of a step.
+
+| Limit | Kind | When it acts, it | Scenes of 73 |
 |---|---|---|---|
-| Speed ≤ half a cell per step | Stability | Slows fast water and slides (28, 34, 64) | By the scene runner only |
-| A column gives at most what it has | Nothing below zero | Is exact | – |
-| Ground water ≤ 0.072 per slow step | Stability | Slows seepage up to 7 times (14) | **No** |
-| A column gives ≤ a fifth of its free ground water at each side | Nothing below zero | Slows seepage | **No** |
-| Contact spring stiffness | Stability | Hides a sag of metres | **No** |
-| Push of soft ground on a thing ≤ 3 times its weight per area | Stability | Softens hard landings | **No** |
-| Step counted as a slope ≤ 0.6 of a cell | A step is not a slope | Makes walls of soft ground (12, 60) | **No** |
-| 6 rounds in the contact solver | Fixed cost | Weakens forces, adds no energy; none needed it in 100,000 stacks ([05](05-contacts.md#cost)) | **No** |
-| 26 halvings for the vertical speed | Fixed cost | Error far below rounding | – |
-| Rock sheds ≤ 2 m/s | Arbitrary | Slows the fall of tall cliffs | **No** |
-| Rock stands ≤ 2,000 m | Number range | Never seen | – |
-| Lava stiffness between e⁻³ and e¹⁴ | Number range | Not checked | **No** |
-| Column ≤ 1,600 m, heat ≤ 1.9 × 10⁹ | Number range | Counted as strained | Yes |
-| Silt ≤ 30% of the water | Physical guess | Stops picking up sand | **No** |
+| Speed ≤ half a cell per step | Stability | Slows fast water and slides | 6: 09, 28, **34**, 46, 59, 64 |
+| Ground water ≤ 0.072 per slow step | Stability | Slows seepage, up to 7 times (14) | 15 |
+| A column gives ≤ a fifth of its free ground water at each side | Stability | Slows seepage | **39** |
+| Contact spring sags over a tenth of a cell | Stability | Hides a sag of metres | 10, all with solid things |
+| Push of soft ground on a thing ≤ 3 × its weight | Stability | Softens hard landings | 2: 08, 13 |
+| A step under a thing over 0.6 of a cell is no slope | Method | Leaves out part of the slope | 9 |
+| 6 rounds in the contact solver | Method | Weakens forces, adds no energy | **35**, rarely in each |
+| Rock sheds ≤ 2 m/s | Method | Slows the fall of tall cliffs | 2: 06, 55 |
+| Silt ≤ 30% of the water | Guess at nature | Stops picking up sand | 9 |
 
-### Counters, designed and not built
+20 scenes meet no limit. Every scene and amount: [limits.txt](../../research/steps/results/limits.txt).
 
-They need the shader file, which the contact work has open. For each limit two numbers in the ledger: **how often** it acted (columns × steps) and **how much** it held back. A limit that does not act costs one comparison.
+- **Corrected:** I wrote that the contact solver never needs more than its rounds. In a test of 100,000 made-up stacks that held; in 35 scenes some faces run out, 14,093 times at most (44). How much force that costs is **not** counted.
+- **The ground water limit is the common one.** No one had looked at the fifth-of-free-water rule, and it acts in more than half of the scenes.
+- **Amounts are sums** over all faces and steps, not shares of what did move. They tell which limit matters where, not how wrong the answer is.
+- **Not counted, as they cannot act or only bound a number:** rock stands ≤ 2,000 m; lava stiffness, which would need lava above 1,215 °C; 26 halvings for vertical speed. Columns over 1,600 m and too much heat are in the ledger as strained.
+- **Missing law, not a limit:** ground with strength does not hold from the side ([15](15-what-a-column-must-know.md)).
 
-| Counter | Acts when | Amount |
-|---|---|---|
-| Speed | A face speed is cut to half a cell per step | Volume not moved |
-| Ground water rate | The flow factor passes 0.072 | Water not moved |
-| Ground water share | More than a fifth of free water is asked for | Water not moved |
-| Contact sag | Load / stiffness is over a tenth of a cell | Sag, in units |
-| Soft ground push | The push reaches 3 × weight per area | Force × step |
-| Slope | A step in loose ground is over 0.6 of a cell | Height left out |
-| Contact rounds | The answer still changes in round 6 | Speed × mass |
-| Rock, lava, silt | Each at its own limit | Units |
-
-The scene runner should print every one that is not zero, and a test may require zero. The counters must not change any result: same bits with and without.
+A limit that acts is one sign that a step is too long, not a measure of error. A step can meet no limit and still be less exact: twice the step gave about twice the error ([measured](#measured-on-the-gpu)). Choosing the step will also need an error estimate, wave speed, contact, reactions and the coupling between passes.
 
 ## Seven repaired scenes
 
@@ -327,10 +317,12 @@ Records now hold the commit, a hash of the shader, the driver and a hash of the 
 
 Seen once: 7 of 11 contact tests failed with all suites side by side, and all passed in four runs alone. The answers were not wrong. Under load those tests were given DirectX instead of Vulkan, and the shader does not compile there. So it is neither chance nor the physics. **Cured:** `Gpu::new` asks for Vulkan (Metal on a Mac), stops with a clear message if there is none, and puts backend and driver in its name. `WGPU_BACKEND` can choose another. All six suites side by side now pass, 60 tests.
 
+**The other half of it, found later the same day:** when two threads of one program ask for the GPU at the same moment, the driver may tell one that there is none. The `steps` suite failed that way in 9 of 60 runs, and never with one thread. `Gpu::new` now lets one thread in at a time: 0 of 180. Separate programs that start at the same moment are not covered by this. It is a fault of the set-up and has nothing to do with runs that part in the last digit.
+
 ## Next
 
-1. **Contact:** a cure for the hidden fall. The test `a_block_at_rest_is_carried_whole` waits for it, and the crate must also come to rest.
-2. **Counters for the limits,** before any other change to the shader.
+1. **Contact:** the two cures of [15](15-what-a-column-must-know.md), joined. The test `a_block_at_rest_is_carried_whole` waits for them, and the crate must also come to rest.
+2. ~~Counters for the limits~~ Done.
 3. **A smaller step where speeds are cut off,** after contact.
 4. **Ground water:** more rounds where the limit is hit, together with pressure under sealed ground.
 5. **Things:** the same bits every time, or a stated bound.

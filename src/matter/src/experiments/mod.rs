@@ -132,6 +132,7 @@ fn one(gpu: &Gpu, folder: &str, name: &str, e: Experiment) -> (String, bool, Str
     let mut odd = vec![]; let cap = 0.5 * p.dx as f64 / p.dt as f64; let peak = series.iter().map(|s| s.fastest).fold(0.0, f64::max);
     if off != (0, 0) { odd.push(format!("BOOKS off by {} and {}", off.0, off.1)); }
     if ledger.strained > 0 { odd.push(format!("{} column-steps near the largest number", ledger.strained)); }
+    let limits: Vec<Limit> = w.limits(gpu).into_iter().filter(|l| l.times > 0).collect();
     if ledger.refused > 0 { odd.push(format!("{} edits refused", ledger.refused)); }
     if peak > 0.99 * cap { let n = series.iter().filter(|s| s.fastest > 0.99 * cap).count(); odd.push(format!("speed cap of {cap:.1} m/s reached in {n} of {} samples", series.len())); }
     if shots.iter().any(|s| s.c.iter().any(|c| c.rock < 0 || c.h.iter().any(|&h| h < 0))) { odd.push("negative depth".into()); }
@@ -151,6 +152,7 @@ fn one(gpu: &Gpu, folder: &str, name: &str, e: Experiment) -> (String, bool, Str
         ("size", format!("{:?}", p.size)), ("dx", p.dx.to_string()), ("dt", p.dt.to_string()), ("row_m", s.row.to_string()), ("probe", quote(e.probe.0)),
         ("times", format!("{:?}", shots.iter().map(|s| s.t).collect::<Vec<_>>())), ("awake", format!("{:?}", shots.iter().map(|s| s.awake).collect::<Vec<_>>())), ("things", format!("[{}]", shots.iter().map(things).collect::<Vec<_>>().join(", "))),
         ("mass_off", off.0.to_string()), ("heat_off", off.1.to_string()), ("anomalies", format!("[{}]", odd.iter().map(|o| quote(o)).collect::<Vec<_>>().join(", "))), ("ledger", quote(&format!("{ledger:?}"))),
+        ("limits", format!("[{}]", limits.iter().map(|l| format!("{{\"name\": {}, \"why\": \"{:?}\", \"times\": {}, \"amount\": {:.6}, \"unit\": {}}}", quote(l.name), l.why, l.times, l.amount, quote(l.unit))).collect::<Vec<_>>().join(", "))),
         ("fastest", format!("{peak:.4}")), ("speed_cap", format!("{cap:.3}")), ("steps", steps.to_string()), ("ms_per_step", format!("{:.4}", busy * 1e3 / steps.max(1) as f64)), ("times_real", format!("{:.1}", t / busy * steps as f64 / (steps as f64 + each_step.len() as f64))),
         ("step_ms", { each_step.sort_by(f64::total_cmp); let n = each_step.len(); let at = |q: f64| each_step.get(((n as f64 * q).ceil() as usize).clamp(1, n.max(1)) - 1).map_or("null".into(), |v| format!("{v:.4}"));
             format!("{{\"timed\": {n}, \"median\": {}, \"p95\": {}, \"p99\": {}, \"worst\": {}}}", at(0.5), at(0.95), at(0.99), at(1.0)) }),

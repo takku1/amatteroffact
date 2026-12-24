@@ -33,9 +33,13 @@ Everything runs on the processor, except `storage` and `steps`, which need a GPU
 | `cargo run --release --bin dam` | `steps` | The engine itself against an exact dam, at five steps | Front at 5% of the depth within 1%, unless speeds are cut off | 15 s |
 | `… --bin adapt` | `steps` | GPU time and error of one step sized for the whole world. Run it alone | – | 1 min |
 | `cargo run --release --bin load` | `steps` | Does ground under a block come to rest, at three time steps | It should; at 1/120 s it does not | 1 min |
+| `… --bin bear` | `steps` | The load at which the engine's ground gives way under a plate | It should not depend on the cell; it does | 1 min |
+| `cargo run --release` | `contact` | What a column must know: three holding laws, and a body without a spring | Within 10% of the exact load; no overlap | 1 s |
 | `cargo run --release --bin repeat` | `steps` | Twelve equal worlds side by side. Start three or four at once | No world parts; some do | 15 s |
 
-`steps/attempts` holds changes to the engine as patches: `first-touch` and `one-height` were tried and rejected; `replay` steps saved states again and again, to see where equal runs part; `record-sums` and `larger-steps` are only for measuring. `steps/compare.py <folder>` compares scenes run with `larger-steps`. **Build `steps` from a clean copy of a commit** if someone is working on the engine: it uses the engine as it lies in the folder.
+**`tunnel` cannot be built:** only two of its source files are here.
+
+`steps/attempts` holds changes to the engine as patches: `first-touch`, `one-height` and `wedge-per-face` were tried and rejected; `replay` steps saved states again and again, to see where equal runs part; `record-sums` and `larger-steps` are only for measuring. `steps/compare.py <folder>` compares scenes run with `larger-steps`. **Build `steps` from a clean copy of a commit** if someone is working on the engine: it uses the engine as it lies in the folder.
 
 Times are for 32 threads. Output is in each `results` folder, from 23 December 2026. **No output is stored for `converge`, `adaptive` and `first`:** their figures in doc 09 come from earlier versions of this code and have not been run again since the clean-up. Nothing is random except where a fixed seed is set.
 

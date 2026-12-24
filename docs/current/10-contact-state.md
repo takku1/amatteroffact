@@ -1,5 +1,7 @@
 # Contact-state investigation (P1b+P3, unified)
 
+> **Continued in [15](15-what-a-column-must-know.md).** The spring is not tuned further. The text below is unchanged.
+
 Pit support, burial, position drift and phantom walls are investigated together, not as separate defects.
 Treating them independently already cost one cycle: a damping fix that cured the launch but broke energy and
 momentum partition, and burial support that caught the dive but destroyed footprint persistence. Both were

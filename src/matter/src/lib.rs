@@ -5,6 +5,7 @@
 //! units, so mass and heat are exact. Ground sleeps for as long as the motion law would leave it still.
 //! See `docs/current/01-matter-engine.md`.
 
+pub mod ask;
 pub mod contact;
 
 use bytemuck::{Pod, Zeroable};
@@ -39,16 +40,20 @@ pub const SIDE: u32 = 16;
 pub fn units(m: f64) -> i32 { assert!(m.abs() < 2147.0, "{m} m does not fit in one column; raise the tile's floor"); (m * 1e6).round() as i32 }
 pub fn metres(u: i32) -> f64 { u as f64 / 1e6 }
 
-/// The numbers that make a material what it is. `a` and `b` mean: sand, the bed
-/// shear that lifts it (Pa) and its settling speed (m/s); lava, how fast it
-/// stiffens (per C) and how well its crust radiates. `seep` is how fast water soaks through, m/s.
+/// The numbers that make a material what it is, one meaning each. Zero where a material does not do that.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
-pub struct Material { pub rho: f32, pub mu: f32, pub yield_pa: f32, pub eta: f32, pub manning: f32, pub seep: f32, pub a: f32, pub b: f32,
+pub struct Material { pub rho: f32, pub mu: f32, pub yield_pa: f32, pub eta: f32, pub manning: f32,
+    /// How fast water soaks through, m/s.
+    pub seep: f32,
+    /// The shear of a current that picks grains up (Pa), and how fast they settle again (m/s).
+    pub lift_pa: f32, pub fall: f32,
     /// Strength of whole bonds (Pa), the slip that breaks them (m; small is brittle), and how fast rest rebuilds them (1/s).
     pub bond_pa: f32, pub snap: f32, pub heal: f32,
     /// Strength when cement fills every gap, Pa.
-    pub cement_pa: f32 }
+    pub cement_pa: f32,
+    /// How fast it stiffens as it cools (per C), and how well its surface radiates (0 to 1).
+    pub stiffen: f32, pub glow: f32, pub _pad: [f32; 2] }
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
@@ -100,23 +105,25 @@ impl Params {
         format!("{head}{}{tail}", self.sinking())
     }
     pub fn new(w: u32, h: u32, dx: f32) -> Self {
-        let m = |rho, mu, yield_pa, eta, manning, a, b| Material { rho, mu, yield_pa, eta, manning, seep: 0.0, a, b, bond_pa: 0.0, snap: 0.05, heal: 0.0, cement_pa: 0.0 };
+        let m = |rho, mu, yield_pa, eta, manning| Material { rho, mu, yield_pa, eta, manning, snap: 0.05, ..Zeroable::zeroed() };
         let mut p = Params {
             size: [w, h], dx, dt: 1.0 / 120.0, g: 9.81, air_c: 10.0, sun_w: 0.0, erode: 1e-5,
             rock_pa: [1e7, 3e5, 5e4, 4.6e3],
             mats: [
-                m(1800.0, 0.7, 0.0, 0.0, 0.0, 0.0, 0.0),
-                m(1600.0, 0.6, 0.0, 0.0, 0.0, 0.8, 0.1),
-                m(1800.0, 0.0, 200.0, 50.0, 0.0, 0.0, 0.0),
-                m(2700.0, 0.0, 20.0, 100.0, 0.0, 0.046, 0.6),
-                m(1000.0, 0.0, 0.0, 0.0, 0.03, 0.0, 0.0),
-                m(300.0, 0.45, 50.0, 0.0, 0.0, 0.0, 0.0),
+                m(1800.0, 0.7, 0.0, 0.0, 0.0),
+                m(1600.0, 0.6, 0.0, 0.0, 0.0),
+                m(1800.0, 0.0, 200.0, 50.0, 0.0),
+                m(2700.0, 0.0, 20.0, 100.0, 0.0),
+                m(1000.0, 0.0, 0.0, 0.0, 0.03),
+                m(300.0, 0.45, 50.0, 0.0, 0.0),
             ],
             rest: [60, 1000, 100, 0],
             wet: [2500.0, 0.36, 0.5, 1e-3],
             dissolve: [0.0; 4],
         };
         (p.mats[RUBBLE].seep, p.mats[SAND].seep) = (1e-2, 1e-3);
+        (p.mats[SAND].lift_pa, p.mats[SAND].fall) = (0.8, 0.1);
+        (p.mats[LAVA].stiffen, p.mats[LAVA].glow) = (0.046, 0.6);
         (p.mats[MUD].bond_pa, p.mats[MUD].snap, p.mats[MUD].heal) = (400.0, 0.2, 2e-3);
         (p.mats[SNOW].bond_pa, p.mats[SNOW].snap, p.mats[SNOW].heal) = (1000.0, 0.01, 1e-4);
         p.mats[WATER].bond_pa = 1e5;
@@ -182,6 +189,36 @@ pub struct Ledger { pub added: [i64; 7], pub taken: [i64; 7], pub steam: i64, pu
     /// Edits turned away for want of room. They added, took and booked nothing.
     pub refused: i64 }
 
+/// Why the method holds something back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Why {
+    /// The step would become unstable or overdraw a column. Smaller steps need it less.
+    Stability,
+    /// The columns, or a fixed amount of work, cannot show it. Smaller steps do not help.
+    Method,
+    /// A rough guess at nature that stands in for a law.
+    Guess,
+}
+/// A limit built into the method, and what it did so far. None of them is a property of matter: where one acts, the
+/// answer is not what the laws alone would give.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Limit { pub name: &'static str, pub why: Why,
+    /// Columns, faces or things, times steps.
+    pub times: i64,
+    /// Everything it held back, added up, in `unit`.
+    pub amount: f64, pub unit: &'static str }
+const LIMITS: [(&str, Why, f64, &str); 9] = [
+    ("speed cut to half a cell per step", Why::Stability, 1e-6, "m of depth not moved"),
+    ("ground water flow rate", Why::Stability, 1e-6, "m of water not moved"),
+    ("ground water, a fifth of what is free", Why::Stability, 1e-6, "m of water not moved"),
+    ("contact spring sags over a tenth of a cell", Why::Stability, 1e-6, "m of sag, summed over steps"),
+    ("push of soft ground on a thing", Why::Stability, 1.0, "N s"),
+    ("loose step under a thing too steep to be a slope", Why::Method, 1e-6, "m left out"),
+    ("contact rounds ran out", Why::Method, 0.0, ""),
+    ("rock sheds at most 2 m/s", Why::Method, 1e-6, "m of rock kept back"),
+    ("water carries at most 30% silt", Why::Guess, 1e-6, "m of sand left lying"),
+];
+
 /// Where lava turns to rock, C.
 pub const SOLID_C: f64 = 1000.0;
 fn lava_heat(p: &Params, h: i32, c: f64) -> f64 { (c - SOLID_C) * p.mats[LAVA].rho as f64 * 1200.0 * metres(h) / 100.0 }
@@ -225,6 +262,9 @@ impl Gpu {
     /// Vulkan, or Metal on a Mac. DirectX is left out: the shader does not compile there, and without this it was sometimes
     /// handed out when many programs asked at once. The variable `WGPU_BACKEND` chooses another.
     pub fn new() -> Self {
+        // One at a time: when two threads ask at the same moment, the driver may tell one of them that there is no GPU.
+        static ASKING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _turn = ASKING.lock().unwrap_or_else(|e| e.into_inner());
         let backends = wgpu::Backends::from_env().unwrap_or(wgpu::Backends::VULKAN | wgpu::Backends::METAL);
         let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor { backends, ..Default::default() });
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
@@ -329,7 +369,7 @@ impl World {
         let held = spread(params.size[0], 9, (caps[1] as usize + 1) * 256, &of_pages(&pages, 6..15), |i, j| hot[i][j]);
         let room_for = |k: usize| (caps[k] as usize + 1) * 2048;
         let buffers = vec![filled(bytemuck::cast_slice(&stock), usage), filled(bytemuck::cast_slice(&held), usage), empty(room_for(0)), empty(room_for(2)), empty(room_for(2)), empty(room.tiles as usize * 8192),
-            filled(bytemuck::cast_slice(&state), usage), empty(32 + tiles * 4), empty(176), filled(bytemuck::cast_slice(&stance), usage), empty(room_for(3)), empty(Self::MOST_THINGS * 80),
+            filled(bytemuck::cast_slice(&state), usage), empty(32 + tiles * 4), empty(320), filled(bytemuck::cast_slice(&stance), usage), empty(room_for(3)), empty(Self::MOST_THINGS * 80),
             filled(bytemuck::cast_slice(&pages), usage), filled(bytemuck::cast_slice(&pools(params.size, caps, [0, 1, 2, 3].map(|k| (used[k] + 1..=caps[k]).collect()), 0)), usage)];
         let uniform = filled(bytemuck::bytes_of(&params), wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST);
         let aimed = empty_indirect(d);
@@ -532,6 +572,12 @@ impl World {
     pub fn ledger(&self, gpu: &Gpu) -> Ledger {
         let v: Vec<i64> = gpu.read(&self.buffers[8]);
         Ledger { added: v[0..7].try_into().unwrap(), taken: v[7..14].try_into().unwrap(), steam: v[14], heat_in: v[15], heat_out: v[16], melted: v[17], frozen: v[18], cracked: v[19], strained: v[20], refused: v[21] }
+    }
+
+    /// Every limit of the method, and how often it acted since the world was made. Counting changes no result.
+    pub fn limits(&self, gpu: &Gpu) -> Vec<Limit> {
+        let v: Vec<i64> = gpu.read(&self.buffers[8]);
+        LIMITS.iter().enumerate().map(|(i, &(name, why, scale, unit))| Limit { name, why, times: v[22 + 2 * i], amount: v[23 + 2 * i] as f64 * scale, unit }).collect()
     }
 
     /// Mass on hand less mass booked in, in micrograms-per-m2 steps (kg/m3 x micrometres). Never changes.

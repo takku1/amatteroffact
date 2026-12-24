@@ -96,7 +96,7 @@ fn piles_rest_at_their_own_angle_and_sleep() {
 fn lava_runs_at_the_exact_speed_at_any_thickness() {
     for eta in [100.0f32, 1e3, 1e5] {
         let mut p = Params::new(256, 16, 0.1);
-        (p.mats[LAVA].eta, p.mats[LAVA].yield_pa, p.mats[LAVA].b) = (eta, 0.0, 0.0);
+        (p.mats[LAVA].eta, p.mats[LAVA].yield_pa, p.mats[LAVA].glow) = (eta, 0.0, 0.0);
         let (slope, h) = (0.1, if eta > 1e4 { 1.0 } else { 0.2 });
         let w = World::new(gpu(), p, &build(&p, |x, _| (5.0 - slope * x, only(LAVA, h))));
         w.run(gpu(), &[], &[], 300);
@@ -190,7 +190,7 @@ fn energy_never_rises() {
         let mut p = Params::new(128, 128, 0.1);
         // Not a material of the game: it shows that the law goes by weight and not by name.
         if name == "heavy brine on mud" { p.mats[WATER].rho = 2500.0; }
-        (p.erode, p.mats[LAVA].b, p.air_c) = (0.0, 0.0, 0.0);
+        (p.erode, p.mats[LAVA].glow, p.air_c) = (0.0, 0.0, 0.0);
         let start = build(&p, |x, y| { let n = if x < 6.0 { 1.0 } else { 0.4 }; (bumpy(x, y), [0.0, with[0], with[1] * n, with[2] * n, with[3] * n, 0.0]) });
         let w = World::new(gpu(), p, &start);
         let energy = || {

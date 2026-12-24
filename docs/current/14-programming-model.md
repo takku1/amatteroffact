@@ -1,16 +1,19 @@
 # 14 The programming model: matter first
 
-24 December 2026. What MatterBaby is meant to be, in fixed words, and how far today's code is from it. **A proposal: no code was renamed or moved for it.**
+24 December 2026. What MatterBaby is meant to be, in fixed words, and how far today's code is from it. **Approved, with corrections, on 24 December 2026.** Steps 1 and 2 of the [order of work](#order-of-work) have begun.
 
-> **MatterBaby is a material-centric multiphysics engine:** a GPU library for building and evolving physical places from what matter is made of, how it is arranged, its state, and the laws it follows.
+> **MatterBaby is a material-centric multiphysics engine** ("matter engine" for short): a GPU library for building and evolving physical places from what matter is made of, how it is arranged, its state, and the laws it follows.
+>
+> Forms that adapt by themselves are a research aim, not something it can do.
 >
 > **Today** it is a column engine for layered ground, water, snow and lava, with solid boxes standing on it.
 
 **In short**
 
-- **The aim fits what is here.** [09](09-representations.md#the-matter-contract) already says that columns and points only *write matter down*. The public interface does not say so yet: whoever uses it must think in columns and six slots.
+- **The aim fits what is here.** [09](09-representations.md#the-matter-contract) already says that columns and points only *write matter down*. The public interface says so only for questions ([`ask.rs`](../../src/matter/src/ask.rs)): whoever *builds* a world must still think in columns and six slots.
 - **The largest gap is not a name.** A new material cannot be added as data. It needs a slot, a place in a fixed order, and changes in the shader.
-- **Next step I recommend:** make material numbers mean one thing each, and give outsiders questions to ask instead of columns to read. Both can keep every result the same to the last bit.
+- **Done:** every material number means one thing, and there are questions to ask instead of columns to read. No result changed.
+- **The next milestone:** a new material as data, without one line of engine code for it.
 
 ## Words
 
@@ -18,17 +21,19 @@
 |---|---|---|
 | **Matter engine** | The whole library | A solver |
 | **Domain** | The region of space simulated | A terrain |
-| **Species** | A chemical substance whose amount is counted, such as water or silica | A material |
-| **Phase** | Solid, liquid or gas form of a species | A new material: ice is water |
-| **Material definition** | A row of data: species, structure, and which laws apply with which numbers | A category of object |
-| **Material state** | What is stored about a portion of matter, enough to go on from | Anything that can be worked out from it |
+| **Element** | What ordinary chemistry never makes or destroys. Its amount is conserved | – |
+| **Species** | A chemical substance whose amount is counted, such as water or silica. Reactions turn species into others, and the elements and the heat must balance | A material |
+| **Phase** | Solid, liquid or gas form of a species. Follows from energy, pressure and composition *at balance*. Away from it (supercooling, slow freezing) the share of each phase is state of its own | A new material: ice is water |
+| **Material definition** | Data: species it is made of, structure, properties as numbers *or functions*, which laws apply, the range where that holds, and sources | A category of object; a fixed row of numbers |
+| **Mixture** | Several materials in one place, with a stated rule for how they share load, heat and flow | A new material |
+| **Material state** | What must be known about a portion of matter to go on from here, whatever form it is written in | One layout that every form must share |
 | **History** | The part of the state that remembers: bonds, damage, plastic strain | – |
-| **Property** | A number worked out from definition and state: strength, viscosity, temperature | Something stored |
-| **Constitutive model** | The rule from state to stress or flow | A solver |
+| **Property** | Strength, viscosity, density … Some are given by the definition, some worked out from state, some depend on history. A worked-out one may be kept as a copy, but the state decides | – |
+| **Constitutive model** | The rule from state to stress or flow. Stress is worked out, or carried as state where the rule needs its past | A solver |
 | **Equation of state** | The rule from amount and energy to temperature, phase, pressure | – |
 | **Material field** | How state is spread through a domain, smoothly or with jumps | A grid |
 | **Interface** | A sharp boundary between regions or phases | A steep gradient |
-| **Body** | Matter that hangs together. Found, not declared | A rigid body, which is one way to write a body down |
+| **Body** | Matter that hangs together. It may come about by itself or be put there at the start | A rigid body, which is one way to write a body down |
 | **Operator** | One mechanism that changes state: flow, heat, dissolving | – |
 | **Representation** | How state is written down: columns, intervals, volumes, points, rigid bodies | What matter is |
 | **Discretization** | How equations are approximated on a representation | A law |
@@ -52,8 +57,9 @@ I read search summaries of these, not the full texts.
 | Proposed | Better | Why |
 |---|---|---|
 | Energy, temperature and pressure all in the state | Store energy. Work out temperature and pressure | Stored twice, they drift apart |
-| Stress in the state | Store strain and history, work out stress | Stress may never be averaged ([09](09-representations.md#the-matter-contract)) |
-| Position, volume and shape in the state | They belong to the representation; the state holds amounts | Otherwise state depends on how it is written down |
+| Stress in the state | Only where a law needs its past, and never averaged when merging | Worked out from strain where that is enough. [15](15-what-a-column-must-know.md) shows a case where it is not: sideways stress in ground |
+| Position, volume and shape in the state | Agreed: where matter is, its shape and what it touches are physical facts. How they are *coded* belongs to the form | Equal amounts can lie in quite different shapes |
+| Energy alone gives the phase | At balance only | See *phase* above |
 | Everything from composition | Composition *and* structure *and* history | As the proposal says itself: diamond and graphite |
 | Nine module folders | Keep them as headings now. Split when a second representation enters the engine | The engine is two large files with one representation. Empty layers would only cost |
 | "Adaptive numerical representations" in the description | Leave out until one works better | Adaptive runs do not pay yet, in space ([09](09-representations.md)) or in time ([12](12-time-steps.md#ways-to-step)) |
@@ -71,7 +77,7 @@ observation ◄── state only, never the representation
 
 Five rules:
 
-1. **Amounts are the truth.** Geometry, temperature and strength are read from them.
+1. **Amounts and where they lie are the truth.** Temperature and strength are worked out from state. Elements are conserved; species may turn into each other, with the heat booked.
 2. **No law asks for a name.** It asks for numbers and state.
 3. **What leaves one place arrives in another,** once, and is booked.
 4. **A numerical limit is never a property.** If it acts, it is reported.
@@ -82,7 +88,8 @@ Five rules:
 | Quantity | Kind | Today |
 |---|---|---|
 | Amount of each species, whole units | State | Yes, as six layers, rock, silt, dissolved rock, cement. Dissolved rock forgets which rock it was |
-| Phase | From energy | Water and ice share one; snow and lava are their own layers |
+| Where it is: place, shape, what touches what | State | Heights of layers in columns |
+| Phase | From energy at balance; else state | Water and ice share one; snow and lava are their own layers |
 | Internal energy | State | Lava, water and snow only |
 | Momentum | State | One sideways speed per layer and face; none upward |
 | Pores and what fills them | State | Rubble and sand only, a fixed 2/5 |
@@ -90,7 +97,7 @@ Five rules:
 | Bonds, cement | History | One byte per layer; one amount per column |
 | Damage, plastic strain, cracks | History | No |
 | Strength, friction, viscosity, seepage | Property | Worked out each step. Some fractions are fixed in the shader |
-| Stress, pressure | Property | Weight above only |
+| Stress, pressure | Property, or state where its past matters | Weight above only. Sideways stress is missing ([15](15-what-a-column-must-know.md)) |
 | Fabric, direction | Structure | No |
 
 ### Gradients and sharp borders
@@ -132,36 +139,39 @@ println!("{:?} ± {:?}, {:?}", ground.sinks, ground.error, ground.validity);
 
 | Today | What it really holds | Where it belongs | What is mixed |
 |---|---|---|---|
-| `Material` | 12 numbers | Material definition | `a` and `b` mean different things for each material |
+| `Material` | 14 numbers, one meaning each | Material definition | Which law applies still follows from the slot, not from the definition |
 | `mats: [Material; 6]`, `RUBBLE … SNOW` | Which material, *and* its place in the stack | Definition; representation | **Identity and order are one number** |
 | `Params` | Size, step, gravity, weather, laws, sleep limits | Domain, boundaries, influences, definitions, numerics | Physics with tuning |
 | `Column`, `held` | Amounts, heat, bonds | State, written as columns | `kind` also carries the weight on top while running |
 | `Thing` | A box from outside | Boundary influence; later a body | Spring state `give`, `stiff` and `spot` is public |
 | `Edit` | Adds or takes matter | Boundary exchange | Speaks in slots |
-| `Ledger` | Matter and heat accounts | Ledger | No momentum or energy. Only some limits are counted |
+| `Ledger`, `World::limits` | Matter and heat accounts; every limit that acted | Ledger | No momentum or energy |
+| `ask::View` | Material, density, temperature, gaps, wetness, bonds, speed, interfaces and surface at any place | Observation | Strength and load are not answered yet |
 | `World` | State, memory, GPU passes, reading back | Domain, runtime, observation | All in one type |
 | `Room`, `Use` | Memory | Runtime | Rightly separate |
 | `contact.rs` | Friction between layers | Solver | Clean |
 | `matter.wgsl` | Laws, discretization, storage | Operators, constitutive models, runtime | `k < MUD` stands for "is porous" ([audit](reviews/2026-12-24-forced-list.md)) |
 
-**Missing altogether:** species apart from materials, equation of state, observation with error, validity.
+**Missing altogether:** species apart from materials, elements, equation of state, errors for answers (only the width of the patch and "not modelled" are given).
 
 ## Order of work
 
-It follows the audit's order and changes nothing about contact, which comes first.
+It follows the audit's order. Steps 1 and 2 run beside the contact work, as neither changes a result.
 
 | Step | Change | Must hold |
 |---|---|---|
 | 0 | Use these words in documents | – |
-| 1 | **Questions** beside `columns()`: height, what is here, what it can bear, limits that acted | Reads only; same bits |
-| 2 | **One meaning per number:** split `a` and `b`; move fixed fractions out of the shader into data | Same bits with today's numbers; step time within 2% |
+| 1 | **Questions** beside `columns()`. *Done:* height, what is here, interfaces, state, limits that acted. *Open:* what it can bear, which needs [15](15-what-a-column-must-know.md) | Reads only; same bits |
+| 2 | **One meaning per number.** *Done:* `a` and `b` split into `lift_pa`, `fall`, `stiffen`, `glow`. *Open:* fixed fractions out of the shader into data | Same bits with today's numbers; step time within 2% |
 | 3 | Porosity as data; any flow may pick up any loose grains | Old scenes the same where nothing new applies; new ones against measurements |
 | 4 | Species with one heat curve each; snow, ice and water become one | Heat exact; melting and freezing checked by hand |
 | 5 | Material apart from place in the stack | Renaming materials changes nothing; no energy added. A first try failed ([09](09-representations.md#named-materials-in-todays-engine)) |
 | 6 | A second representation behind the same questions | Valid where columns are not, or better at equal cost |
 | 7 | The new interface as the main one; modules split along it | Gaia uses only that |
 
-**The test for the whole aim:** add a material as a file of data. No line of engine code changes, and swapping two materials' names changes no result.
+**The test for the whole aim:** add a material as a file of data. No line of engine code changes, and swapping two materials' names changes no result. It holds for materials within the families of laws there are. A truly new mechanism may need a new operator.
+
+**Before steps 3 and 4** the papers behind them have to be read in full. So far I read summaries.
 
 ## What is real
 
@@ -176,9 +186,4 @@ It follows the audit's order and changes nothing about contact, which comes firs
 
 ## MatterBaby and Gaia
 
-**MatterBaby defines how matter behaves. Gaia defines a world in which matter exists.** The words here agree with Gaia's draft contract, except that its *substance* is our *material definition*. That draft is not confirmed on this side yet.
-
-## For you to decide
-
-1. **Is the description above the official one?**
-2. **May steps 1 and 2 start once contact is settled?** Neither should change a result.
+**MatterBaby defines how matter behaves. Gaia defines a world in which matter exists.** Gaia's draft contract says *substance* for a row of data. Here that is a *material definition*, which may hold several *species*. The two words must not be mixed, so its next version should use these. That draft is not confirmed on this side yet.

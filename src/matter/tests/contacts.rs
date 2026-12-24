@@ -114,7 +114,7 @@ fn run(p: Params, h: [f64; LAYERS], steps: u32) -> [f64; LAYERS] {
     w.run(gpu(), &[], &[], steps);
     w.speeds(gpu())[256 * 8 + 128][0].map(|v| v as f64)
 }
-fn cold() -> Params { let mut p = Params::new(256, 16, 0.1); (p.air_c, p.mats[LAVA].b) = (-5.0, 0.0); p }
+fn cold() -> Params { let mut p = Params::new(256, 16, 0.1); (p.air_c, p.mats[LAVA].glow) = (-5.0, 0.0); p }
 fn close(what: &str, got: f64, want: f64) { println!("{what}: {got:.4} m/s, exact {want:.4}"); assert!((got - want).abs() < 0.01 * want.abs().max(0.02), "{what}"); }
 
 /// Snow with less grip than the sand can give slides ahead of it. Each gets exactly the push the other loses.

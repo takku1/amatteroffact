@@ -65,7 +65,7 @@ fn bluff_and_waves() -> Experiment {
 
 /// Lava in five pulses, each setting before the next. It sheds heat 40 times faster than real.
 fn lava_shield() -> Experiment {
-    let mut p = params(160, 160, 0.25); p.mats[LAVA].b = 24.0; let cols = build(&p, |x, y| (1.0 + 0.1 * bumps(x, y), [0.0; 6], 0)); let r = |x: f64, y: f64| (x - 20.0).hypot(y - 20.0);
+    let mut p = params(160, 160, 0.25); p.mats[LAVA].glow = 24.0; let cols = build(&p, |x, y| (1.0 + 0.1 * bumps(x, y), [0.0; 6], 0)); let r = |x: f64, y: f64| (x - 20.0).hypot(y - 20.0);
     let stages = (0..5).flat_map(|i| [Stage { quiet: true, ..feed(20, vec![source(&p, |x, y| r(x, y) < 1.0, LAVA, 2.0)]) }, Stage { quiet: ![0, 2, 4].contains(&i), ..wait(100) }]).collect();
     let high = move |p: &Params, s: &Shot| (0..s.c.len()).filter(|&i| { let (x, y) = spot(p, i as u32); r(x, y) < 12.0 }).map(|i| top(&s.c[i])).fold(0.0, f64::max) - 1.0;
     ask(scene("lava-shield", p, cols, stages, 20.0, Box::new(move |p, s, l, _| {

@@ -6,9 +6,11 @@
 
 **Long-term:** Adaptive matter. Columns are the first way of writing matter down, not the last ([09](current/09-representations.md)).
 
-**Current phase:** Working prototype. 60 tests pass; three more record known faults, are skipped, and run separately in CI.
+**What it is:** a material-centric multiphysics engine, "matter engine" for short ([14](current/14-programming-model.md)).
 
-**Active focus:** Two investigations with separate owners. *Contact* ([10](current/10-contact-state.md)): how a body and the matter under it act on each other. *Time* ([12](current/12-time-steps.md)): how matter moves through time, energy accounts, hidden limits. Both found the same fault: the engine does not hold the true state of a body on soft ground (problem 14). Waiting behind them, in the engine: an order of layers that belongs to the place; a first try exists but splinters layers. In [`research/`](../research/README.md): the same law at every size, for changing how closely matter is worked out ([09](current/09-representations.md#next-in-this-order)).
+**Current phase:** Working prototype. 63 tests pass; three more record known faults, are skipped, and run separately in CI.
+
+**Active focus:** *Contact* ([15](current/15-what-a-column-must-know.md)): a column must remember its sideways stress, and a body must meet the ground without a spring. Both work in one line of columns outside the engine; next they are joined. *Programming model* ([14](current/14-programming-model.md)): questions and single-meaning numbers are in; the milestone is a new material as data alone. Tile stepping waits for a measured gain.
 
 ## Architecture summary
 
@@ -50,6 +52,10 @@
 | 24 Dec 2026 | Steps by tile are not built | On paper they beat one step for all in 4 of 67 scenes, and larger steps cost accuracy in proportion ([12](current/12-time-steps.md#ways-to-step)) |
 | 24 Dec 2026 | The engine asks for Vulkan by name | Under load it was given DirectX, where the shader does not compile |
 | 24 Dec 2026 | Contact and time steps have separate owners; no support force is added just to stop the hidden fall | Your call. The cure must follow from body, ground, contact shape and material law solved together ([12](current/12-time-steps.md#handoff-to-the-contact-work)) |
+| 24 Dec 2026 | Official description and programming model approved, with corrections | Your call ([14](current/14-programming-model.md)) |
+| 24 Dec 2026 | One owner for contact and time steps; the spring is not tuned further | Your call. The form itself may be questioned ([15](current/15-what-a-column-must-know.md)) |
+| 24 Dec 2026 | No wedge strength per face | Right under a sharp edge, over ten times too strong under a tapered load ([15](current/15-what-a-column-must-know.md#a-cure-that-looked-right-and-is-wrong)) |
+| 24 Dec 2026 | Every limit is counted and reported | A numerical limit must never pass for nature ([12](current/12-time-steps.md#every-limit-in-the-engine)) |
 
 ## Open problems
 
@@ -67,9 +73,10 @@
 12. **CI has not been seen to run.** The workflow is there and covers all six suites and the known faults, but I could not read its results. A surprising scene is not a failing test.
 13. **Launch residual.** The retune teleport is gone (55 m class), but crates still hop off sloshing snow (22 m in scene 59 before `76278e7`; 4 cm there now, 1.3 cm for the single crate, whose energy test still fails): ground heaves into the pit, the pit floor loses support past half a cell of rim, the gauge dives, uniform depth restores support and the spring ejects. Fixing support needs side-vs-below contact geometry (P3 position work); rushing it broke damp-sand prints twice. Height is ground-locked by construction while in contact; the crate's true state is the unobserved (z, v).
 14. **A thing on soft ground falls out of sight.** The contact spring carries only part of its weight, gravity speeds up that hidden fall, and the reported height hides it. Two cures were tried in copies and rejected: carrying the weight from first touch, and one height for a thing ([12](current/12-time-steps.md#two-remedies-that-were-tried-and-rejected)).
-15. **Limits that change answers without a warning:** speed, ground water, contact stiffness and more ([12](current/12-time-steps.md#every-limit-in-the-engine)).
+15. **Limits still change answers,** but no longer in silence: `World::limits` counts them. They act in 53 of 73 scenes, most often in ground water and the contact rounds ([12](current/12-time-steps.md#every-limit-in-the-engine)).
 16. **Single steps go over 2 ms.** In 66 of 73 scenes 99% of steps stay under 1 ms, but in 6 scenes a single step took more than 2 ms, up to 5.2 ([atlas](current/experiments/README.md#time-of-a-step)). Whether that is the engine or the system around it is not known.
 17. **`research/tunnel` cannot be built:** only two of its source files are here.
+18. **Ground that holds by strength is far too weak under a load:** mud gives way at 0.1 to 0.25 of its strength, and should hold about 6 times. What sand bears depends on the cell ([15](current/15-what-a-column-must-know.md#what-the-engines-ground-can-bear)).
 
 ## Deprecated
 
@@ -96,6 +103,7 @@ Moved to `docs/archive/2026-12-23-before-matter-engine/`, which is kept locally 
 | [Atlas of experiments](current/experiments/README.md) | 73 natural scenes with pictures: what the engine gets right, wrong and cannot do. Open `index.html` there |
 | [03 Sources](current/03-sources.md) | What was read, and how closely |
 | [Forced-outcomes audit](current/reviews/2026-12-24-forced-list.md) | Which outcomes are typed in vs emergent; the refactor order |
-| [14 Programming model](current/14-programming-model.md) | What the engine is meant to be, in fixed words; today's code against it. **Proposed** |
+| [14 Programming model](current/14-programming-model.md) | What the engine is, in fixed words; today's code against it. Approved |
+| [15 What a column must know](current/15-what-a-column-must-know.md) | Contact: what is missing in the columns, two cures tried outside the engine |
 | [13 One height for a thing](current/13-canonical-contact-gauge.md) | Why height and sag drift apart; a planned cure, since tried and rejected |
 | [10 Contact state](current/10-contact-state.md) | Unified P1b+P3 program: facts, hypotheses, experiment matrix, acceptance |

@@ -1,0 +1,223 @@
+Limits that acted in each scene of the atlas, counted by the engine. Shader: c873f4a with counters.
+times: faces, columns or things, times steps. amount: everything held back, added up over all of them.
+
+01-rain-on-hills  (71400 steps, 256 x 256)
+    ground water, a fifth of what is free                  9559923  574.254 m of water not moved
+    contact rounds ran out                                     591  0 
+02-river-cuts-sand  (143400 steps, 256 x 160)
+    ground water, a fifth of what is free                 72275986  1057.56 m of water not moved
+    contact rounds ran out                                     318  0 
+03-dam-bursts  (59400 steps, 256 x 160)
+    ground water, a fifth of what is free                  2218999  50.9044 m of water not moved
+    contact rounds ran out                                      29  0 
+04-rain-landslide  (42600 steps, 256 x 160)
+    ground water, a fifth of what is free                 13775576  1086.45 m of water not moved
+    contact rounds ran out                                     168  0 
+    water carries at most 30% silt                         1617886  69.6876 m of sand left lying
+05-avalanche  (13800 steps, 256 x 160)
+    contact spring sags over a tenth of a cell               28781  4147.74 m of sag, summed over steps
+    loose step under a thing too steep to be a slope        920459  562737 m left out
+    contact rounds ran out                                      37  0 
+06-cliffs-of-three-rocks  (4560 steps, 256 x 240)
+    ground water flow rate                                   35087  29303.6 m of water not moved
+    ground water, a fifth of what is free                   141719  18998.6 m of water not moved
+    contact rounds ran out                                      30  0 
+    rock sheds at most 2 m/s                                199410  643123 m of rock kept back
+07-slide-into-lake  (7430 steps, 256 x 160)
+    ground water flow rate                                  114435  558.852 m of water not moved
+    ground water, a fifth of what is free                   548401  707.428 m of water not moved
+    contact rounds ran out                                       3  0 
+08-wave-on-beach  (7690 steps, 256 x 160)
+    ground water, a fifth of what is free                  1407540  10.8842 m of water not moved
+    contact spring sags over a tenth of a cell               30109  17015.8 m of sag, summed over steps
+    push of soft ground on a thing                            2361  4275 N s
+    loose step under a thing too steep to be a slope        382610  183636 m left out
+09-ice-thaws  (18590 steps, 128 x 128)
+    speed cut to half a cell per step                          107  93.7646 m of depth not moved
+    contact spring sags over a tenth of a cell               57583  36688.7 m of sag, summed over steps
+10-lava-dams-river  (25800 steps, 256 x 160)
+    contact rounds ran out                                       1  0 
+11-mudflow-blocks-stream  (13790 steps, 256 x 160)
+    contact rounds ran out                                       3  0 
+12-same-push-seven-grounds  (120 steps, 160 x 160)
+    ground water flow rate                                    3808  444.771 m of water not moved
+    ground water, a fifth of what is free                    14903  287.625 m of water not moved
+    contact spring sags over a tenth of a cell                5000  1414.39 m of sag, summed over steps
+    loose step under a thing too steep to be a slope         40675  11919.9 m left out
+13-boulders-downhill  (1910 steps, 256 x 160)
+    ground water, a fifth of what is free                    17819  230.324 m of water not moved
+    contact spring sags over a tenth of a cell                5673  2327.24 m of sag, summed over steps
+    push of soft ground on a thing                           13131  147724 N s
+    loose step under a thing too steep to be a slope         58218  8977.42 m left out
+14-seepage-through-bank  (107400 steps, 96 x 32)
+    ground water flow rate                                 3073678  7802.84 m of water not moved
+    ground water, a fifth of what is free                    52909  1047.67 m of water not moved
+    contact rounds ran out                                      40  0 
+15-salt-pond-dries  (179400 steps, 128 x 128)
+    ground water, a fifth of what is free                 45921846  276.956 m of water not moved
+16-cemented-bluff  (28200 steps, 128 x 128)
+    contact rounds ran out                                      62  0 
+    water carries at most 30% silt                            6932  0.112129 m of sand left lying
+17-cemented-bluff-walled  (28200 steps, 128 x 128)
+    ground water, a fifth of what is free                    59740  2530.52 m of water not moved
+    contact rounds ran out                                      51  0 
+    water carries at most 30% silt                            7390  0.126431 m of sand left lying
+18-snowmelt  (85800 steps, 256 x 256)
+    ground water, a fifth of what is free                 80262559  1007.11 m of water not moved
+    contact rounds ran out                                    1092  0 
+    water carries at most 30% silt                          149811  3.9014 m of sand left lying
+19-nine-heaps  (1920 steps, 240 x 240)
+    ground water flow rate                                      44  0.056053 m of water not moved
+    ground water, a fifth of what is free                    27948  2.02192 m of water not moved
+    contact rounds ran out                                       8  0 
+    water carries at most 30% silt                           40649  2.01321 m of sand left lying
+20-column-collapse  (300 steps, 320 x 176)
+    none
+21-collapse-moon  (1171 steps, 128 x 128)
+    none
+22-collapse-earth  (120 steps, 128 x 128)
+    none
+23-collapse-heavy  (0 steps, 128 x 128)
+    none
+24-turned-ridges  (60 steps, 288 x 96)
+    none
+25-pile-on-a-table  (49800 steps, 96 x 96)
+    ground water, a fifth of what is free                    72473  3108.33 m of water not moved
+    contact rounds ran out                                      40  0 
+26-slot  (6600 steps, 128 x 128)
+    ground water flow rate                                   15932  1723.89 m of water not moved
+    ground water, a fifth of what is free                    21660  4618.54 m of water not moved
+    contact rounds ran out                                       3  0 
+27-shaken-heap  (3400 steps, 128 x 128)
+    none
+28-chute-race  (600 steps, 256 x 96)
+    speed cut to half a cell per step                        51948  16.2007 m of depth not moved
+    ground water flow rate                                      76  2.04469 m of water not moved
+    ground water, a fifth of what is free                    79323  321.12 m of water not moved
+29-sand-on-snow  (1200 steps, 128 x 128)
+    contact rounds ran out                                       2  0 
+30-hydraulic-jump  (11400 steps, 256 x 48)
+    none
+31-seiche-earth  (6600 steps, 256 x 16)
+    none
+32-seiche-moon  (17400 steps, 256 x 16)
+    none
+33-short-waves  (0 steps, 256 x 256)
+    none
+34-dam-heights  (0 steps, 512 x 64)
+    speed cut to half a cell per step                      1426897  7.68085e+07 m of depth not moved
+35-pillar-wake  (16190 steps, 320 x 128)
+    none
+36-syrup  (13790 steps, 192 x 192)
+    none
+37-oil-under-water  (6600 steps, 128 x 128)
+    none
+38-infiltration  (53400 steps, 128 x 96)
+    ground water flow rate                                 1784926  48157.8 m of water not moved
+    ground water, a fifth of what is free                  1095996  31445.5 m of water not moved
+    contact rounds ran out                                       7  0 
+39-bedforms  (107400 steps, 384 x 48)
+    ground water, a fifth of what is free                     4688  0.004688 m of water not moved
+40-meander  (215400 steps, 256 x 160)
+    ground water, a fifth of what is free                   534291  11807.4 m of water not moved
+    contact rounds ran out                                    3204  0 
+41-pier-scour  (107400 steps, 224 x 96)
+    ground water, a fifth of what is free                    84583  6466.41 m of water not moved
+    contact rounds ran out                                       1  0 
+42-gravel-and-sand  (143400 steps, 192 x 48)
+    ground water flow rate                                37671005  951.899 m of water not moved
+    ground water, a fifth of what is free                   201840  0.968516 m of water not moved
+    contact rounds ran out                                      51  0 
+43-drawdown-fast  (10200 steps, 128 x 32)
+    ground water flow rate                                  708203  2184.25 m of water not moved
+    ground water, a fifth of what is free                   146722  243.779 m of water not moved
+    contact rounds ran out                                      69  0 
+44-drawdown-slow  (297000 steps, 128 x 32)
+    ground water flow rate                                24031160  59804.3 m of water not moved
+    ground water, a fifth of what is free                  4385887  8155.96 m of water not moved
+    contact rounds ran out                                   14093  0 
+45-sandcastle  (78610 steps, 128 x 128)
+    ground water, a fifth of what is free                      929  0.327963 m of water not moved
+    contact rounds ran out                                      14  0 
+46-plate-loads  (420 steps, 192 x 48)
+    speed cut to half a cell per step                           12  1.04474 m of depth not moved
+    contact spring sags over a tenth of a cell                5075  17436.5 m of sag, summed over steps
+    loose step under a thing too steep to be a slope         72796  10220.3 m left out
+47-rising-water-table  (33010 steps, 96 x 96)
+    ground water flow rate                                      60  0.008769 m of water not moved
+    ground water, a fifth of what is free                    59567  233.781 m of water not moved
+    contact spring sags over a tenth of a cell               33595  23563.3 m of sag, summed over steps
+    loose step under a thing too steep to be a slope        250150  199646 m left out
+48-frozen-ground  (157790 steps, 128 x 32)
+    ground water, a fifth of what is free                   215321  27.4782 m of water not moved
+49-pit-below-water  (287390 steps, 96 x 96)
+    ground water, a fifth of what is free                   134918  17.2519 m of water not moved
+    water carries at most 30% silt                             117  0.001135 m of sand left lying
+50-pond-freezes  (215400 steps, 48 x 48)
+    none
+51-lava-cools  (143390 steps, 48 x 48)
+    none
+52-hot-beside-cold  (107400 steps, 128 x 32)
+    none
+53-icing  (431400 steps, 128 x 64)
+    contact rounds ran out                                      74  0 
+54-glacier  (6600 steps, 256 x 48)
+    none
+55-towers  (4440 steps, 192 x 64)
+    ground water flow rate                                    7919  1864.74 m of water not moved
+    ground water, a fifth of what is free                    31815  15429.8 m of water not moved
+    rock sheds at most 2 m/s                                 26916  51066.6 m of rock kept back
+56-karst  (287390 steps, 192 x 192)
+    none
+57-frost-cycles  (71710 steps, 64 x 32)
+    none
+58-impacts  (2 steps, 256 x 80)
+    contact spring sags over a tenth of a cell                2160  5967.18 m of sag, summed over steps
+    loose step under a thing too steep to be a slope         44722  2075.67 m left out
+59-crates-on-snow  (600 steps, 192 x 64)
+    speed cut to half a cell per step                           20  0.372689 m of depth not moved
+    contact spring sags over a tenth of a cell                7176  11769 m of sag, summed over steps
+    loose step under a thing too steep to be a slope        142814  64376.1 m left out
+60-blocks-on-steep-rock  (0 steps, 128 x 192)
+    ground water, a fifth of what is free                        5  5e-06 m of water not moved
+61-trodden-path  (3820 steps, 128 x 96)
+    contact spring sags over a tenth of a cell               13303  1669.85 m of sag, summed over steps
+    loose step under a thing too steep to be a slope        141576  35625.4 m left out
+    contact rounds ran out                                       6  0 
+62-quiet-layers  (143400 steps, 64 x 64)
+    ground water flow rate                                18136903  798.358 m of water not moved
+63-heap-in-a-flood  (35400 steps, 192 x 128)
+    ground water, a fifth of what is free                    13439  0.013439 m of water not moved
+64-dam-bursts-model  (18373 steps, 256 x 160)
+    speed cut to half a cell per step                        25769  1.28739 m of depth not moved
+    ground water flow rate                                  596481  227.728 m of water not moved
+    ground water, a fifth of what is free                   626501  21.5478 m of water not moved
+    contact rounds ran out                                      15  0 
+65-waterfall  (107400 steps, 224 x 96)
+    ground water, a fifth of what is free                 17425968  13187.3 m of water not moved
+    contact rounds ran out                                       1  0 
+66-rills  (215400 steps, 256 x 192)
+    ground water, a fifth of what is free                  6534018  1196.08 m of water not moved
+    contact rounds ran out                                    1891  0 
+67-thirty-waves  (35100 steps, 192 x 64)
+    none
+68-delta  (71400 steps, 256 x 192)
+    ground water, a fifth of what is free                  4719775  169.051 m of water not moved
+    contact rounds ran out                                     696  0 
+69-bluff-and-waves  (15990 steps, 160 x 96)
+    ground water, a fifth of what is free                    14627  13.5488 m of water not moved
+    contact rounds ran out                                      29  0 
+70-lava-shield  (71400 steps, 160 x 160)
+    contact rounds ran out                                       2  0 
+71-volcano  (35400 steps, 384 x 384)
+    ground water, a fifth of what is free                 86870212  1496.65 m of water not moved
+    contact rounds ran out                                     280  0 
+    water carries at most 30% silt                        22595321  1076.95 m of sand left lying
+72-valley-storm  (107400 steps, 512 x 256)
+    ground water, a fifth of what is free                225070290  18294.4 m of water not moved
+    contact rounds ran out                                    4025  0 
+    water carries at most 30% silt                           62092  3.48234 m of sand left lying
+73-megaflood  (71400 steps, 1024 x 512)
+    ground water, a fifth of what is free                 22328894  89011.3 m of water not moved
+    contact rounds ran out                                     489  0 
+    water carries at most 30% silt                           18757  1.54997 m of sand left lying

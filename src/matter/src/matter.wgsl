@@ -24,7 +24,7 @@ const HOT = 0u; const WARM = 1u; const SILT = 2u; const SALT = 3u; const SOAK = 
 // How well rubble, sand, mud and snow are bonded, one byte each.
 const BOND = 8u;
 
-struct Material { rho: f32, mu: f32, yield_pa: f32, eta: f32, manning: f32, seep: f32, a: f32, b: f32, bond_pa: f32, snap: f32, heal: f32, cement_pa: f32 }
+struct Material { rho: f32, mu: f32, yield_pa: f32, eta: f32, manning: f32, seep: f32, lift_pa: f32, fall: f32, bond_pa: f32, snap: f32, heal: f32, cement_pa: f32, stiffen: f32, glow: f32, spare: f32, spare2: f32 }
 struct Params {
     size: vec2<u32>, dx: f32, dt: f32,
     g: f32, air_c: f32, sun_w: f32, erode: f32,
@@ -67,7 +67,7 @@ struct Edit { cell: u32, rock: i32, h: array<i32, 6>, hot_c: f32, kind: i32, soa
 @group(0) @binding(6) var<storage, read_write> share: array<Share>;
 @group(0) @binding(7) var<storage, read_write> tiles: array<Tile>;
 @group(0) @binding(8) var<storage, read_write> awake: Awake;
-@group(0) @binding(9) var<storage, read_write> ledger: array<atomic<u32>, 44>;
+@group(0) @binding(9) var<storage, read_write> ledger: array<atomic<u32>, 80>;
 @group(0) @binding(10) var<storage, read> edits: array<Edit>;
 @group(0) @binding(11) var<storage, read_write> stance: array<vec2<i32>>;
 @group(0) @binding(12) var<storage, read_write> freight: array<i32>;
@@ -84,6 +84,8 @@ const SIDE = 16u;                   // tile side, cells
 const SLOW = 64u;                   // heat runs on 1 tile in this many, with a longer step
 // Ledger slots, each a 64-bit total: added and taken for the six layers and rock, then these.
 const TAKEN = 7u; const STEAM = 14u; const HEAT_IN = 15u; const HEAT_OUT = 16u; const MELTED = 17u; const FROZEN = 18u; const CRACKED = 19u; const STRAINED = 20u; const REFUSED = 21u;
+// Then two for each limit of the method: how often it acted, and how much it held back. `Limit` in lib.rs says of what.
+const TOO_FAST = 22u; const SEEP_RATE = 24u; const SEEP_SHARE = 26u; const SAGS = 28u; const SOFT_PUSH = 30u; const STEEP = 32u; const ROUNDS = 34u; const SHED = 36u; const SILTED = 38u;
 const TOO_HIGH = 1600000000;        // 1600 m: with 500 m between floors, still inside a 32-bit number
 const TOO_HOT = 1900000000;
 
@@ -103,6 +105,8 @@ fn book(slot: u32, amount: u32) {
     let old = atomicAdd(&ledger[2u * slot], amount);
     if old + amount < old { atomicAdd(&ledger[2u * slot + 1u], 1u); }
 }
+/// Notes that a limit of the method acted. It never changes a result.
+fn limited(slot: u32, amount: f32) { book(slot, 1u); book(slot + 1u, u32(clamp(amount, 0.0, 4e9))); }
 /// Books heat that leaves, or arrives if it is negative.
 fn leave(heat: i32) { if heat > 0 { book(HEAT_OUT, u32(heat)); } else { book(HEAT_IN, u32(-heat)); } }
 /// Rounds up or down so that small rates are not lost. Each `seed` has its own starting point, and every step moves
@@ -476,7 +480,7 @@ fn stance_of(s: Cell, q: array<i32, 9>) -> vec2<i32> {
 /// How much stiffer lava is than at 1150 C.
 fn stiff(a: Cell, ha: i32, b: Cell, hb: i32, u: f32) -> f32 {
     let t = select(lava_c(b.h[LAVA], hb), lava_c(a.h[LAVA], ha), u > 0.0);
-    return exp(clamp(p.mats[LAVA].a * (1150.0 - t), -3.0, 14.0));
+    return exp(clamp(p.mats[LAVA].stiffen * (1150.0 - t), -3.0, 14.0));
 }
 
 // ---- contacts: how touching bodies slow and drag each other. See docs/current/05-contacts.md ----
@@ -499,6 +503,7 @@ var<private> inertia: array<vec3<f32>, 6>;  // and the inertia behind it: xx, xy
 var<private> feel: vec2<f32>;               // passed from place to place: the push, or the speed or impulse next door
 var<private> weigh: vec3<f32>;
 var<private> yes: bool;
+var<private> unsettled: bool;               // the rounds ran out
 
 fn guess(i: u32) {
     let b = body[i]; feel += b.mass * b.free;
@@ -586,7 +591,7 @@ fn slide() {
         feel = vec2(0.0); ease_below = 0.0;
         repair(0u); repair(1u); repair(2u); repair(3u); repair(4u); repair(5u);
     }
-    feel = vec2(0.0);
+    unsettled = true; feel = vec2(0.0);
     finish(5u, true); finish(4u, true); finish(3u, true); finish(2u, true); finish(1u, true); finish(0u, true);
     // Weakening every impulse by the same share keeps them equal and opposite. This is the share at which motion energy
     // is back where it started; below it, energy is lost.
@@ -669,6 +674,19 @@ fn touch(s: Cell, hs: array<i32, 9>, t: Cell, ht: array<i32, 9>, free: Speeds, w
     return Speeds(array(speed[0], speed[1], speed[2], speed[3], select(speed[4], speed[5], snow_first), select(speed[5], speed[4], snow_first)));
 }
 
+/// Notes the matter that would have crossed this face, had no speed been cut off, and a stack that did not settle.
+fn cut_off(r: Speeds, most: f32, s: Cell, t: Cell) {
+    if unsettled { limited(ROUNDS, 0.0); unsettled = false; }
+    let m = max(max(max(abs(r.v[0].x), abs(r.v[1].x)), max(abs(r.v[2].x), abs(r.v[3].x))), max(abs(r.v[4].x), abs(r.v[5].x)));
+    if m <= most { return; }
+    var zs = s.rock; var zt = t.rock;
+    for (var k = 0u; k < N; k++) {
+        let v = r.v[k].x;
+        if abs(v) > most { let lost = abs(wish(v - sign(v) * most, zs, s.h[k], zt, t.h[k])); if lost > 0.0 { limited(TOO_FAST, lost); } }
+        zs += s.h[k]; zt += t.h[k];
+    }
+}
+
 @compute @workgroup_size(16, 16)
 fn friction(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: vec3<u32>) {
     let c = cell_of(g, l);
@@ -684,11 +702,13 @@ fn friction(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l
         for (var k = 0u; k < N; k++) { free.v[k] = vec2(u.x[k], 0.25 * (u.y[k] + e.y[k] + n.y[k] + ne.y[k])); }
         let r = touch(s, hs, near(c + ex, c), held_at(c + ex), free, before.x);
         for (var k = 0u; k < N; k++) { out.x[k] = clamp(r.v[k].x, -most, most); }
+        cut_off(r, most, s, near(c + ex, c));
     }
     if inside(c + ey) {
         for (var k = 0u; k < N; k++) { free.v[k] = vec2(u.y[k], 0.25 * (u.x[k] + so.x[k] + w.x[k] + sw.x[k])); }
         let r = touch(s, hs, near(c + ey, c), held_at(c + ey), free, before.y);
         for (var k = 0u; k < N; k++) { out.y[k] = clamp(r.v[k].x, -most, most); }
+        cut_off(r, most, s, near(c + ey, c));
     }
     put_vel(c, out);
 }
@@ -726,7 +746,8 @@ fn afford(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: 
         r.part[k] = min(1.0, f32(s.h[k]) * 0.999999 / max(out[k], 1e-6)); }
     // Brittle failure: a face taller than its rock can hold sheds its excess, 2 rock to 3 rubble.
     let over = drop - stands(s.kind);
-    r.crack = select(0, min(over, i32(2.0 * p.dt / UNIT)) / 2, over > 1);
+    let quick = i32(2.0 * p.dt / UNIT); r.crack = select(0, min(over, quick) / 2, over > 1);
+    if over > quick { limited(SHED, f32(over - quick)); }
     share[share_of(c)] = r;
 }
 
@@ -819,10 +840,11 @@ fn commit(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: 
         let speed = length(0.5 * vec2(v.x[WATER] + vw.x[WATER], v.y[WATER] + vn.y[WATER]));
         let r = p.mats[WATER].manning;
         let shear = p.mats[WATER].rho * p.g * r * r * speed * speed / pow(h, 1.0 / 3.0);
-        let lift = p.erode * max(shear - p.mats[SAND].a, 0.0) * p.dt / UNIT;
-        let sink = min(p.mats[SAND].b * p.dt / h, 1.0) * f32(q[SILT]);
+        let lift = p.erode * max(shear - p.mats[SAND].lift_pa, 0.0) * p.dt / UNIT;
+        let sink = min(p.mats[SAND].fall * p.dt / h, 1.0) * f32(q[SILT]);
         let room = max(3 * (s.h[WATER] / 10) - q[SILT], 0);
         let d = clamp(whole(lift - sink, i), -q[SILT], min(s.h[SAND], room));
+        let denied = min(lift - sink, f32(s.h[SAND])) - f32(room); if denied > 1.0 { limited(SILTED, denied); }
         s.h[SAND] -= d; q[SILT] += d;
     } else { s.h[SAND] += q[SILT]; q[SILT] = 0; }
     if s.h[RUBBLE] + s.h[SAND] == 0 { s.rock += q[CEMENT]; q[CEMENT] = 0; }
@@ -955,6 +977,7 @@ fn press(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: v
                 for (var e = 0u; e < 2u; e++) {
                     let d = c + select(-o, o, e == 1u); if !inside(d) { continue; }
                     let t = near(d, mid); let most = i32(0.6 * p.dx / UNIT); let step = solid_top(t) - solid_top(s) + t.h[SNOW] - s.h[SNOW];
+                    if abs(t.rock - s.rock) < most && abs(step) > most { limited(STEEP, f32(abs(step) - most)); }
                     if abs(t.rock - s.rock) < most { z[e] = top(t) - step + clamp(step, -most, most); }
                 }
                 a.slope[i] = f32(z.y - z.x) * UNIT / (2.0 * p.dx);
@@ -1062,12 +1085,17 @@ fn press(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: v
         if (v.x > 0.0 && atomicLoad(&wall[0]) == 1u && b.at.x + b.half.x + v.x * p.dt > (f32(last.x) + 1.5) * p.dx) || (v.x < 0.0 && atomicLoad(&wall[1]) == 1u && b.at.x - b.half.x + v.x * p.dt < (f32(first.x) - 0.5) * p.dx) { v.x = 0.0; }
         if (v.y > 0.0 && atomicLoad(&wall[2]) == 1u && b.at.y + b.half.y + v.y * p.dt > (f32(last.y) + 1.5) * p.dx) || (v.y < 0.0 && atomicLoad(&wall[3]) == 1u && b.at.y - b.half.y + v.y * p.dt < (f32(first.y) - 0.5) * p.dx) { v.y = 0.0; }
         b.speed = vec3(v, high); b.bears = total; b.give = select(0.0, sag / max(total, 1e-9), total > 0.0);
+        if b.give > 0.1 * p.dx { limited(SAGS, b.give / UNIT); }
         b.at = clamp(b.at + v * p.dt, b.half, vec2<f32>(p.size) * p.dx - b.half);
     }
     workgroupBarrier();
     var chip = 0.0; var weight = 0u;
     if mine {
         let now = props[j]; let pa = presses(now, fall_to * p.dt) + rock_bearing(b.z - bedrocks[j], spring.z, fall_to * p.dt, slab, p.dx, now.most);
+        if k < N && now.most < 1e29 {
+            let sag = now.top - fall_to * p.dt; let over = now.touch * (spring.x * sag + spring.y * (sag - spring.z)) - now.most;
+            if sag > 0.0 && over > 0.0 { limited(SOFT_PUSH, over * a.area * p.dt); }
+        }
         weight = min(u32(pa * a.area / (p.g * p.dx * p.dx) * 4.0 + 0.5), 0x3fffffffu);
         stock[kind_of(c)] |= bitcast<i32>(weight << 2u);
         if h.mass.x > 0.0 { let i = pages[tile_of(c) * 32u + k] * 512u; if i != 0u { vel[i + spot(c)] += kick.x; } }
@@ -1115,7 +1143,7 @@ fn warm(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: ve
     if s.h[LAVA] > 0 {
         let temp = lava_c(s.h[LAVA], q[HOT]); let k = temp + 273.0; let a = p.air_c + 273.0;
         let covered = s.h[WATER] > FILM || s.h[SNOW] > FILM;
-        let watts = select(p.mats[LAVA].b * 5.67e-8 * (k * k * k * k - a * a * a * a), 1000.0 * temp, covered);
+        let watts = select(p.mats[LAVA].glow * 5.67e-8 * (k * k * k * k - a * a * a * a), 1000.0 * temp, covered);
         let melt = SOLID_C * p.mats[LAVA].rho * CP_LAVA * f32(s.h[LAVA]) * UNIT / 100.0;
         let d = clamp(whole(min(watts * dt / 100.0, 1e9), i), 0, min(q[HOT], 1000000000) + i32(min(melt, 1e9)));
         q[HOT] -= d;
@@ -1235,7 +1263,9 @@ fn darcy(a: Wet, b: Wet, seed: u32) -> vec2<i32> {
     let fall = a.head - b.head;
     var giver = a; if fall < 0 { giver = b; }
     let rate = max(pass_under(a, giver.head), pass_under(b, giver.head)) * p.dt * f32(SLOW) / (p.dx * p.dx);
-    let q = min(whole(min(rate, 0.072) * f32(abs(fall)), seed), giver.free / 5);
+    let wants = whole(min(rate, 0.072) * f32(abs(fall)), seed); let q = min(wants, giver.free / 5);
+    if rate > 0.072 { limited(SEEP_RATE, (rate - 0.072) * f32(abs(fall))); }
+    if wants > q { limited(SEEP_SHARE, f32(wants - q)); }
     if q <= 0 { return vec2(0); }
     return select(-1, 1, fall > 0) * vec2(q, cargo(giver.salt, f32(q) / f32(giver.pool), true, seed + 31u));
 }

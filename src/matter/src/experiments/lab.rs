@@ -163,7 +163,7 @@ fn pillar_wake() -> Experiment {
 
 /// Thick syrup spreads from a round heap. The lava layer stands in for it: no heat loss, no strength.
 fn syrup() -> Experiment {
-    let mut p = params(192, 192, 0.05); (p.mats[LAVA].eta, p.mats[LAVA].yield_pa, p.mats[LAVA].b, p.rest[0]) = (2000.0, 0.0, 0.0, u32::MAX);
+    let mut p = params(192, 192, 0.05); (p.mats[LAVA].eta, p.mats[LAVA].yield_pa, p.mats[LAVA].glow, p.rest[0]) = (2000.0, 0.0, 0.0, u32::MAX);
     let cols = build(&p, |x, y| (0.5, only(LAVA, if (x - 4.8).hypot(y - 4.8) < 1.0 { 1.0 } else { 0.0 }), 0));
     let radius = |p: &Params, s: &Shot| (s.c.iter().filter(|c| c.h[LAVA] > 5000).count() as f64 * (p.dx as f64).powi(2) / PI).sqrt();
     let want = |t: f64| 0.894 * (9.81 * PI.powi(3) / (3.0 * 2000.0 / 2700.0) * t).powf(0.125);

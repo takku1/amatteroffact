@@ -57,6 +57,8 @@ jobs:
         run: cd src/matter && cargo test --release --test things
       - name: steps
         run: cd src/matter && cargo test --release --test steps
+      - name: asking
+        run: cd src/matter && cargo test --release --test asking
       - name: physics
         run: cd src/matter && cargo test --release --test physics
       # Known faults. They fail until cured; the output shows by how much. Do not loosen them.

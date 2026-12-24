@@ -1,0 +1,17 @@
+NVIDIA GeForce RTX 4090 (Vulkan, driver 621.01)
+sinking of the ground under a 0.8 m plate after 3 s, mm
+
+mud without friction, strength 5 kPa. Load as a multiple of the strength; real ground holds up to about 6
+  deep   cell      0.1    0.25     0.5       1       2       4       6       8
+   0.4  0.200      0.0     0.0     6.0    82.7   124.6   164.3   358.6   372.6
+   0.4  0.100      0.0     0.5    35.5    72.3   112.6   150.8   336.9   343.1
+   0.4  0.067      0.0    10.5    36.2    63.5   105.9   134.8   326.2   331.1
+   1.6  0.200      0.0    35.6   101.6   214.7   422.8   606.1   937.5  1214.7
+   1.6  0.100      6.9    40.2   104.6   206.4   428.5   590.5   904.4  1108.2
+   1.6  0.067      9.0    40.8   101.3   204.9   431.3   577.7   921.2  1080.2
+
+dry sand, friction 0.6. Load as a multiple of the weight of sand as deep as the plate is wide; real sand holds about 6 to 10
+  deep   cell      0.5       1       2       4       8      16
+   1.6  0.200      0.0     0.0     0.0     0.0     0.0    99.4
+   1.6  0.100      0.0     0.0     0.0     0.0    71.5    62.2
+   1.6  0.067      0.0     0.0     0.0    32.5    16.4    16.7

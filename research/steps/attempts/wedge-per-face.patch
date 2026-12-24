@@ -1,0 +1,18 @@
+--- a/src/matter/src/matter.wgsl
++++ b/src/matter/src/matter.wgsl
+@@ -641,7 +641,14 @@
+     // The slip surface under a tall cut is as long as the cut is high, however fine the grid.
+     let cut = min(abs(m.y - m.x) * UNIT, h);
+     var inside_it = firm * max(tall(q.mu) * cut * cut / (h * p.dx) - 1.0, 0.0);
+-    if k < MUD && (*w).step != 0.0 { inside_it += p.g * prop(q.mu * wet, q.rho * h, abs((*w).step)) * h / p.dx; }
++    if (*w).step != 0.0 {
++        var held = 0.0; if k < MUD { held = p.g * prop(q.mu * wet, q.rho * h, abs((*w).step)); }
++        // Strength holds the wedge beside the load too: 2c (sqrt(Kp) + sqrt(Ka)), which is 4c without friction (Rankine).
++        // It is the same strength that holds a tall cut, so the larger of the two counts and not their sum.
++        let r = q.mu * wet + sqrt(1.0 + q.mu * wet * q.mu * wet);
++        let wedge = min(2.0 * firm * (r + 1.0 / r), max(p.g * abs((*w).step) - held, 0.0)) * h / p.dx;
++        inside_it = max(inside_it, wedge) + held * h / p.dx;
++    }
+     let foot = q.mu * p.g * (wet * mass + load) + firm;
+     // Liquids shear, or tumble over what is below; solids do neither. Two in contact shear one after the other.
+     let rub = q.rho * p.g * q.manning * q.manning * length(v - (*w).under) / pow(h, 1.0 / 3.0);
