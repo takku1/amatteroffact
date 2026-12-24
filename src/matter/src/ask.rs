@@ -8,7 +8,6 @@ use crate::*;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct MaterialId(u8);
 impl MaterialId {
-    pub fn name(self) -> &'static str { ["rubble", "sand", "mud", "lava", "water", "snow", "rock", "rock, second kind", "rock, third kind", "rock, fourth kind"][self.0 as usize] }
     fn rock(kind: u32) -> Self { MaterialId(LAYERS as u8 + (kind & 3) as u8) }
 }
 
@@ -46,17 +45,19 @@ pub struct Stretch { pub from: f64, pub to: f64, pub sample: Sample }
 pub struct Height { pub metres: f64, pub patch: f64 }
 
 /// The state of a world at one moment.
-pub struct View { params: Params, floors: Vec<i32>, columns: Vec<Column>, held: Vec<[i32; 9]>, speeds: Vec<[[f32; LAYERS]; 2]> }
+pub struct View { names: [String; LAYERS + 4], params: Params, floors: Vec<i32>, columns: Vec<Column>, held: Vec<[i32; 9]>, speeds: Vec<[[f32; LAYERS]; 2]> }
 
 impl World {
     /// Copies the whole state from the GPU, to be asked about. Slow, so not for every step of a large world.
     pub fn view(&self, gpu: &Gpu) -> View {
         let tiles: Vec<[i32; 10]> = gpu.read(&self.buffers[6]);
-        View { params: self.params, floors: tiles.iter().map(|t| t[2]).collect(), columns: self.columns(gpu), held: self.held(gpu), speeds: self.speeds(gpu) }
+        View { names: self.names.clone(), params: self.params, floors: tiles.iter().map(|t| t[2]).collect(), columns: self.columns(gpu), held: self.held(gpu), speeds: self.speeds(gpu) }
     }
 }
 
 impl View {
+    /// What a material is called in the file it came from.
+    pub fn name(&self, of: MaterialId) -> &str { &self.names[of.0 as usize] }
     fn find(&self, at: [f64; 2]) -> Option<(usize, f64)> {
         let c = at.map(|a| (a / self.params.dx as f64).floor()); let size = self.params.size;
         if !(0..2).all(|i| c[i] >= 0.0 && c[i] < size[i] as f64) { return None; }

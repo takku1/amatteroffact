@@ -139,7 +139,8 @@ println!("{:?} ± {:?}, {:?}", ground.sinks, ground.error, ground.validity);
 
 | Today | What it really holds | Where it belongs | What is mixed |
 |---|---|---|---|
-| `Material` | 14 numbers, one meaning each | Material definition | Which law applies still follows from the slot, not from the definition |
+| `materials/earth.toml`, `Materials` | What each material is, with units, and its family of laws | Material definition | A family has one slot, so there can be six loose materials at once and one of each family |
+| `Material` | 14 numbers, one meaning each | The same, as the GPU reads it | – |
 | `mats: [Material; 6]`, `RUBBLE … SNOW` | Which material, *and* its place in the stack | Definition; representation | **Identity and order are one number** |
 | `Params` | Size, step, gravity, weather, laws, sleep limits | Domain, boundaries, influences, definitions, numerics | Physics with tuning |
 | `Column`, `held` | Amounts, heat, bonds | State, written as columns | `kind` also carries the weight on top while running |
@@ -162,12 +163,23 @@ It follows the audit's order. Steps 1 and 2 run beside the contact work, as neit
 |---|---|---|
 | 0 | Use these words in documents | – |
 | 1 | **Questions** beside `columns()`. *Done:* height, what is here, interfaces, state, limits that acted. *Open:* what it can bear, which needs [15](15-what-a-column-must-know.md) | Reads only; same bits |
-| 2 | **One meaning per number.** *Done:* `a` and `b` split into `lift_pa`, `fall`, `stiffen`, `glow`. *Open:* fixed fractions out of the shader into data | Same bits with today's numbers; step time within 2% |
+| 2 | **One meaning per number.** *Done:* `a` and `b` split into `lift_pa`, `fall`, `stiffen`, `glow`. *Done:* materials read from a file. *Open:* fixed fractions out of the shader into data | Same bits with today's numbers; step time within 2% |
 | 3 | Porosity as data; any flow may pick up any loose grains | Old scenes the same where nothing new applies; new ones against measurements |
 | 4 | Species with one heat curve each; snow, ice and water become one | Heat exact; melting and freezing checked by hand |
 | 5 | Material apart from place in the stack | Renaming materials changes nothing; no energy added. A first try failed ([09](09-representations.md#named-materials-in-todays-engine)) |
 | 6 | A second representation behind the same questions | Valid where columns are not, or better at equal cost |
 | 7 | The new interface as the main one; modules split along it | Gaia uses only that |
+
+### Done: materials from a file
+
+`Materials::read` reads definitions, `Params::of` makes a world of them, and `World::named` gives answers their names.
+
+- **Same bits:** the numbers that stood in the code came out of it unchanged; a test holds all of them.
+- **A new material without a line of code:** glass beads, friction 0.4, run out to 7.2 m where sand stops at 5.4 m. Swapping the names of sand and mud changes no bit.
+- **What a family cannot use is refused:** a melting point for mud, or friction together with viscosity. All faults are told at once.
+- **The numbers have no sources.** They were plausible values when they were written. `source` can now be given for each material.
+
+**Still fixed in the code:** gaps of 0.4 and the share they hold back, where ice locks (0.4), melting at 1000 °C and the heat of the melt, the heat of water, the density of rock (taken from the melt), and others the [audit](reviews/2026-12-24-forced-list.md) lists. And six loose materials with one of each family, until step 5.
 
 **The test for the whole aim:** add a material as a file of data. No line of engine code changes, and swapping two materials' names changes no result. It holds for materials within the families of laws there are. A truly new mechanism may need a new operator.
 

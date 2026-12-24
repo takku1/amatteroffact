@@ -1,0 +1,27 @@
+mud, 32768 triangles, 14664 steps, load 25.6 kPa
+share of the 8192 numbers needed for a mean error of 20, 10, 5, 2 % of the field
+
+pressure, weight taken off
+  coarser even cells           0 %       6 %     100 %     100 %
+  tree, single cells           0 %       3 %      16 %      39 %
+  tree, blocks of 4            0 %       2 %       9 %      19 %
+  wavelets                     0 %       1 %       5 %      17 %
+  low rank                     2 %       5 %       9 %      19 %
+upright less sideways
+  coarser even cells           2 %       6 %      25 %     100 %
+  tree, single cells           1 %       4 %      19 %      54 %
+  tree, blocks of 4            1 %       3 %      10 %      30 %
+  wavelets                     0 %       2 %       7 %      27 %
+  low rank                     5 %       5 %       9 %      14 %
+shear
+  coarser even cells           2 %      25 %     100 %     100 %
+  tree, single cells           2 %       6 %      21 %      61 %
+  tree, blocks of 4            2 %       4 %      13 %      39 %
+  wavelets                     1 %       4 %      12 %      39 %
+  low rank                     5 %       9 %      14 %      35 %
+lasting strain
+  coarser even cells         100 %     100 %     100 %     100 %
+  tree, single cells           6 %      12 %      25 %      39 %
+  tree, blocks of 4           10 %      14 %      27 %      33 %
+  wavelets                     5 %       8 %      17 %      27 %
+  low rank                    40 %      52 %      61 %      68 %

@@ -1,0 +1,60 @@
+why: as it was, finest cell 100 mm, 16 s of motion, 612 triangles, 65616 steps, 14 s | 
+  sinking mm: load kPa   9: 60.4  19: 107.1  28: 146.3  37: 177.5  47: 202.2  56: 219.6  66: 230.0  75: 233.9
+  pressed to 233.9 kPa at 75.0 mm; let go to 123.5 kPa at 65.0 mm; pressed again to 68.2 kPa at 100.0 mm
+  pressed again, mm: kPa   65: 123  66: 131  69: 153  71: 174  74: 191  77: 205  80: 218  82: 222  85: 211  88: 209  90: 207  93: 137  96: 48  99: 67  100: 55
+  stiffness MPa/m: first 6.27, letting go 11.12; energy J: put in 13038.1, stored 564.5, moving 4, lost to lasting strain 12469.7, missing -9.7e-02; least loss in a step -3.7e-14
+why: half the step, finest cell 100 mm, 16 s of motion, 612 triangles, 131232 steps, 28 s | 
+  sinking mm: load kPa   9: 60.4  19: 107.1  28: 146.3  37: 177.5  47: 202.3  56: 219.6  66: 230.3  75: 233.6
+  pressed to 233.6 kPa at 75.0 mm; let go to 122.4 kPa at 65.0 mm; pressed again to 35.4 kPa at 100.0 mm
+  pressed again, mm: kPa   65: 122  66: 130  69: 152  71: 172  74: 190  77: 208  80: 215  82: 216  85: 227  88: 214  90: 172  93: 168  96: 112  99: 20  100: 65
+  stiffness MPa/m: first 6.28, letting go 11.17; energy J: put in 13101.8, stored 503.7, moving 8.5, lost to lasting strain 12589.6, missing -1.4e-02; least loss in a step -5.6e-13
+why: a quarter of the step, finest cell 100 mm, 16 s of motion, 612 triangles, 262465 steps, 55 s | 
+  sinking mm: load kPa   9: 60.4  19: 107.1  28: 146.3  37: 177.5  47: 202.3  56: 219.6  66: 230.6  75: 233.8
+  pressed to 233.8 kPa at 75.0 mm; let go to 124.9 kPa at 65.0 mm; pressed again to 66.6 kPa at 100.0 mm
+  pressed again, mm: kPa   65: 125  66: 133  69: 155  71: 176  74: 194  77: 210  80: 220  82: 224  85: 229  88: 234  91: 230  94: 212  96: 182  99: 140  100: 71
+  stiffness MPa/m: first 6.28, letting go 10.86; energy J: put in 13936.9, stored 1057.0, moving 21, lost to lasting strain 12859.1, missing -8.9e-03; least loss in a step -8.1e-13
+why: 8 s, finest cell 100 mm, 8 s of motion, 612 triangles, 32808 steps, 7 s | 
+  sinking mm: load kPa   9: 60.5  19: 107.0  28: 146.2  37: 177.7  47: 202.1  56: 219.3  66: 231.3  75: 232.4
+  pressed to 232.4 kPa at 75.0 mm; let go to 123.4 kPa at 65.0 mm; pressed again to 238.1 kPa at 100.0 mm
+  pressed again, mm: kPa   65: 123  66: 131  68: 152  71: 172  74: 190  76: 206  79: 217  82: 223  84: 229  87: 234  89: 234  92: 237  95: 236  97: 238  100: 236
+  stiffness MPa/m: first 6.26, letting go 10.79; energy J: put in 14569.6, stored 4152.1, moving 0.0018, lost to lasting strain 10417.5, missing -9.3e-07; least loss in a step -1.0e-13
+why: 12 s, finest cell 100 mm, 12 s of motion, 612 triangles, 49212 steps, 11 s | 
+  sinking mm: load kPa   9: 60.5  19: 107.1  28: 146.1  37: 177.6  47: 202.1  56: 219.5  66: 231.7  75: 234.1
+  pressed to 234.1 kPa at 75.0 mm; let go to 124.0 kPa at 65.0 mm; pressed again to 118.1 kPa at 100.0 mm
+  pressed again, mm: kPa   65: 124  66: 132  68: 153  71: 174  74: 192  77: 207  79: 217  82: 222  85: 226  87: 229  90: 228  93: 220  96: 205  98: 183  100: 126
+  stiffness MPa/m: first 6.27, letting go 10.93; energy J: put in 14147.4, stored 1815.5, moving 19, lost to lasting strain 12313.1, missing -1.2e-01; least loss in a step -3.7e-14
+why: 24 s, finest cell 100 mm, 24 s of motion, 612 triangles, 98424 steps, 21 s | 
+  sinking mm: load kPa   9: 60.5  19: 107.2  28: 146.3  37: 177.6  47: 202.5  56: 219.7  66: 230.4  75: 232.7
+  pressed to 232.7 kPa at 75.0 mm; let go to 119.6 kPa at 65.0 mm; pressed again to 79.8 kPa at 100.0 mm
+  pressed again, mm: kPa   65: 120  66: 128  69: 149  71: 170  74: 190  77: 203  80: 212  82: 221  85: 217  88: 188  91: 181  94: 144  96: 61  99: 71  100: 84
+  stiffness MPa/m: first 6.28, letting go 11.14; energy J: put in 13071.6, stored 759.4, moving 6.1, lost to lasting strain 12306.1, missing -6.4e-02; least loss in a step -1.6e-13
+why: widens a little, 0.1, finest cell 100 mm, 16 s of motion, 612 triangles, 65616 steps, 14 s | 
+  sinking mm: load kPa   9: 65.0  19: 115.8  28: 157.7  37: 191.4  47: 217.5  56: 236.6  66: 247.8  75: 253.7
+  pressed to 253.7 kPa at 75.0 mm; let go to 155.3 kPa at 65.0 mm; pressed again to 260.9 kPa at 100.0 mm
+  pressed again, mm: kPa   65: 155  66: 164  69: 186  71: 206  74: 225  77: 238  80: 245  82: 250  85: 252  88: 254  90: 257  93: 258  96: 260  99: 261  100: 261
+  stiffness MPa/m: first 6.78, letting go 9.81; energy J: put in 15518.4, stored 4933.1, moving 0.00053, lost to lasting strain 10585.3, missing -3.5e-05; least loss in a step -3.7e-14
+why: strength 100 Pa, finest cell 100 mm, 16 s of motion, 612 triangles, 65616 steps, 14 s | 
+  sinking mm: load kPa   9: 60.9  19: 108.0  28: 147.7  37: 179.7  47: 205.3  56: 223.4  66: 236.0  75: 240.4
+  pressed to 240.4 kPa at 75.0 mm; let go to 129.9 kPa at 65.0 mm; pressed again to 67.5 kPa at 100.0 mm
+  pressed again, mm: kPa   65: 130  66: 137  69: 159  71: 181  74: 197  77: 211  80: 224  82: 229  85: 218  88: 214  90: 213  93: 144  96: 51  99: 65  100: 57
+  stiffness MPa/m: first 6.30, letting go 11.14; energy J: put in 13310.5, stored 564.3, moving 4.9, lost to lasting strain 12741.4, missing -9.6e-02; least loss in a step -3.7e-14
+why: strength 1000 Pa, finest cell 100 mm, 16 s of motion, 612 triangles, 65616 steps, 14 s | 
+  sinking mm: load kPa   9: 64.3  19: 114.7  28: 158.0  37: 195.1  47: 225.0  56: 248.9  66: 266.9  75: 279.9
+  pressed to 279.9 kPa at 75.0 mm; let go to 175.0 kPa at 65.0 mm; pressed again to 286.6 kPa at 100.0 mm
+  pressed again, mm: kPa   65: 175  66: 184  69: 206  71: 228  74: 248  77: 264  80: 270  82: 275  85: 278  88: 279  90: 281  93: 283  96: 286  99: 288  100: 286
+  stiffness MPa/m: first 6.49, letting go 10.53; energy J: put in 16835.2, stored 5664.4, moving 0.00028, lost to lasting strain 11170.8, missing -7.4e-06; least loss in a step -3.8e-14
+why: cells of 50 mm, finest cell 50 mm, 16 s of motion, 1056 triangles, 148482 steps, 35 s | 
+  sinking mm: load kPa   9: 57.3  19: 102.7  28: 134.4  37: 154.4  47: 172.5  56: 175.7  66: 172.7  75: 38.4
+  pressed to 38.4 kPa at 75.0 mm; let go to 0.0 kPa at 65.0 mm; pressed again to 189.7 kPa at 100.0 mm
+  pressed again, mm: kPa   65: 0  66: 9  69: 30  71: 51  74: 71  77: 89  80: 106  83: 122  85: 135  88: 148  91: 161  94: 171  96: 178  99: 187
+  stiffness MPa/m: first 0.07, letting go 3.53; energy J: put in 11242.1, stored 2664.0, moving 0.00061, lost to lasting strain 8578.1, missing -6.1e-06; least loss in a step -3.2e-14
+why: step 0.9, finest cell 100 mm, 16 s of motion, 612 triangles, 72907 steps, 15 s | 
+  sinking mm: load kPa   9: 60.4  19: 107.1  28: 146.3  37: 177.5  47: 202.2  56: 219.6  66: 229.9  75: 233.9
+  pressed to 233.9 kPa at 75.0 mm; let go to 122.6 kPa at 65.0 mm; pressed again to 36.6 kPa at 100.0 mm
+  pressed again, mm: kPa   65: 123  66: 131  69: 153  71: 172  74: 190  77: 209  80: 215  82: 214  85: 224  88: 217  90: 165  93: 135  96: 123  99: 37  100: 50
+  stiffness MPa/m: first 6.27, letting go 11.18; energy J: put in 13031.3, stored 558.9, moving 3.9, lost to lasting strain 12468.7, missing -8.1e-02; least loss in a step -2.7e-14
+why: start K0 0.6, finest cell 100 mm, 16 s of motion, 612 triangles, 65616 steps, 14 s | 
+  sinking mm: load kPa   9: 63.4  19: 110.8  28: 149.1  37: 180.0  47: 204.1  56: 221.2  66: 230.5  75: 233.5
+  pressed to 233.5 kPa at 75.0 mm; let go to 119.7 kPa at 65.0 mm; pressed again to 66.8 kPa at 100.0 mm
+  pressed again, mm: kPa   65: 120  66: 128  69: 149  71: 170  74: 187  77: 203  80: 217  82: 222  85: 215  88: 216  90: 208  93: 143  96: 77  99: 90  100: 53
+  stiffness MPa/m: first 6.68, letting go 11.18; energy J: put in 13277.4, stored 537.9, moving 4.7, lost to lasting strain 12734.9, missing -1.3e-01; least loss in a step -3.7e-14

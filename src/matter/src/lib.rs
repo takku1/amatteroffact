@@ -7,6 +7,7 @@
 
 pub mod ask;
 pub mod contact;
+pub mod materials;
 
 use bytemuck::{Pod, Zeroable};
 use wgpu::util::DeviceExt;
@@ -104,31 +105,12 @@ impl Params {
         let all = include_str!("matter.wgsl"); let (head, rest) = all.split_once("// <sinking>").unwrap(); let (_, tail) = rest.split_once("// </sinking>").unwrap();
         format!("{head}{}{tail}", self.sinking())
     }
-    pub fn new(w: u32, h: u32, dx: f32) -> Self {
-        let m = |rho, mu, yield_pa, eta, manning| Material { rho, mu, yield_pa, eta, manning, snap: 0.05, ..Zeroable::zeroed() };
-        let mut p = Params {
-            size: [w, h], dx, dt: 1.0 / 120.0, g: 9.81, air_c: 10.0, sun_w: 0.0, erode: 1e-5,
-            rock_pa: [1e7, 3e5, 5e4, 4.6e3],
-            mats: [
-                m(1800.0, 0.7, 0.0, 0.0, 0.0),
-                m(1600.0, 0.6, 0.0, 0.0, 0.0),
-                m(1800.0, 0.0, 200.0, 50.0, 0.0),
-                m(2700.0, 0.0, 20.0, 100.0, 0.0),
-                m(1000.0, 0.0, 0.0, 0.0, 0.03),
-                m(300.0, 0.45, 50.0, 0.0, 0.0),
-            ],
-            rest: [60, 1000, 100, 0],
-            wet: [2500.0, 0.36, 0.5, 1e-3],
-            dissolve: [0.0; 4],
-        };
-        (p.mats[RUBBLE].seep, p.mats[SAND].seep) = (1e-2, 1e-3);
-        (p.mats[SAND].lift_pa, p.mats[SAND].fall) = (0.8, 0.1);
-        (p.mats[LAVA].stiffen, p.mats[LAVA].glow) = (0.046, 0.6);
-        (p.mats[MUD].bond_pa, p.mats[MUD].snap, p.mats[MUD].heal) = (400.0, 0.2, 2e-3);
-        (p.mats[SNOW].bond_pa, p.mats[SNOW].snap, p.mats[SNOW].heal) = (1000.0, 0.01, 1e-4);
-        p.mats[WATER].bond_pa = 1e5;
-        (p.mats[RUBBLE].cement_pa, p.mats[SAND].cement_pa) = (5e6, 5e6);
-        p
+    /// A world of the materials in `materials/earth.toml`.
+    pub fn new(w: u32, h: u32, dx: f32) -> Self { Self::of(&materials::Materials::earth(), w, h, dx) }
+    /// A world of these materials.
+    pub fn of(all: &materials::Materials, w: u32, h: u32, dx: f32) -> Self {
+        Params { size: [w, h], dx, dt: 1.0 / 120.0, g: 9.81, air_c: 10.0, sun_w: 0.0, erode: 1e-5, rock_pa: all.rock_pa, mats: all.mats,
+            rest: [60, 1000, 100, 0], wet: [2500.0, 0.36, 0.5, 1e-3], dissolve: all.dissolve }
     }
 }
 
@@ -295,6 +277,8 @@ impl Gpu {
 const AWAKE: [&str; 5] = ["drive", "friction", "afford", "settle", "commit"];
 
 pub struct World {
+    /// What the materials are called, in the order of the slots and then the four kinds of rock.
+    names: [String; LAYERS + 4],
     pub params: Params,
     layout: wgpu::BindGroupLayout,
     plain: wgpu::PipelineLayout,
@@ -314,6 +298,10 @@ pub struct World {
 pub fn lava_c(p: &Params, h: i32, hot: i32) -> f64 { SOLID_C + hot as f64 * 100.0 / (p.mats[LAVA].rho as f64 * 1200.0 * metres(h.max(1))) }
 
 impl World {
+    /// Gives answers the names of these materials. They must be the ones the world was made of.
+    pub fn named(mut self, all: &materials::Materials) -> Self {
+        assert!(bytemuck::bytes_of(&all.mats) == bytemuck::bytes_of(&self.params.mats), "this world is made of other materials"); self.names = all.names.clone(); self
+    }
     /// Lava in `columns` starts at 1150 C, everything else cold.
     pub fn new(gpu: &Gpu, params: Params, columns: &[Column]) -> Self {
         Self::raised(gpu, params, &vec![0; columns.len() / (SIDE * SIDE) as usize], columns)
@@ -376,7 +364,7 @@ impl World {
         let aim = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &aim_layout, entries: &[wgpu::BindGroupEntry { binding: 0, resource: aimed.as_entire_binding() }] });
         let none = filled(&[0; 64], usage);
         let bind = bind_all(d, &layout, &uniform, &buffers, &none);
-        World { params, layout, plain, pipes, bind, aim, aimed, uniform, buffers, room, grown: 0, things: 0 }
+        World { params, layout, plain, pipes, bind, aim, aimed, uniform, buffers, room, grown: 0, things: 0, names: materials::Materials::earth().names }
     }
 
     /// GPU memory this world has set aside, bytes.

@@ -183,6 +183,34 @@ This is a line of cells for one incompressible liquid. A network in two directio
 
 Run: `py -3 count.py` in `research/tree`, 1 s.
 
+### Tensors, wavelets, graphs and neural networks
+
+Asked: would a tree of compressed tensors, perhaps with a neural network, do better? **Mostly no. One part is worth having: wavelets, as the sign of where to be finer.**
+
+Tested on our own field, mud at failure under a strip, 128 × 64 cells. Share of the numbers needed for a mean error of 5%:
+
+| | Coarser even cells | Tree, blocks of 4 | **Wavelets** | Low rank (tensor compression) |
+|---|---|---|---|---|
+| Pressure | 100% | 9% | **5%** | 9% |
+| Upright less sideways stress | 25% | 10% | **7%** | 9% |
+| Shear | 100% | 13% | **12%** | 14% |
+| **Lasting strain (history)** | 100% | 27% | **17%** | **61%** |
+
+| Idea | Verdict |
+|---|---|
+| Stress as a tensor in each cell | **Have it.** The volume form does this. It needs no new structure |
+| Low rank, tensor trains | **Rejected as storage.** Fails on history, the thing that must not be lost. In flows the rank [grows as they get complex](https://arxiv.org/pdf/2305.10784). Every new shear band would touch every number |
+| Coarse field plus detail (wavelets) | **Accepted as a sign, to be tried.** Detail that is too great asks for finer blocks. On processors it beat plain refinement [at the same accuracy](https://www.osti.gov/biblio/969012-adaptive-multiresolution-adaptive-mesh-refinement-case-study-euler-equations); in another study it saved [20 to 40% of the cells](https://eprints.soton.ac.uk/389850/1/M102604r1.pdf). For shallow water it [runs on GPUs](https://arxiv.org/pdf/2206.05761) |
+| Same, as storage | Not now. A third to a half fewer numbers than blocks, but scattered ones; laws need them unpacked |
+| Matter as a graph of regions that exchange | **Have it in effect:** cells that give and take across faces. As free lists of links it would lose the even blocks a GPU likes |
+| Neural network for the laws or the solve | **Rejected.** Of 76 papers that claim to beat usual methods for flows, [79% compared with weak ones](https://arxiv.org/html/2407.07218v1). It would also break exact accounts |
+| Neural network to guess where to refine | Only if the cheap proofs of [17](17-when-a-form-suffices.md) prove too dear. They settle 71% of states already, for certain |
+
+- The strip lies along the grid, which flatters low rank.
+- One field, two dimensions, numbers and not times. The papers were read in summary only.
+
+Run: `py -3 squeeze.py` in `research/tree`, 45 s.
+
 ## Which method for what
 
 | Method | Good for | Weak at |

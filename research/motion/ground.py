@@ -56,10 +56,10 @@ def layer():
     while len(U) * g.dt < 2 * period: g.step(); U.append(g.u[top, 1].mean())
     U = np.array(U); print(f"layer, sudden load: greatest sinking {U.max() * 1e3:.3f} mm, exact {2 * q * H / M * 1e3:.3f}; after two periods {U[-1] * 1e6:.1f} um, exact 0; mean {U.mean() * 1e3:.3f} mm, exact {q * H / M * 1e3:.3f}; energy missing {g.missing(0):.1e} of {np.abs(q * U.max() * .2):.1e} J")
 
-def strip(name, first, K, G, rho, mu, c, sink, seconds, widen=0.0, K0=0.5, known=''):
+def strip(name, first, K, G, rho, mu, c, sink, seconds, widen=0.0, K0=0.5, known='', part=1.0):
     clock = time.time(); half = 0.8; u = grade(first, half, 1.25, 0.3)[::-1]; dx = np.r_[u, grade(first, 3.2, 1.25, 0.4)]; dz = grade(first, 2.0, 1.25, 0.3)
     g = Ground(dx, dz, np.ones((len(dx), len(dz)), bool), rho, K, G, mu, c, widen); x, z = g.x.T; v = rho * GRAV * g.mid[:, 1]; g.p, g.d = v * (1 + K0) / 2, v * (K0 - 1) / 2
-    g.fixed[(x < 1e-9) | (x > x.max() - 1e-9), 0] = True; g.fixed[z > z.max() - 1e-9] = True; foot = (z < 1e-9) & (x < half + 1e-9); g.fixed[foot] = True; start = g.stored(); rows = []
+    g.fixed[(x < 1e-9) | (x > x.max() - 1e-9), 0] = True; g.fixed[z > z.max() - 1e-9] = True; foot = (z < 1e-9) & (x < half + 1e-9); g.fixed[foot] = True; g.dt *= part; start = g.stored(); rows = []
     parts = ((1, 0.75), (-1, 0.10), (1, 0.35)); total = sum(b for _, b in parts); now = 0.0; load = lambda: g.force()[foot, 1].sum() / half
     for sign, share in parts:
         T = seconds * share / total; n = int(T / g.dt); speed = sign * sink * share / total / T
@@ -71,6 +71,7 @@ def strip(name, first, K, G, rho, mu, c, sink, seconds, widen=0.0, K0=0.5, known
     print(f"{name}, finest cell {first * 1e3:g} mm, {seconds:g} s of motion, {len(g.T)} triangles, {int(seconds / g.dt)} steps, {time.time() - clock:.0f} s | {known}")
     print("  sinking mm: load kPa   " + '  '.join(f"{w * 1e3:.0f}: {np.interp(w, r[:a, 0], r[:a, 1]) / 1e3:.1f}" for w in np.linspace(0, r[a - 1, 0], 9)[1:]))
     print(f"  pressed to {f(a - 1)}; let go to {f(b - 1)}; pressed again to {f(-1)}")
+    if name.startswith('why'): print('  pressed again, mm: kPa   ' + '  '.join(f"{q[0] * 1e3:.0f}: {q[1] / 1e3:.0f}" for q in r[b::max(1, (len(r) - b) // 14)]))
     away = r[a:b][(r[a:b, 1] > 0.3 * r[a - 1, 1]) & (r[a:b, 1] < 0.8 * r[a - 1, 1])]; first_ = r[:a][r[:a, 1] < 0.3 * r[a - 1, 1]]; slope = lambda q: np.polyfit(q[:, 0], q[:, 1], 1)[0] / 1e6 if len(q) > 2 else np.nan
     print(f"  stiffness MPa/m: first {slope(first_[2:]):.2f}, letting go {slope(away):.2f}; energy J: put in {g.work:.1f}, stored {g.stored() - start:.1f}, moving {g.moving():.2g}, lost to lasting strain {g.lost:.1f}, missing {g.missing(start):.1e}; least loss in a step {g.least:.1e}")
 
@@ -81,8 +82,15 @@ def cut(ratio, first=0.125, H=2.0):
     for k in range(steps): g.g = full * min(1, k / steps * 1.5); g.F = None; g.step(); out.append(g.v[corner, 1])
     out = np.array(out); q = len(out) // 10; print(f"cut, height x weight / strength {ratio}, cells {first * 1e3:g} mm: edge sank {g.u[corner, 1] * 1e3:.1f} mm; mean speed in the last tenths {out[-2 * q:-q].mean() * 1e3:.2f}, {out[-q:].mean() * 1e3:.2f} mm/s", flush=True)
 
+def why(k):
+    """Sand that lost its hold when pressed again slowly: one thing changed at a time."""
+    base = dict(first=0.1, K=1e7, G=4e6, rho=1600, mu=0.6, c=1.0, sink=0.12, seconds=16.0); change = [('as it was', {}), ('half the step', dict(part=0.5)), ('a quarter of the step', dict(part=0.25)), ('8 s', dict(seconds=8.0)), ('12 s', dict(seconds=12.0)), ('24 s', dict(seconds=24.0)),
+        ('widens a little, 0.1', dict(widen=0.1)), ('strength 100 Pa', dict(c=100.0)), ('strength 1000 Pa', dict(c=1000.0)), ('cells of 50 mm', dict(first=0.05)), ('step 0.9', dict(part=0.9)), ('start K0 0.6', dict(K0=0.6))]
+    strip('why: ' + change[k][0], **{**base, **change[k][1]})
+
 if __name__ == '__main__':
-    w = sys.argv[1]; first = float(sys.argv[2]) if len(sys.argv) > 2 else 0.1; seconds = float(sys.argv[3]) if len(sys.argv) > 3 else 4.0
+    w = sys.argv[1]; first = float(sys.argv[2]) if w != 'why' and len(sys.argv) > 2 else 0.1; seconds = float(sys.argv[3]) if len(sys.argv) > 3 else 4.0
+    if w == 'why': why(int(sys.argv[2]))
     if w == 'layer': layer()
     if w == 'mud': strip('mud', first, 2e7, 1e6, 1600, 0.0, 5000.0, 0.10, seconds, known='exact 25.7')
     if w == 'sand': strip('sand, widening', first, 1e7, 4e6, 1600, 0.6, 1.0, 0.12, seconds, widen=0.6, known='proofs 190 to 266, means 218'); strip('sand, not widening', first, 1e7, 4e6, 1600, 0.6, 1.0, 0.12, seconds, known='no proof covers this')

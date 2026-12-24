@@ -9,7 +9,7 @@ fn a_place_tells_what_is_there() {
     // The second tile lies 100 m higher. Heights must come out on one scale.
     let cols: Vec<Column> = (0..1024).map(|i| Column { rock: units(2.0), h: if i % 32 < 16 { h(&[(SAND, 1.0), (WATER, 0.5)]) } else { h(&[(LAVA, 1.0)]) }, kind: 1 }).collect();
     let w = World::raised(&gpu, p, &[0, 100, 0, 100], &cols); let v = w.view(&gpu);
-    let name = |at| match v.at(at) { Place::Matter(s) => s.material.name(), Place::Air => "air", Place::Outside => "outside" };
+    let name = |at| match v.at(at) { Place::Matter(s) => v.name(s.material), Place::Air => "air", Place::Outside => "outside" };
     let up: Vec<_> = [-0.1, 1.0, 2.5, 3.2, 3.6].map(|z| name([1.0, 1.0, z])).into();
     assert_eq!(up, ["outside", "rock, second kind", "sand", "water", "air"]);
     assert_eq!((name([9.0, 1.0, 102.5]), name([-0.1, 1.0, 1.0]), name([16.0, 1.0, 1.0])), ("lava", "outside", "outside"));

@@ -1,0 +1,8 @@
+friction, widening | least wave speed squared, of shear waves | growth: e-folds per wavelength/2pi at shear speed | share of directions that swing and grow
+0.0  0.00 |   0.000 |  0.0000 |    0 %
+0.6  0.00 |  -0.051 |  0.2269 |    0 %
+0.6  0.10 |  -0.032 |  0.1802 |    0 %
+0.6  0.20 |  -0.019 |  0.1367 |    0 %
+0.6  0.30 |  -0.009 |  0.0967 |    0 %
+0.6  0.45 |  -0.002 |  0.0441 |    0 %
+0.6  0.60 |   0.000 |  0.0000 |    0 %
