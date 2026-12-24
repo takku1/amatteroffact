@@ -860,6 +860,7 @@ struct Hold { mu: f32, stick: f32, thick: f32, liquid: f32, mass: vec2<f32>, flo
 var<workgroup> props: array<Prop, 256>;
 var<workgroup> holds: array<Hold, 256>;
 var<workgroup> wall: array<atomic<u32>, 4>;   // is there a step too high to ride over: right, left, down, up
+var<workgroup> bedrocks: array<i32, 256>;   // rock level under each thread's cell, for the unilateral floor
 var<workgroup> fall_to: f32;                  // vertical speed after the step
 var<workgroup> spring: vec3<f32>;             // stiffness, damping (both Pa/m), and sag after the last step
 var<workgroup> ease_off: f32;                 // how far the spring was let out this step
@@ -871,6 +872,21 @@ var<workgroup> blow: f32;                     // energy spent on bare rock by a 
 fn presses(a: Prop, rise: f32) -> f32 {
     let sag = a.top - rise;
     return select(0.0, clamp(a.touch * (spring.x * sag + spring.y * (sag - spring.z)), 0.0, a.most), sag > 0.0);
+}
+/// Buried rock bears: a Winkler foundation on the rock under the cell, in parallel with the loose
+/// spring. `dz` is the anchor minus the rock top in units (exact i32 first, so raised worlds keep
+/// precision); `give` is last step's sag, so anchor plus give is the underside; `rise` is this round's
+/// travel, so the force sees the candidate position and stays bracketable in the bisection. The elastic
+/// part keys to the underside (static support: a body resting on rock feels the base; silent while it
+/// rides above it). Capped at the cell's crushing strength; the cap only binds hundreds of metres deep,
+/// where no live body belongs. Rock never thins, so no follow-stability cap applies; the loose spring
+/// is untouched. Dissipation of fast rock approaches lives in the anchor brake below, not here.
+const ROCK_C = 3.0;
+const ROCK_BRAKE = 0.35;
+fn rock_bearing(dz: i32, give: f32, rise: f32, slab: f32, dx: f32, most: f32) -> f32 {
+    let pen = max(0.0, -(f32(dz) * UNIT + give + rise));
+    if pen <= 0.0 { return 0.0; }
+    return min(ROCK_C * slab / dx * pen, most);
 }
 /// The contact law of slide() for a single contact: what a push `w` leaves after it met `hold` and `drag`.
 fn met(w: vec2<f32>, m: f32, hold: f32, drag: f32) -> vec2<f32> {
@@ -902,6 +918,7 @@ fn press(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: v
     workgroupBarrier();
     if inside(c) {
         s = near(c, mid); let q = held_at(c);
+        bedrocks[j] = s.rock;
         for (var i = 0u; i < N; i++) { if s.h[i] > FILM { k = i; } }
         let deep = f32(top(s) - s.rock) * UNIT;
         // A point narrower than a cell goes through a skin of grains thinner than itself, such as its own chips.
@@ -964,29 +981,68 @@ fn press(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: v
         ease_off = 0.0; b.stiff = stiff; spring = vec3(stiff, damp, b.give);
         for (var i = 0u; i < 256u; i++) { props[i].top -= ease_off; }
         // It is stiff and stays level, so on ground that keeps a shape it rests on the high points. Liquids level themselves.
+        // The rank fade is a rigid-plane approximation: past half a cell it assigns literally zero contact,
+        // which is unphysical (a spring's influence does not vanish discontinuously) and numerically singular
+        // (total -> 0 divides the gauge by near-zero, and the anchor free-falls through its own pit). The
+        // floor keeps the approximation's spirit — high points still dominate four to one — while bounding its
+        // error: no cell under the body is ever completely out of contact. Pit floors keep quarter support,
+        // so sunk bodies stay engaged; dips under a spanning body still fade toward the floor.
         var high_point = -1e6;
         for (var i = 0u; i < 256u; i++) { if props[i].area > 0.0 { high_point = max(high_point, props[i].top); } }
-        for (var i = 0u; i < 256u; i++) { if props[i].firm > 0.0 { props[i].touch = clamp(1.0 - (high_point - props[i].top) / (0.5 * p.dx), 0.0, 1.0); } }
+        for (var i = 0u; i < 256u; i++) { if props[i].firm > 0.0 { props[i].touch = max(clamp(1.0 - (high_point - props[i].top) / (0.5 * p.dx), 0.0, 1.0), 0.25); } }
+        // TRIALLED AND REVERTED (Dec 2026): a body-side viscous damper toward half critical fixed the
+        // launch energy but voided legitimate drop energy indiscriminately — sand press 38cm -> 7cm,
+        // water 38cm -> 23cm — because a body-side damper cannot tell created jiggle energy (which must
+        // not exist) from drop energy (which belongs in matter as compaction/splash, booked). Dissipation
+        // must live in the matter response with a ledger entry, not in the body solve. See rest-lane.
         // Vertical: the one speed at which its weight, its push and the ground agree. More speed down always meets more resistance.
         let free = b.speed.z + (b.push.z / b.mass - p.g) * p.dt;
         var low = free; var high = free;
         for (var i = 0u; i < 256u; i++) { if props[i].area > 0.0 { high = max(high, props[i].top / p.dt); } }
+        // Anchor brake: a dive puts the anchor through rock while the body rides high, and only the
+        // anchor's crossing dissipates it. Constant across rounds (from the free trajectory, not each
+        // round's velocity, so it cannot distort the solve): kills about half the approach speed per step
+        // while the anchor is through rock, nothing at rest or in slow presses. Gated on speed as well as
+        // position, so quasi-static presses never feel it. Dissipative only (into immovable rock, which
+        // books nothing), so it can never create energy however the rounds probe.
+        var rockbrake = 0.0;
+        // Speed-gated on the anchor crossing rock: a quasi-static press sinks centimetres per step and
+        // never feels this (its free velocity stays far above the gate); a real impact arrives metres per
+        // step. The gate has operating margin on both sides — the press lives near -0.1, impacts arrive
+        // past -2 — so unlike a depth gate it cannot flicker into a hover governor. Fires through the
+        // whole dive including below cleared rock, so the anchor cannot outrun the dissipation the way a
+        // loose-cover gate lets it. Motion-only (unbooked): it fires in fast transients the matter cannot
+        // follow in a step anyway, and quasi-static load stays fully booked so the ground yields under it.
+        // Bare rock impacts keep their booked blow-to-chip path: the brake slows the arrival, the blow
+        // still books the stopped energy.
+        if free < -2.0 {
+            let step = i32(free * p.dt / UNIT);
+            for (var i = 0u; i < 256u; i++) { if props[i].area > 0.0 && b.z + step <= bedrocks[i] { rockbrake += props[i].area; } }
+            rockbrake *= ROCK_BRAKE * (ROCK_C * slab / p.dx) * -free;
+        }
         for (var r = 0u; r < 26u; r++) {
-            let v = 0.5 * (low + high); var lift = 0.0;
-            for (var i = 0u; i < 256u; i++) { lift += presses(props[i], v * p.dt) * props[i].area; }
+            let v = 0.5 * (low + high); var lift = rockbrake;
+            for (var i = 0u; i < 256u; i++) { lift += (presses(props[i], v * p.dt) + rock_bearing(b.z - bedrocks[i], spring.z, v * p.dt, slab, p.dx, props[i].most)) * props[i].area; }
             if b.mass * (v - free) < lift * p.dt { low = v; } else { high = v; }
         }
+        // The rock force joins the bisection through the candidate travel, so the solved velocity feels
+        // it: rock and spring split the weight instead of stacking past it, and friction stays at grip
+        // times weight. A position-only rock term welded bodies to bare rock. The loose spring is untouched,
+        // so rest on deep ground behaves identically; only bodies whose underside reaches rock feel the
+        // Winkler base. Rock must push, not just block: a velocity floor trialled earlier pinned the anchor
+        // without developing force and left bodies hovering.
         fall_to = high;
         // A blow is over long before the step is, so its force never shows. Its energy does.
-        var bare = 0.0; for (var i = 0u; i < 256u; i++) { if props[i].soft == 0.0 && presses(props[i], high * p.dt) > 0.0 { bare += props[i].area; } }
+        var bare = 0.0; for (var i = 0u; i < 256u; i++) { if props[i].soft == 0.0 && presses(props[i], high * p.dt) + rock_bearing(b.z - bedrocks[i], spring.z, high * p.dt, slab, p.dx, props[i].most) > 0.0 { bare += props[i].area; } }
         blow = 0.0; if bare > 0.0 && b.speed.z < 0.0 { blow = max(0.5 * b.mass * (b.speed.z * b.speed.z - high * high) / bare, 0.0); }
         // Sideways: first against loose matter, which is pushed along, then against bare rock.
         var force = b.push.xy; var hold = 0.0; var firm = 0.0; var drag = 0.0; var mass = vec2(0.0); var flow = vec2(0.0); var sag = 0.0; var total = 0.0;
         for (var i = 0u; i < 256u; i++) {
             let a = props[i]; if a.area == 0.0 { continue; }
-            let pa = presses(a, high * p.dt); if pa == 0.0 { continue; }
+            let rockpa = rock_bearing(b.z - bedrocks[i], spring.z, high * p.dt, slab, p.dx, a.most);
+            let pa = presses(a, high * p.dt) + rockpa; if pa == 0.0 { continue; }
             let h = holds[i]; force -= pa * a.area * a.slope; total += pa * a.area;
-            sag += pa * a.area * (a.top - high * p.dt);
+            sag += (pa - rockpa) * a.area * (a.top - high * p.dt) + rockpa * a.area * (f32(bedrocks[i] - b.z) * UNIT - high * p.dt);
             let draft = select(0.0, pa / (max(h.liquid, 1.0) * p.g), h.liquid > 0.0); let side = 2.0 * (b.half.x + b.half.y) * draft / count;
             let grip = (min(b.grip, select(h.mu, b.grip, h.stick > 0.0)) * pa) * f32(h.liquid == 0.0);
             let holds_here = min(grip, h.mu * pa + h.stick) * a.area + select(0.0, h.stick * (a.area + 2.0 * side), h.liquid > 0.0);
@@ -1011,7 +1067,7 @@ fn press(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: v
     workgroupBarrier();
     var chip = 0.0; var weight = 0u;
     if mine {
-        let now = props[j]; let pa = presses(now, fall_to * p.dt);
+        let now = props[j]; let pa = presses(now, fall_to * p.dt) + rock_bearing(b.z - bedrocks[j], spring.z, fall_to * p.dt, slab, p.dx, now.most);
         weight = min(u32(pa * a.area / (p.g * p.dx * p.dx) * 4.0 + 0.5), 0x3fffffffu);
         stock[kind_of(c)] |= bitcast<i32>(weight << 2u);
         if h.mass.x > 0.0 { let i = pages[tile_of(c) * 32u + k] * 512u; if i != 0u { vel[i + spot(c)] += kick.x; } }

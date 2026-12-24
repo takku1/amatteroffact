@@ -158,7 +158,9 @@ fn footprints_stay_where_the_ground_can_hold_them() {
 /// snow currently hops metres high when the snow sloshes (metres seen; full scene exp 59 reached 22 m).
 /// Magnitudes varied across investigation builds while back-to-back reruns are bit-identical, so bounds—not
 /// trajectories—are asserted. Ignored until the unified contact-state investigation (P1b+P3) lands it;
-/// un-ignore when it passes. Do not weaken the physics.
+/// un-ignore when it passes. Do not weaken the physics. (Dec 2026: a body-side viscous damper made it
+/// pass by voiding legitimate drop energy too — sand press 38cm -> 7cm — so it was reverted; dissipation
+/// must live in the matter response with a ledger entry. Residual: 239 J peak on a contact-placed crate.)
 #[ignore]
 #[test]
 fn resting_crate_never_leaves_loose_snow() {
