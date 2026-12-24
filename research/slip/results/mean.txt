@@ -1,0 +1,27 @@
+
+All forms again, strength checked with means. Strip, cells 0.2 then 0.1 m; mud x strength (5.14), sand kPa (about 220)
+
+mud, 0.8 m deep   block     4.40     4.34 | slices     4.51     4.56 | volume     5.09     5.19
+mud, 1.6 m deep   block     4.14     4.11 | slices     4.20     4.20 | volume     5.10     5.12
+mud, 3.2 m deep   block     4.06     4.05 | slices     4.07        - | volume     5.10        -
+sand, 0.8 m deep   block    79.35    81.37 | slices    83.76    91.92 | volume   133.88   165.12
+sand, 1.6 m deep   block   124.16   124.69 | slices    83.68    87.89 | volume   150.09   169.40
+sand, 3.2 m deep   block   228.75   229.09 | slices    83.68        - | volume   150.12        -
+
+Cut, cells 1/8 and 1/16 of its height (3.78, and 6.7 to 6.8)
+
+friction 0.0, slices       2.13     2.06
+friction 0.0, volume       3.56     3.67
+friction 0.6, slices       3.77     3.65
+friction 0.6, volume       6.34     6.59
+
+Strength a slope of loose grains still needs, % of weight x height, 8, 16, 32 steps
+
+slope 0.4   slices     1.77     0.89     0.44 | volume     1.78     0.89     0.45
+slope 0.55  slices     1.83     0.92     0.46 | volume     1.85     0.93     0.46
+slope 0.65  slices     1.88     0.94     0.47 | volume     1.93     0.97     0.49
+slope 0.7   slices     1.92     0.96     0.56 | volume     1.98     1.01     0.59
+slope 1.0   slices     2.78     2.69     2.71 | volume     3.01     2.65     2.57
+slope 2.0   slices     6.87     7.23     7.40 | volume     6.89     6.77     6.67
+
+slowest solve 18 s; 0 not finished

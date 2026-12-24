@@ -1,0 +1,12 @@
+Stiff, rough strip 1.6 m wide, volume, cells finest at the edge of the load, kPa. Finest cell, mm: 100, 50, 25, 12.5, 6.25, 3.12
+
+weightless, 10 kPa beside  strict   155.68   167.60   176.05   180.91   184.65   186.24   known 205.5
+weightless, 10 kPa beside  mean    199.85   202.28   203.52   203.44   203.51   203.07   known 205.5
+mud                        strict    23.76    24.33    24.71    24.97    25.15        -   known 25.7
+mud                        mean     25.74    25.79    25.84    25.79    25.79    25.79   known 25.7
+sand, friction angle 30    strict    58.78    78.49    97.77   115.43   129.59        -   known 185.2
+sand, friction angle 30    mean    149.70   163.30   174.12   179.31   183.81        -   known 185.2
+sand, friction 0.6         strict    66.58    89.84   112.62   133.31   149.97        -   known -
+sand, friction 0.6         mean    174.52   190.87   203.97   210.38   215.57   218.40   known -
+
+slowest solve 110 s; 4 not finished

@@ -4,10 +4,11 @@ What must a way of storing ground know, so that piles, cuts and loads come out r
 
 ## In short
 
-- **Slices that move sideways by themselves cure two faults:** loose heaps rest at the right slope, and what sand bears no longer grows with the depth of its layer.
-- **They bring a new one:** a steep cut stands only half as high as it should. And they bear too little in sand.
-- **The missing piece is one thing:** shear on *upright* faces, by which ground hands part of its weight to the ground beside it. With it, slices are no longer columns but a full volume, cut into flat cells.
-- So **no form with weight that bears straight down passes all cases.** That is a limit of the form, not of a solver.
+- **The two column forms tried here do not pass enough stress on inside the ground.** The volume form does: within 1% of three known values.
+- **This says what any form must be able to do, not that ground must be made of equal volume cells.** A cheaper form with the same abilities would do as well.
+- **Slices that move sideways by themselves** cure loose heaps and make sand independent of its depth. But they hold only 40% of the right load on sand, 80% on mud, and half the height of a cut.
+- **What they lack:** shear on *upright* faces, by which ground hands part of its weight to the ground beside it.
+- **It is needed long before anything breaks.** Sand that carries half of what it can bear lies still, and slices already cannot say why.
 
 ## How it was compared
 
@@ -25,23 +26,48 @@ The only difference is the form, so neither rounds nor steps can blur the answer
 
 | Case | Block | Slices | Volume | Known |
 |---|---|---|---|---|
-| **Heap** of loose sand, friction 0.6: steepest slope | 2.5 in the engine trial, for friction 0.7 | **As volume:** stands at 0.55, falls at 1.0 | Stands at 0.55, falls at 1.0 | 0.6 |
-| **Cut** without friction, height × weight / strength | 4 | **2.0** | 3.68, rising | 3.78 |
-| **Cut** with friction 0.6 | 7.1 | **3.6** | 6.58, rising | 6.7 to 6.8 |
-| **Strip on mud,** × strength, 0.8 / 1.6 / 3.2 m deep | 4.2 / 4.1 / 4.0 | 4.5 / 4.1 / 4.0 | 4.9 / 4.8 / 4.8, rising | 5.14 on deep mud |
-| **Strip on sand,** kPa, 0.8 / 1.6 / 3.2 m deep | 77 / 122 / **227** | **60 / 60 / 60** | 78 / 78 / 78, still rising | Same at any depth, once deep |
-| **The same with 10 kPa beside the load** | 203 / 227 / 327 | 223 / 209 / 209 | 289 / 286 / 286, still rising | – |
-| **Weightless sand,** 10 kPa beside | 106 | 115 | 173, rising | 205 exact |
+| **Heap** of loose grains, friction 0.6 | Slope 2.5 in the engine trial, for friction 0.7 | As volume | Stands at 0.65, falls at 1.0 | 0.6 |
+| **Cut** without friction, height × weight / strength | 4 | **2.0** | 3.7 | 3.78 |
+| **Cut** with friction 0.6 | 7.1 | **3.6** | 6.6 | 6.7 to 6.8 |
+| **Strip on mud,** × strength, 0.8 / 1.6 / 3.2 m deep | 4.3 / 4.1 / 4.1 | 4.6 / 4.2 / 4.1 | 5.2 / 5.1 / 5.1 | 5.14 on deep mud |
+| **Strip on sand,** kPa, 0.8 / 1.6 / 3.2 m deep | 81 / 125 / **229** | **92 / 88 / 84** | 165 / 169 / 150, finer cells: **218** | About 220 |
 
-The strip is 1.6 m wide, stiff and rough, and the block values for cuts are Culmann's formula. "Rising" gives the finest cells that were run.
+The strip is 1.6 m wide, stiff and rough. Cells of 0.1 m, on 3.2 m deep ground 0.2 m for slices and volume. The block values for cuts are Culmann's formula. **That the block is right on 3.2 m of sand is chance:** its value grows with the depth.
 
-**How far to trust it**
+### Sand: the reference is settled
 
-- **Heap:** the slope is built of steps, and steps of loose sand need a little strength. At slopes of 0.4 and 0.55 that need halves each time the steps are halved. At 0.7 it falls more slowly (4.0, 2.5, 1.6%), at 1.0 it levels off. That fits a border at 0.6, but does not pin it down.
-- **Cuts and mud:** the volume comes to within 3 and 6% of the known values.
-- **Sand:** not settled. With cells of 0.2, 0.1, 0.067 and 0.05 m the volume gives 53, 78, 98 and 113 kPa, slices 48, 60, 67 and 72. A sharp edge on loose sand needs very fine cells. For 30° friction the published factor is [14.75](https://pmc.ncbi.nlm.nih.gov/articles/PMC5011472/), which is 185 kPa here; for our 31° it must be more. So **the depth result holds, the size of the load does not yet.**
+The first version of this page had 113 kPa for volume, still rising. Two changes settled it: cells that are finest at the edge of the load, and strength checked with the mean of the cells around each point. The old, strict check nears the answer from below, very slowly.
+
+| kPa, finest cell | 100 mm | 50 | 25 | 12.5 | 6.3 | 3.1 | Known |
+|---|---|---|---|---|---|---|---|
+| Weightless sand, 10 kPa beside the load | 200 | 202 | 204 | 203 | 204 | **203** | 205.5 exact |
+| Mud | 25.7 | 25.8 | 25.8 | 25.8 | 25.8 | **25.8** | 25.7 exact |
+| Sand, friction angle 30° | 150 | 163 | 174 | 179 | **184** | – | [185](https://pmc.ncbi.nlm.nih.gov/articles/PMC5011472/) |
+| **Our sand,** friction 0.6 (31°) | 175 | 191 | 204 | 210 | 216 | **218** | None found |
+
+- **Coarse cells still cost accuracy:** with 0.1 m at the edge sand bears 20% too little. A volume region of such cells would not reach 10% there.
+- Values with "–" did not finish in the time given.
+- This holds for stress at the limit. **It does not validate a volume that moves:** that has not been built.
+
+### How far to trust the rest
+
+- **Heap:** the slope is built of steps, and steps of loose sand need a little strength. That need halves with the steps up to a slope of 0.65 and levels off at 1.0. At 0.7 it only begins to level off. That fits a border at 0.6, but does not pin it down.
+- **Slices on sand** were run with cells of 0.2 and 0.1 m only, and rise by 5 to 10% between them. Their 40% may become somewhat more with finer cells.
 - The strength is drawn with 24 sides and is up to 0.9% too great.
-- **A mistake found on the way:** the weight beside the load was first counted as load. The weightless case showed it, since its exact answer is known.
+- **A mistake found on the way:** the weight beside the load was first counted as load. The weightless case showed it.
+
+## When is a simple form no longer enough?
+
+Not when something moves or breaks, but when the stress it can hold no longer balances the load. The share of the true limit up to which each form still finds a balance:
+
+| | Mud | Sand | Cut, no friction | Cut, friction 0.6 | Loose heap |
+|---|---|---|---|---|---|
+| Slices | 80% | **40%** | 54% | 54% | 100% |
+| Block | 79% | 37 to 104%, by depth | 106% | 105% | Far over |
+
+- **Slices were never too strong in these cases, blocks often were.** So slices could serve as the *watchman*: as long as they find a balance within the strength of the ground, the column stays. Where they do not, more is needed.
+- That is a test of stress, the same for a foundation, a cliff or an arch. It names no event and no player.
+- **It is an idea from five cases, not a proof.** To be compared with others: how steeply the load changes, how near the ground is to its strength, the shape of the surface, and the error against a finer form.
 
 ## What each form must hold
 
@@ -60,13 +86,13 @@ In a cut through the ground that is three stresses and two speeds for each cell.
 
 - **Columns stay right for** flat and gently sloping ground, for water, and wherever nothing breaks inside a layer. The engine's present rule for tall cuts gives the right height, but only at one face and only for that case.
 - **Slices alone are not a cure.** They would trade one wrong case for another.
-- **Ground that breaks needs volume,** near the place where it breaks. The question is then no longer which columns to use, but how small that place can be and how it hands over to columns ([09](09-representations.md)).
+- **Some ground needs stress in all directions, whether it breaks or not.** Which form gives it is open: volume cells, sparse or uneven ones, points of matter, or a reduced form such as slices with shear on their upright faces. They are to be compared at equal accuracy ([09](09-representations.md)).
 
 ## Next
 
-1. **Motion:** the volume form with time steps, in the same upright cut: cut, heap, strip, unloading and loading again. The limits above are its reference.
-2. **Cost:** how many cells around a foot, a digging tool or a falling bank must be volume, for an error of 10%.
-3. **Not yet looked at:** width of the load, water in the ground, confinement between walls, three dimensions.
-4. A finer reference for sand under a sharp load.
+1. **When to change the form:** the slice test above against the other signs, on ground at rest at many shares of its limit.
+2. **Motion:** a form with stress in all directions, with time steps: cut, heap, strip, unloading and loading again, moving loads, digging. The limits above are its reference.
+3. **A small region of it inside columns:** what passes the border, how it grows and shrinks, what happens to history, and how small it can be for an error of 10%.
+4. **Not yet looked at:** width, direction and confinement of the load, water in the ground, three dimensions, elastic give.
 
-Run: `py -3 limit.py all`, or one of `strip`, `cut`, `heap`, `cells`, `beside`, in `research/slip`. Needs SciPy. [Output](../../research/slip/results).
+Run: `py -3 limit.py all`, or one of `strip`, `cut`, `heap`, `cells`, `beside`, `edge`, `mean`, in `research/slip`. Needs SciPy. [Output](../../research/slip/results). The tables are from `mean` and `edge`; the others use the strict check.

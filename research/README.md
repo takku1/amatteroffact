@@ -36,7 +36,7 @@ Everything runs on the processor, except `storage` and `steps`, which need a GPU
 | `… --bin bear` | `steps` | The load at which the engine's ground gives way under a plate | It should not depend on the cell; it does | 1 min |
 | `… --bin hold`, `… --bin pile` | `steps` | The load that ground bears without any body on it; how a loose bank comes to rest | Mud 4 × its strength, sand 110 kPa; slope at most the friction | 1 min |
 | `cargo run --release` | `contact` | What a column must know. Parts: `bearing`, `body`, `grains`, `plane` (from above), `joined` (`-- joined`) | Exact load within 10% at 0.1 m (thin sand 20%); no overlap; never more energy than at the start | 1 min |
-| `py -3 limit.py all` | `slip` | What ground can bear if columns are blocks, slices or volume. Needs SciPy | Weightless sand nears 205 kPa from below, cuts near 3.78 and 6.7 | 4 min |
+| `py -3 limit.py all` | `slip` | What ground can bear if columns are blocks, slices or volume. Needs SciPy | `edge` within 1% of 205, 25.7 and 185 kPa | 8 min |
 | `cargo run --release --bin repeat` | `steps` | Twelve equal worlds side by side. Start three or four at once | No world parts; some do | 15 s |
 
 **`tunnel` cannot be built:** only two of its source files are here.
