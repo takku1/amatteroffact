@@ -1,0 +1,231 @@
+--- a/src/matter/src/matter.wgsl
++++ b/src/matter/src/matter.wgsl
+@@ -202,21 +202,80 @@
+ }
+ fn vel_at(c: vec2<i32>) -> Faces {
+     var f = Faces(); if !inside(c) { return f; } let t = tile_of(c) * 32u; let l = spot(c);
+-    for (var k = 0u; k < N; k++) { if on(sees, k) { let i = pages[t + k] * 512u + l; f.x[k] = vel[i]; f.y[k] = vel[i + 256u]; } }
++    for (var k = 0u; k < N; k++) { if on(sees, k) { let i = pages[t + k] * 1536u + l; f.x[k] = vel[i]; f.y[k] = vel[i + 256u]; } }
+     return f;
+ }
+ fn put_vel(c: vec2<i32>, f: Faces) {
+     let t = tile_of(c) * 32u; let l = spot(c);
+-    for (var k = 0u; k < N; k++) { if on(keeps, k) { let i = pages[t + k] * 512u + l; vel[i] = f.x[k]; vel[i + 256u] = f.y[k]; } }
++    for (var k = 0u; k < N; k++) { if on(keeps, k) { let i = pages[t + k] * 1536u + l; vel[i] = f.x[k]; vel[i + 256u] = f.y[k]; } }
+ }
+ fn star_at(c: vec2<i32>) -> Faces {
+     var f = Faces(); if !inside(c) { return f; } let t = tile_of(c) * 32u + RUNS; let l = spot(c);
+-    for (var k = 0u; k < N; k++) { if on(sees, k) { let i = pages[t + k] * 512u + l; f.x[k] = star[i]; f.y[k] = star[i + 256u]; } }
++    for (var k = 0u; k < N; k++) { if on(sees, k) { let i = pages[t + k] * 1024u + l; f.x[k] = star[i]; f.y[k] = star[i + 256u]; } }
+     return f;
+ }
+ fn put_star(c: vec2<i32>, f: Faces) {
+     let t = tile_of(c) * 32u + RUNS; let l = spot(c);
+-    for (var k = 0u; k < N; k++) { if on(keeps, k) { let i = pages[t + k] * 512u + l; star[i] = f.x[k]; star[i + 256u] = f.y[k]; } }
++    for (var k = 0u; k < N; k++) { if on(keeps, k) { let i = pages[t + k] * 1024u + l; star[i] = f.x[k]; star[i + 256u] = f.y[k]; } }
++}
++fn lean_at(c: vec2<i32>) -> Faces {
++    var f = Faces(); if !inside(c) { return f; } let t = tile_of(c) * 32u + RUNS; let l = spot(c) + 512u;
++    for (var k = 0u; k < N; k++) { if on(sees, k) { let i = pages[t + k] * 1024u + l; f.x[k] = star[i]; f.y[k] = star[i + 256u]; } }
++    return f;
++}
++// ---- stress that ground remembers: sideways minus upright, along x and along y, Pa ----
++const FIRM = 3u;       // rubble, sand and mud remember it
++struct Stress { d: array<vec2<f32>, 3> }
++/// `on_by`: how far to lean on along the way the last round went.
++fn stress_at(c: vec2<i32>, on_by: f32) -> Stress {
++    var f = Stress(); if !inside(c) { return f; } let t = tile_of(c) * 32u; let l = spot(c) + 512u;
++    for (var k = 0u; k < FIRM; k++) { if on(sees, k) { let i = pages[t + k] * 1536u + l; let a = vec2(vel[i], vel[i + 256u]);
++        f.d[k] = a; if on_by > 0.0 { f.d[k] += on_by * (a - vec2(vel[i + 512u], vel[i + 768u])); } } }
++    return f;
++}
++fn leaning() -> f32 { let n = f32(awake.spare2); return n / (n + 3.0); }
++/// Speed that the difference in stress gives matter at a face in `dt`, as far as the two sides stand against each other.
++fn squeeze(a: f32, b: f32, m: vec2<f32>, rho: f32, dt: f32) -> f32 { return dt * (a * m.x - b * m.y) / (rho * p.dx * max(0.5 * (m.x + m.y), f32(FILM))); }
++
++@compute @workgroup_size(1)
++fn again() { awake.spare2 += 1u; }
++
++@compute @workgroup_size(16, 16)
++fn lean(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: vec3<u32>) {
++    let c = cell_of(g, l); if c.x < 0 { return; } look(c);
++    let s = stock_at(c); let hs = held_at(c); var u = star_at(c); let w = leaning(); let a = stress_at(c, w);
++    for (var d = 0u; d < 2u; d++) {
++        let o = c + select(vec2(0, 1), vec2(1, 0), d == 0u); if !inside(o) { continue; }
++        let t = near(o, c); let b = stress_at(o, w); let soggy = 0.4 * p.mats[WATER].rho * both_full(s, hs, t, held_at(o)); var zs = s.rock; var zt = t.rock;
++        for (var k = 0u; k < FIRM; k++) {
++            if s.h[k] + t.h[k] > 0 {
++                let v = squeeze(select(a.d[k].y, a.d[k].x, d == 0u), select(b.d[k].y, b.d[k].x, d == 0u), meet(zs, s.h[k], zt, t.h[k]), p.mats[k].rho + select(0.0, soggy, k < MUD), p.dt);
++                if d == 0u { u.x[k] += v; } else { u.y[k] += v; }
++            }
++            zs += s.h[k]; zt += t.h[k];
++        }
++    }
++    let t = tile_of(c) * 32u + RUNS; let q = spot(c) + 512u;
++    for (var k = 0u; k < N; k++) { if on(keeps, k) { let i = pages[t + k] * 1024u + q; star[i] = u.x[k]; star[i + 256u] = u.y[k]; } }
++}
++
++/// Squeezing raises the stress and stretching lowers it, between the least and the most that ground bears (Rankine).
++@compute @workgroup_size(16, 16)
++fn strain(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: vec3<u32>) {
++    let c = cell_of(g, l); if c.x < 0 { return; } look(c);
++    let s = stock_at(c); let q = held_at(c); let v = vel_at(c); let e = vel_at(c - vec2(1, 0)); let n = vel_at(c - vec2(0, 1));
++    let old = stress_at(c, 0.0); let a = stress_at(c, leaning()); let sat = full(s, q[SOAK], q[CEMENT]); var load = burden(s); let t = tile_of(c) * 32u; let at = spot(c) + 512u;
++    for (var k = 0u; k < FIRM; k++) {
++        if !on(keeps, k) { continue; }
++        var d = vec2(0.0); let h = f32(s.h[k]) * UNIT; let m = p.mats[k]; var mu = m.mu; var rho = m.rho;
++        load = max(load - rho * h, 0.0);
++        if s.h[k] >= FILM {
++            if k < MUD { mu *= wet_grip(sat); rho += 0.4 * p.mats[WATER].rho * sat; }
++            let up = p.g * (load + 0.5 * rho * h); let r = mu + sqrt(1.0 + mu * mu); let c = 2.0 * (m.yield_pa + strength(k, s, q));
++            d = clamp(a.d[k] - 0.24 * rho * p.dx / p.dt * vec2(v.x[k] - e.x[k], v.y[k] - n.y[k]), vec2(up / (r * r) - c / r - up), vec2(up * r * r + c * r - up));
++        }
++        let i = pages[t + k] * 1536u + at; vel[i] = d.x; vel[i + 256u] = d.y; vel[i + 512u] = old.d[k].x; vel[i + 768u] = old.d[k].y;
++    }
+ }
+ /// Moves of a sleeping tile are left over from its last step and must read as zero.
+ fn moved_at(c: vec2<i32>) -> Moves {
+@@ -244,7 +303,7 @@
+ 
+ @compute @workgroup_size(1)
+ fn reset() {
+-    awake.again = awake.paused;
++    awake.again = awake.paused; awake.spare2 = 0u;
+     if awake.again == 0u { awake.clock += 1u; atomicStore(&awake.count, 0u); }
+     for (var k = 0u; k < 4u; k++) {
+         let head = min(atomicLoad(&pools.kinds[k].head), pools.kinds[k].limit); let back = select(0u, pools.kinds[k].cap, head >= pools.kinds[k].cap);
+@@ -640,8 +699,8 @@
+     let firm = q.yield_pa * sqrt(soften) + blend(strength(k, s, hs), s.h[k], strength(k, t, ht), t.h[k]);
+     // The slip surface under a tall cut is as long as the cut is high, however fine the grid.
+     let cut = min(abs(m.y - m.x) * UNIT, h);
+-    var inside_it = firm * max(tall(q.mu) * cut * cut / (h * p.dx) - 1.0, 0.0);
+-    if k < MUD && (*w).step != 0.0 { inside_it += p.g * prop(q.mu * wet, q.rho * h, abs((*w).step)) * h / p.dx; }
++    var inside_it = select(firm * max(tall(q.mu) * cut * cut / (h * p.dx) - 1.0, 0.0), 0.0, k < FIRM);
++    if false && k < MUD && (*w).step != 0.0 { inside_it += p.g * prop(q.mu * wet, q.rho * h, abs((*w).step)) * h / p.dx; }
+     let foot = q.mu * p.g * (wet * mass + load) + firm;
+     // Liquids shear, or tumble over what is below; solids do neither. Two in contact shear one after the other.
+     let rub = q.rho * p.g * q.manning * q.manning * length(v - (*w).under) / pow(h, 1.0 / 3.0);
+@@ -693,9 +752,9 @@
+     if c.x < 0 { return; }
+     look(c);
+     let ex = vec2(1, 0); let ey = vec2(0, 1);
+-    let s = stock_at(c); let u = star_at(c); let hs = held_at(c); let before = vel_at(c);
+-    let e = star_at(c + ex); let n = star_at(c - ey); let ne = star_at(c - ey + ex);
+-    let so = star_at(c + ey); let w = star_at(c - ex); let sw = star_at(c - ex + ey);
++    let s = stock_at(c); let u = lean_at(c); let hs = held_at(c); let before = vel_at(c);
++    let e = lean_at(c + ex); let n = lean_at(c - ey); let ne = lean_at(c - ey + ex);
++    let so = lean_at(c + ey); let w = lean_at(c - ex); let sw = lean_at(c - ex + ey);
+     let most = COURANT * p.dx / p.dt;
+     var out = Faces(); var free = Speeds();
+     if inside(c + ex) {
+@@ -965,8 +1024,8 @@
+                 // Only running tiles can be pushed along; the rest stands for the ground.
+                 if tiles[tile_of(c)].stamp == awake.clock {
+                     let e = c + vec2(1, 0); let d = c + vec2(0, 1); let unit = 0.5 * p.mats[k].rho * UNIT * p.dx * p.dx;
+-                    if inside(e) { h.mass.x = unit * f32(s.h[k] + layer_at(e, k)); h.flow.x = vel[pages[tile_of(c) * 32u + k] * 512u + spot(c)]; }
+-                    if inside(d) { h.mass.y = unit * f32(s.h[k] + layer_at(d, k)); h.flow.y = vel[pages[tile_of(c) * 32u + k] * 512u + 256u + spot(c)]; }
++                    if inside(e) { h.mass.x = unit * f32(s.h[k] + layer_at(e, k)); h.flow.x = vel[pages[tile_of(c) * 32u + k] * 1536u + spot(c)]; }
++                    if inside(d) { h.mass.y = unit * f32(s.h[k] + layer_at(d, k)); h.flow.y = vel[pages[tile_of(c) * 32u + k] * 1536u + 256u + spot(c)]; }
+                 }
+             }
+             // Slope of what it stands on. Counting the neighbours outside gives what presses on its sides too, and makes
+@@ -1098,8 +1157,8 @@
+         }
+         weight = min(u32(pa * a.area / (p.g * p.dx * p.dx) * 4.0 + 0.5), 0x3fffffffu);
+         stock[kind_of(c)] |= bitcast<i32>(weight << 2u);
+-        if h.mass.x > 0.0 { let i = pages[tile_of(c) * 32u + k] * 512u; if i != 0u { vel[i + spot(c)] += kick.x; } }
+-        if h.mass.y > 0.0 { let i = pages[tile_of(c) * 32u + k] * 512u; if i != 0u { vel[i + 256u + spot(c)] += kick.y; } }
++        if h.mass.x > 0.0 { let i = pages[tile_of(c) * 32u + k] * 1536u; if i != 0u { vel[i + spot(c)] += kick.x; } }
++        if h.mass.y > 0.0 { let i = pages[tile_of(c) * 32u + k] * 1536u; if i != 0u { vel[i + 256u + spot(c)] += kick.y; } }
+         // Pressed harder than it can bear, bare rock breaks as deep as the thing went in: 2 rock to 3 rubble. A blow goes
+         // as deep as its energy lasts, less what the rock takes up as a spring (it is about 400 times stiffer than strong).
+         if k == N && pa > 0.0 {
+@@ -1330,7 +1389,7 @@
+ /// Would anything between two columns at rest be on the move by the next look? The same push and the same contacts as
+ /// moving ground, over one long step from rest, so whatever moves ground wakes it. Quiet speeds count as still.
+ /// Open water is left to its note, but it still leans on what lies below it.
+-fn stirs(s: Cell, hs: array<i32, 9>, t: Cell, ht: array<i32, 9>) -> bool {
++fn stirs(s: Cell, hs: array<i32, 9>, t: Cell, ht: array<i32, 9>, a: array<f32, 3>, z: array<f32, 3>) -> bool {
+     if s.rock - solid_top(t) > stands(s.kind) + 1 || t.rock - solid_top(s) > stands(t.kind) + 1 { return true; }
+     let soggy = 0.4 * p.mats[WATER].rho * both_full(s, hs, t, ht); let dt = p.dt * f32(SLOW); let fall = p.g * dt / p.dx * UNIT;
+     var above = (stood(t) - stood(s)) / UNIT; let both = pairs(s, t); var zs = top(s); var zt = top(t); var free = Speeds();
+@@ -1342,6 +1401,7 @@
+             var push = m.y - m.x + above / rho;
+             if both && sinks(k) { push -= sunk(k, s, t, m); }
+             free.v[k] = vec2(-fall * push, 0.0);
++            if k < FIRM { free.v[k].x += squeeze(a[k], z[k], m, rho, dt); }
+         }
+         above += rho * f32(t.h[k] - s.h[k]);
+     }
+@@ -1378,9 +1438,9 @@
+     let s = stock_at(c); let q = held_at(c);
+     let was = stance[at(c)]; let now = stance_of(s, q);
+     if abs(now.y - was.y) > 50 || (now.y < 0) != (was.y < 0) || abs(now.x - was.x) > 1000 { wake(c); return; }
+-    let e = c + vec2(1, 0); let b = c + vec2(0, 1);
+-    if inside(e) && stirs(s, q, near(e, c), held_at(e)) { wake(c); return; }
+-    if inside(b) && stirs(s, q, near(b, c), held_at(b)) { wake(c); }
++    let e = c + vec2(1, 0); let b = c + vec2(0, 1); let mine = stress_at(c, 0.0).d; let te = stress_at(e, 0.0).d; let tb = stress_at(b, 0.0).d;
++    if inside(e) && stirs(s, q, near(e, c), held_at(e), array(mine[0].x, mine[1].x, mine[2].x), array(te[0].x, te[1].x, te[2].x)) { wake(c); return; }
++    if inside(b) && stirs(s, q, near(b, c), held_at(b), array(mine[0].y, mine[1].y, mine[2].y), array(tb[0].y, tb[1].y, tb[2].y)) { wake(c); }
+ }
+ 
+ /// What an edit may bring to a column that has none yet.
+--- a/src/matter/src/lib.rs
++++ b/src/matter/src/lib.rs
+@@ -313,6 +313,9 @@
+ /// Temperature of lava `h` deep that holds `hot`, C.
+ pub fn lava_c(p: &Params, h: i32, hot: i32) -> f64 { SOLID_C + hot as f64 * 100.0 / (p.mats[LAVA].rho as f64 * 1200.0 * metres(h.max(1))) }
+ 
++/// Rounds of stress and contact in each step, for this experiment.
++pub fn rounds() -> usize { std::env::var("ROUNDS").ok().and_then(|r| r.parse().ok()).unwrap_or(4) }
++
+ impl World {
+     /// Lava in `columns` starts at 1150 C, everything else cold.
+     pub fn new(gpu: &Gpu, params: Params, columns: &[Column]) -> Self {
+@@ -349,7 +352,7 @@
+         let lay = |groups: &[&wgpu::BindGroupLayout]| d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: groups, push_constant_ranges: &[] });
+         let (plain, aiming) = (lay(&[&layout]), lay(&[&layout, &aim_layout]));
+         let module = module(d, &params);
+-        let pipes = AWAKE.iter().chain(&["reset", "gather", "age", "aim", "warm", "seep", "doze", "fresh", "ready", "check", "edit", "clear", "press"]).map(|&name| (name, compile(d, &module, if name == "aim" { &aiming } else { &plain }, name))).collect();
++        let pipes = AWAKE.iter().chain(&["reset", "gather", "age", "aim", "warm", "seep", "doze", "fresh", "ready", "check", "edit", "clear", "press", "again", "lean", "strain"]).map(|&name| (name, compile(d, &module, if name == "aim" { &aiming } else { &plain }, name))).collect();
+         let usage = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST;
+         let empty = |bytes: usize| d.create_buffer(&wgpu::BufferDescriptor { label: None, size: bytes as u64, usage, mapped_at_creation: false });
+         let filled = |bytes: &[u8], usage| d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytes, usage });
+@@ -368,7 +371,7 @@
+             v.extend(spread(params.size[0], 6, (caps[0] as usize + 1) * 256, &of_pages(&pages, 0..6), |i, j| columns[i].h[j])); v };
+         let held = spread(params.size[0], 9, (caps[1] as usize + 1) * 256, &of_pages(&pages, 6..15), |i, j| hot[i][j]);
+         let room_for = |k: usize| (caps[k] as usize + 1) * 2048;
+-        let buffers = vec![filled(bytemuck::cast_slice(&stock), usage), filled(bytemuck::cast_slice(&held), usage), empty(room_for(0)), empty(room_for(2)), empty(room_for(2)), empty(room.tiles as usize * 8192),
++        let buffers = vec![filled(bytemuck::cast_slice(&stock), usage), filled(bytemuck::cast_slice(&held), usage), empty(3 * room_for(0)), empty(2 * room_for(2)), empty(room_for(2)), empty(room.tiles as usize * 8192),
+             filled(bytemuck::cast_slice(&state), usage), empty(32 + tiles * 4), empty(320), filled(bytemuck::cast_slice(&stance), usage), empty(room_for(3)), empty(Self::MOST_THINGS * 80),
+             filled(bytemuck::cast_slice(&pages), usage), filled(bytemuck::cast_slice(&pools(params.size, caps, [0, 1, 2, 3].map(|k| (used[k] + 1..=caps[k]).collect()), 0)), usage)];
+         let uniform = filled(bytemuck::bytes_of(&params), wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST);
+@@ -397,7 +400,7 @@
+         let free = [0, 1, 2, 3].map(|k| { let h = &p[8 * k..]; let head = h[0].min(h[2]); (head..h[1]).map(|i| p[32 + (h[4] + i % h[3]) as usize]).chain(old[k] + 1..=new[k]).collect() });
+         let n = self.params.size[0] as u64 * self.params.size[1] as u64; let page = |k: usize, bytes: u64| (new[k] as u64 + 1) * bytes;
+         let mut e = gpu.device.create_command_encoder(&Default::default());
+-        for (b, size) in [(0, n * 8 + page(0, 1024)), (1, page(1, 1024)), (2, page(0, 2048)), (3, page(2, 2048)), (4, page(2, 2048)), (5, room.tiles as u64 * 8192), (10, page(3, 2048))] {
++        for (b, size) in [(0, n * 8 + page(0, 1024)), (1, page(1, 1024)), (2, page(0, 6144)), (3, page(2, 4096)), (4, page(2, 2048)), (5, room.tiles as u64 * 8192), (10, page(3, 2048))] {
+             let to = gpu.device.create_buffer(&wgpu::BufferDescriptor { label: None, size, usage: self.buffers[b].usage(), mapped_at_creation: false });
+             e.copy_buffer_to_buffer(&self.buffers[b], 0, &to, 0, self.buffers[b].size()); self.buffers[b] = to;
+         }
+@@ -482,7 +485,9 @@
+         let every = Some([all.min(255), all.div_ceil(255)]);
+         let mut list = vec![("reset", Some([1, 1])), ("gather", every), ("age", every), ("aim", Some([1, 1]))];
+         if self.things > 0 { list.extend([("clear", Some([self.things, 1])), ("press", Some([self.things, 1]))]); }
+-        list.extend(AWAKE.map(|name| (name, None)));
++        list.push(("drive", None));
++        for i in 0..rounds() { if i > 0 { list.push(("again", Some([1, 1]))); } list.extend(["lean", "friction", "strain"].map(|name| (name, None))); }
++        list.extend(["afford", "settle", "commit"].map(|name| (name, None)));
+         list.extend([("warm", Some([256, (x * y).div_ceil(64).div_ceil(256)])), ("seep", Some(blocks)), ("doze", Some(blocks))]);
+         list
+     }
+@@ -555,7 +560,7 @@
+     pub fn speeds(&self, gpu: &Gpu) -> Vec<[[f32; LAYERS]; 2]> { self.faces(gpu, 2, 0) }
+     fn faces(&self, gpu: &Gpu, buffer: usize, first: usize) -> Vec<[[f32; LAYERS]; 2]> {
+         let pages: Vec<u32> = gpu.read(&self.buffers[12]);
+-        let both: Vec<Vec<u32>> = (0..12).map(|j| (0..pages.len() / 32).map(|t| pages[t * 32 + first + j % 6] * 2 + j as u32 / 6).collect()).collect();
++        let both: Vec<Vec<u32>> = (0..12).map(|j| (0..pages.len() / 32).map(|t| pages[t * 32 + first + j % 6] * (if buffer == 2 { 6 } else { 4 }) + j as u32 / 6).collect()).collect();
+         self.records::<12>(gpu, buffer, 0, &both).into_iter().map(|v| std::array::from_fn(|d| std::array::from_fn(|k| f32::from_bits(v[d * 6 + k] as u32)))).collect()
+     }
+     /// Change the weather or any material number while running.

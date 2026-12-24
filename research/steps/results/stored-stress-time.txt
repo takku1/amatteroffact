@@ -1,0 +1,13 @@
+ms per step (matter profile, big world cut to 4.2 M columns): fastest 5% / median / 95% / 99% / worst of 640. 0 rounds is the engine as published
+1.0 M columns, all six | 0 rounds |     1.3220 / 1.3500 / 1.7020 / 2.0727 / 2.4214
+1.0 M columns, all six | 1 rounds |     1.6972 / 1.7194 / 2.1949 / 2.4858 / 2.7946
+1.0 M columns, all six | 4 rounds |     4.3325 / 4.4372 / 5.1258 / 5.2877 / 5.7092
+1.1 M awake | 0 rounds |     0.8736 / 0.8958 / 1.2211 / 1.4182 / 1.5215
+1.1 M awake | 1 rounds |     1.1924 / 1.2126 / 1.5593 / 1.9265 / 2.0173
+1.1 M awake | 4 rounds |     2.8805 / 2.9031 / 3.5965 / 3.7422 / 3.8738
+asleep | 0 rounds |     0.0801 / 0.0828 / 0.0889 / 0.0919 / 0.0975
+asleep | 1 rounds |     0.0905 / 0.0942 / 0.1013 / 0.1052 / 0.1070
+asleep | 4 rounds |     0.1341 / 0.1393 / 0.1900 / 0.1947 / 0.5238
+wading | 0 rounds |     0.4841 / 0.6656 / 1.0067 / 1.2836 / 1.7172
+wading | 1 rounds |     0.5299 / 0.7654 / 1.2411 / 1.5925 / 2.0195
+wading | 4 rounds |     0.7880 / 1.3995 / 2.5957 / 3.0484 / 3.2697

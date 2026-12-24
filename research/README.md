@@ -34,12 +34,13 @@ Everything runs on the processor, except `storage` and `steps`, which need a GPU
 | `… --bin adapt` | `steps` | GPU time and error of one step sized for the whole world. Run it alone | – | 1 min |
 | `cargo run --release --bin load` | `steps` | Does ground under a block come to rest, at three time steps | It should; at 1/120 s it does not | 1 min |
 | `… --bin bear` | `steps` | The load at which the engine's ground gives way under a plate | It should not depend on the cell; it does | 1 min |
+| `… --bin hold`, `… --bin pile` | `steps` | The load that ground bears without any body on it; how a loose bank comes to rest | Mud 4 × its strength, sand 110 kPa; slope at most the friction | 1 min |
 | `cargo run --release` | `contact` | What a column must know. Parts: `bearing`, `body`, `grains`, `plane` (from above), `joined` (`-- joined`) | Exact load within 10% at 0.1 m (thin sand 20%); no overlap; never more energy than at the start | 1 min |
 | `cargo run --release --bin repeat` | `steps` | Twelve equal worlds side by side. Start three or four at once | No world parts; some do | 15 s |
 
 **`tunnel` cannot be built:** only two of its source files are here.
 
-`steps/attempts` holds changes to the engine as patches: `first-touch`, `one-height` and `wedge-per-face` were tried and rejected; `replay` steps saved states again and again, to see where equal runs part; `record-sums` and `larger-steps` are only for measuring. `steps/compare.py <folder>` compares scenes run with `larger-steps`. **Build `steps` from a clean copy of a commit** if someone is working on the engine: it uses the engine as it lies in the folder.
+`steps/attempts` holds changes to the engine as patches: `first-touch`, `one-height`, `wedge-per-face` and the two `stored-stress` were tried and rejected; `replay` steps saved states again and again, to see where equal runs part; `record-sums` and `larger-steps` are only for measuring. `steps/compare.py <folder>` compares scenes run with `larger-steps`. **Build `steps` from a clean copy of a commit** if someone is working on the engine: it uses the engine as it lies in the folder.
 
 Times are for 32 threads. Output is in each `results` folder, from 23 December 2026. **No output is stored for `converge`, `adaptive` and `first`:** their figures in doc 09 come from earlier versions of this code and have not been run again since the clean-up. Nothing is random except where a fixed seed is set.
 

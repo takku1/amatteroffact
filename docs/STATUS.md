@@ -10,7 +10,7 @@
 
 **Current phase:** Working prototype. 63 tests pass; three more record known faults, are skipped, and run separately in CI.
 
-**Active focus:** *Contact* ([15](current/15-what-a-column-must-know.md)): a column must remember its sideways stress, and a body must meet the ground without a spring. Joined, both work in one line of columns outside the engine, on mud, sand and water. Next: a copy of the engine, where the cost on the GPU decides. *Programming model* ([14](current/14-programming-model.md)): questions and single-meaning numbers are in; the milestone is a new material as data alone. Tile stepping waits for a measured gain.
+**Active focus:** *Contact* ([15](current/15-what-a-column-must-know.md)): a column must remember its sideways stress, and a body must meet the ground without a spring. Joined, both work in one line of columns outside the engine, on mud, sand and water. In a copy of the engine the stored stress held loads but broke slopes, and cost too much. Next: ground that can slip inside a layer. *Programming model* ([14](current/14-programming-model.md)): questions and single-meaning numbers are in; the milestone is a new material as data alone. Tile stepping waits for a measured gain.
 
 ## Architecture summary
 
@@ -55,6 +55,8 @@
 | 24 Dec 2026 | Official description and programming model approved, with corrections | Your call ([14](current/14-programming-model.md)) |
 | 24 Dec 2026 | One owner for contact and time steps; the spring is not tuned further | Your call. The form itself may be questioned ([15](current/15-what-a-column-must-know.md)) |
 | 24 Dec 2026 | No wedge strength per face | Right under a sharp edge, over ten times too strong under a tapered load ([15](current/15-what-a-column-must-know.md#a-cure-that-looked-right-and-is-wrong)) |
+| 24 Dec 2026 | Stored stress not put into the engine | With many rounds it holds loads close to theory, but loose piles stand at 2.5 instead of 0.7, and a step takes over three times as long with 4 rounds |
+| 24 Dec 2026 | Gaia's stacks and confined liquids are a candidate for the second form, not chosen | To be compared with columns and volumes; no code taken yet |
 | 24 Dec 2026 | The stored sideways stress is built here, not in Gaia | Laws of matter live in one place; Gaia tests it against its own cases |
 | 24 Dec 2026 | Every limit is counted and reported | A numerical limit must never pass for nature ([12](current/12-time-steps.md#every-limit-in-the-engine)) |
 

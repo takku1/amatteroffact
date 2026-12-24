@@ -9,7 +9,7 @@
 | **Sideways stress.** A column knows only the weight on it | Ground that holds by strength gives way at 0.1 to 0.25 of its strength; it should hold about 6 times | Two more numbers per layer that remember it |
 | **A shared surface.** Body and ground meet through a spring | Hidden fall, sag of metres, launches | Body and ground may not overlap; the pressure is whatever that needs |
 
-**Nothing of this is in the engine yet.** Both work together in one line of columns; what they cost on the GPU is the open question. Overhangs, turning over and pushing in from the side still need another form ([09](09-representations.md)).
+**Nothing of this is in the engine yet.** Both work together in one line of columns. In a copy of the engine the stored stress [held loads but broke slopes](#in-a-copy-of-the-engine-not-good-enough), at too high a cost. Overhangs, turning over and pushing in from the side still need another form ([09](09-representations.md)).
 
 ## What the engine's ground can bear
 
@@ -149,9 +149,56 @@ The same line of columns, 0.1 m cells, 1/120 s, 16 rounds. Nobody tells it where
 
 - **Finer cells need more:** 29 mm at 0.05 m with the same 16 rounds. Steps four times smaller need fewer: 0.4 mm.
 - The give comes once, as the load arrives. After that the remembered stress holds, and further rounds have nothing to do.
-- 16 rounds everywhere would be far too slow: `friction` alone takes 0.46 ms for a million columns. They are needed only near bodies and where a load is new. **What that costs on the GPU has not been measured,** and it decides whether this can go into the engine.
+- 16 rounds everywhere would be far too slow: `friction` alone takes 0.46 ms for a million columns. They are needed only near bodies and where a load is new. What that costs was [then measured](#in-a-copy-of-the-engine-not-good-enough).
 
 Run: `cargo run --release -- joined` in `research/contact`.
+
+## In a copy of the engine: not good enough
+
+The stored stress, without the new body, was put into a private copy of the engine and run on the GPU, in rounds of push, contact and stress within each step. **It cures the loads, breaks slopes, and costs too much. It does not go in.**
+
+**Loads: cured.** Load on a strip of 1.6 m, put on the columns directly, ground 1.6 m deep. Deepest sink after 3 s, cells of 0.1 m, Rankine's limits:
+
+| Ground, load | Engine now | 4 rounds | 16 rounds | 48 rounds | Exact limit |
+|---|---|---|---|---|---|
+| Mud, 1 × strength | 132 mm | 10 | 1 | 0 | holds below 4 |
+| Mud, 3.6 × | 542 mm | 103 | 28 | 3 | |
+| Mud, 4.4 × | 627 mm | 219 | 96 | 91 | gives way above 4 |
+| Sand, 100 kPa, sharp | 0 | 1,555 | 122 | 4 | holds below 110 |
+| Sand, 140 kPa, sharp | 1,381 mm | 1,575 | 1,573 | 1,571 | gives way above 110 |
+| Sand, 250 kPa, fading over 0.64 m | **0, wrong** | 509 | 280 | 12 | gives way above 205 |
+
+Cells of 0.2, 0.1 and 0.05 m agree much better than before. With too few rounds, sand that should hold fails entirely, so unfinished rounds do not only cost a few millimetres. Under the fading load of 250 kPa sand gives way slowly: 88 mm at the finest cells with 48 rounds. With the shear at the foot in the limits, mud does the same as before, but sand under a sharp load fails at half its limit (714 mm at 50 kPa, 16 rounds).
+
+**Slopes: broken.** Eight rounds, two forms of the limit:
+
+| Test | Exact | Engine now | Rankine's limits | With the shear at the foot |
+|---|---|---|---|---|
+| Steepest part of a pile of rubble | 0.7 | passes | **2.53** | **3.28** |
+| Cut that just stands, 0.2 m cells | 0.90 m | passes | 1.27 | 0.46 |
+| Cemented bank | 1.80 m | passes | 1.68 | 1.20 |
+| Slope at which sand slides, dry / soaked | 0.60 / 0.30 | passes | dry never slid | 0.52 / 0.28 |
+| Heap of sand, along the grid / across | equal | passes | 7.9 / 7.6 m | **15.4 / 9.4 m** |
+
+- **Why, for Rankine's limits:** ground that presses sideways with only a part of its weight can lie steeper by that part: 0.7 / 0.27 = 2.57, and 2.53 was measured.
+- **The shear at the foot narrows the limits** (Mohr's circle). By calculation the steepest slope is then exactly the friction. In the engine it is not, the pile gets worse and spreads along the grid. **Why has not been found;** the calculation is for a smooth slope with one shape of stress.
+- **What both have in common:** a step of 33 cm in loose sand stays between two cells of 20 cm. The ground beside it props the *whole* block, while in truth the top slides off over it. For that a layer needs two speeds, one above the slip and one below. **It is the same fault as with depth: a column moves as one block.**
+
+**Time:** ms per step, median / 95% / 99% / worst of 640, and only without any saving of rounds:
+
+| World | Engine now | 1 round | 4 rounds |
+|---|---|---|---|
+| 1.0 M columns, all moving | 1.35 / 1.70 / 2.07 / 2.42 | 1.72 / 2.19 / 2.49 / 2.79 | 4.44 / 5.13 / 5.29 / 5.71 |
+| 1.1 M of 4.2 M awake | 0.90 / 1.22 / 1.42 / 1.52 | 1.21 / 1.56 / 1.93 / 2.02 | 2.90 / 3.60 / 3.74 / 3.87 |
+| 64 things wading | 0.67 / 1.01 / 1.28 / 1.72 | 0.77 / 1.24 / 1.59 / 2.02 | 1.40 / 2.60 / 3.05 / 3.27 |
+
+- Each further round costs about 0.9 ms for a million columns. **16 rounds everywhere would take about 15 ms;** the goal is 2. The runs with 8 and 16 rounds were cut off by my time limit.
+- **Memory:** four more numbers per layer and cell in this version. A world of 16.8 M columns no longer fits in one buffer of the GPU.
+- **Sleep:** loaded ground came to rest and piles slept. Six tests of waking on time passed. One test of sleep failed, 1,003 of 1,024 tiles stayed awake; the cause is not known.
+
+**Not measured:** wake propagation, moving and repeated loads, momentum and energy in the copy, rounds only where they are needed.
+
+Files: `stored-stress-rankine` and `stored-stress-foot-shear` in [attempts](../../research/steps/attempts), [loads](../../research/steps/results/hold.txt), [times](../../research/steps/results/stored-stress-time.txt).
 
 ## What a contact must keep apart
 
@@ -170,6 +217,8 @@ Run: `cargo run --release -- joined` in `research/contact`.
 
 1. ~~Both cures together, with grains.~~ Done above. ~~Two directions.~~ Done for ground under a load that stands still.
 2. **Still open in one line:** slopes, several layers on each other, calm ground that must sleep.
-3. **A copy of the engine:** the stored stress first, as it changes ground without any body. Then the body. There, time per step and the plate and fading loads on the GPU.
+3. ~~A copy of the engine with the stored stress.~~ Done, rejected as it stands.
+4. **The decision this leaves:** slopes and deep sand fail for one reason, a layer that moves as one block. More rounds or other limits do not touch that. The next trial is therefore ground that can slip inside a layer: first two speeds per layer (above and below the slip) in one line of columns, on the pile, the cut, the strip and the three depths. Beside it the same cases on volumes, as reference.
+5. **Rounds only where they are needed** are worth building once a law passes the slopes.
 
 **To pass before it enters the engine:** a load at rest neither sinks nor drifts, whatever the step; bearing within 25% of theory at three sizes of cell, for sharp *and* tapered loads; no energy added; all tests as they are, unchanged; at most 10% more step time.
