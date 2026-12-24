@@ -67,6 +67,8 @@
 | 24 Dec 2026 | A layer is what its numbers say, not where it stands. Weight that rounding moves is booked | Any mix of grains and pastes in three layers; no slower ([14](current/14-programming-model.md#done-a-layer-is-what-its-numbers-say)) |
 | 24 Dec 2026 | Changing how matter is shared out among names must change nothing. Tested beside keeping weight | It found grains counted as a load on themselves ([19](current/19-partitions.md)) |
 | 24 Dec 2026 | A body takes up room in what flows; no swimming, mud or ice modes. Burial needs matter with places, so points near a body are tried next | One law gives floating, diving and getting stuck ([23](current/23-a-body-in-matter.md)) |
+| 24 Dec 2026 | MatterBaby is a matter kernel, not a voxel/particle/planet engine; reuse patterns, migrate to nothing | Nexus/MPM top investigation, bricks 9, Rapier/Salva reference only, Bevy never the kernel; nothing cloned or benchmarked yet ([24](current/24-external-solvers-and-volumetric-architecture.md)) |
+| 24 Dec 2026 | Buoyancy emerges from contact pressure, never imposed; contacts are booked springs, never teleports | Volumetric bench f0–f3 green: penalty contact, exact ledgers, 2.7% wall-fold floor, no wall convergence without ghost nodes ([26](current/26-volumetric-first-contact.md)) |
 
 ## Open problems
 
