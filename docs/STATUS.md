@@ -1,6 +1,6 @@
-# Matter engine: status
+# Matterbaby: status
 
-**Last updated:** 23 December 2026
+**Last updated:** 24 December 2026 (repo renamed from `amatteroffact` to `matterbaby`; old URL redirects)
 
 **Main goal:** The ground is matter, not one solid hitbox. Whether you stand, sink, wade, swim, dig or chip must come from the material's properties and its state at that moment (wet, frozen, loose, cemented), never from a surface type.
 
@@ -40,6 +40,8 @@
 | 23 Dec 2026 | Rounding is spread evenly in time, not random | Random rounding errors piled up like a random walk |
 | 23 Dec 2026 | Skip deep compaction of sand and pressure melting | Under 2% and 0.01 °C at game depths ([02](current/02-mechanisms.md#not-worth-it-at-this-scale)) |
 | 23 Dec 2026 | No feature generators | Landforms must come out of the rules |
+| 24 Dec 2026 | Atlas verdicts stand: 22 credible, 26 partly, 9 incorrect, 3 inconclusive, 13 unsupported of 73 | Verdicts are judgements from numbers and pictures, not all against exact values ([atlas](current/experiments/README.md), `tools/experiments/assessments.json`) |
+| 24 Dec 2026 | Confirmed defects graduate into regression tests; object physics before new physics | Conservation alone cannot catch added motion (exp 59); visual plausibility is not validation |
 
 ## Open problems
 
@@ -54,6 +56,7 @@
 9. **Tall water breaks up:** speeds stop at half a cell per step, and an 80 m dam piles into spikes (atlas, 34).
 10. **Heat stays in its column,** and ice, crust and ground do not insulate or freeze (atlas, 48 to 52).
 11. **Solid things** do not turn, touch each other or go under water. Snow does not pack under them ([06](current/06-solid-things.md#not-built-yet)).
+12. **No CI.** Test and timing claims rest on committed docs and records, not on independent runs; the atlas runner fails on conservation breaks but a surprising scene is not a failing test.
 
 ## Deprecated
 
