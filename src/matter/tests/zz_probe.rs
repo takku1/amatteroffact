@@ -168,6 +168,46 @@ fn exp11_footprint_dt_sweep() {
 }
 
 /// Crater state at lift: radial sand profile, sand bond byte and face speeds after the 3000 kg
+/// Floor-build press trace: why does the 3000 kg plate rest after 6 mm? Prints height/z/vz/bears.
+#[test]
+fn exp13_floor_press_trace() {
+    let mut h = [0.0; LAYERS]; h[SAND] = 0.5;
+    let mut p = Params::new(64, 64, 0.1); p.air_c = 5.0;
+    let cols: Vec<Column> = (0..64 * 64).map(|_| Column { rock: units(1.0), h: h.map(units), kind: 0 }).collect();
+    let mut w = World::new(gpu(), p, &cols);
+    let l: Vec<Edit> = (0..64 * 64).map(|cell| Edit { cell: cell as u32, soak: units(0.02), ..Edit::new(0) }).collect();
+    w.run(gpu(), &[&w.edits(gpu(), &l)], &[], 0);
+    w.place(gpu(), &[Thing::new([3.2, 3.2], 1.5, [0.5, 0.5], 3000.0)]);
+    println!("t,height,z,give,vz,bears");
+    for chunk in 0..8 {
+        w.run(gpu(), &[], &[], 30);
+        let t = w.things(gpu())[0].clone();
+        println!("{:.2},{:.4},{:.4},{:.4},{:.3},{:.0}", (chunk + 1) as f64 * 0.25, t.height(), metres(t.z), t.give, t.speed[2], t.bears);
+    }
+}
+
+/// Exact replica of the ignored launch regression (150 kg crate, 192x64, rock 0.5 + fresh snow 0.5,
+/// placed at the surface) with a per-chunk trace, to see the dive mechanism under the current build.
+#[test]
+fn exp14_launch_trace() {
+    let mut p = Params::new(192, 64, 0.1); p.air_c = -5.0;
+    let cols: Vec<Column> = (0..192 * 64).map(|_| Column { rock: units(0.5), h: { let mut h = [0; LAYERS]; h[SNOW] = units(0.5); h }, kind: 0 }).collect();
+    let mut w = World::new(gpu(), p, &cols);
+    w.place(gpu(), &[Thing::new([11.2, 3.2], 1.0, [0.5, 0.5], 150.0)]);
+    println!("t,height,z,give,vz,bears,snow_c,x,y,vh");
+    let mut peak = 0.0f32; let mut peakt = 0.0f64;
+    for chunk in 0..40 {
+        w.run(gpu(), &[], &[], 30);
+        let t = w.things(gpu())[0].clone();
+        let c = w.columns(gpu());
+        let at = (3.0f64 / 0.1) as usize * 192 + (11.2f64 / 0.1) as usize;
+        let e = 0.5f32 * 150.0 * (t.speed[0].powi(2) + t.speed[1].powi(2) + t.speed[2].powi(2)) + 150.0 * 9.81 * 0.0f32.max(t.height() as f32 - 1.0);
+        if e > peak { peak = e; peakt = (chunk + 1) as f64 * 0.25; }
+        println!("{:.2},{:.3},{:.3},{:.3},{:.2},{:.0},{:.4},{:.2},{:.2},{:.2}", (chunk + 1) as f64 * 0.25, t.height(), metres(t.z), t.give, t.speed[2], t.bears, metres(c[at].h[SNOW]), t.at[0], t.at[1], t.speed[0].hypot(t.speed[1]));
+    }
+    println!("peak={peak:.0} at t={peakt:.2}");
+}
+
 /// press, before relaxation. Run under both touch rules at full dt: identical profiles + different
 /// relaxation = invisible state (velocity/bonds); different profiles = different setup.
 #[test]
