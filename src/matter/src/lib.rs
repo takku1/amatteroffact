@@ -54,7 +54,25 @@ pub struct Material { pub rho: f32, pub mu: f32, pub yield_pa: f32, pub eta: f32
     /// Strength when cement fills every gap, Pa.
     pub cement_pa: f32,
     /// How fast it stiffens as it cools (per C), and how well its surface radiates (0 to 1).
-    pub stiffen: f32, pub glow: f32, pub _pad: [f32; 2] }
+    pub stiffen: f32, pub glow: f32,
+    /// Share of loose ground that is gaps, the rest, and the share as a fraction in whole numbers. Set with `set_pores`.
+    pub(crate) pores: f32, pub(crate) solid: f32, pub(crate) pore: [i32; 2],
+    /// So many units of rock weigh the same as so many of this: when rock breaks, and when cement makes rock of grains.
+    /// Worked out from the densities each time a world gets its numbers.
+    cracks: [i32; 2], binds: [i32; 2],
+    /// Heat it takes (J/kg K), where it turns solid, and where `eta` was measured (C).
+    pub heat: f32, pub solid_c: f32, pub at_c: f32,
+    /// Share of ice at which slush stops flowing, the rest, and the friction of ice.
+    pub(crate) lock: f32, pub(crate) melt: f32, pub slick: f32 }
+impl Material {
+    /// Sets the share of gaps, to a thousandth.
+    pub fn set_pores(&mut self, share: f64) {
+        assert!((0.0..=0.9).contains(&share), "gaps are 0 to 0.9 of the ground"); let n = (share * 1000.0).round() as i32; let g = common(n, 1000);
+        (self.pore, self.pores, self.solid) = ([n / g, 1000 / g], (n as f64 / 1000.0) as f32, ((1000 - n) as f64 / 1000.0) as f32);
+    }
+    pub(crate) fn share(&self) -> f64 { self.pore[0] as f64 / self.pore[1].max(1) as f64 }
+}
+fn common(a: i32, b: i32) -> i32 { if b == 0 { a.max(1) } else { common(b, a % b) } }
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
@@ -99,6 +117,20 @@ impl Params {
         let which = any((0..LAYERS).filter(|&k| !push[k].is_empty()).map(|k| format!("k == {k}u")).collect());
         let each: String = (0..LAYERS).filter(|&k| !push[k].is_empty()).map(|k| format!("    if k == {k}u {{ return {}; }}\n", push[k].join(" + "))).collect();
         format!("fn pairs(s: Cell, t: Cell) -> bool {{ return {}; }}\nfn sinks(k: u32) -> bool {{ return {which}; }}\nfn sunk(k: u32, s: Cell, t: Cell, m: vec2<f32>) -> f32 {{\n{each}    return 0.0;\n}}\n", any(pairs))
+    }
+    /// The same with everything worked out that follows from other numbers. Matter changes form by whole units of equal
+    /// weight, so the densities that take part must be whole numbers of kg/m3. The heat of melting and boiling is still
+    /// counted for one density of melt, water and snow each, so others are refused rather than counted wrongly.
+    pub(crate) fn settled(mut self, before: Option<&Params>) -> Self {
+        let rock = self.mats[LAVA].rho;
+        for k in [RUBBLE, SAND] {
+            let m = &mut self.mats[k]; assert!(m.rho.fract() == 0.0 && rock.fract() == 0.0 && (1.0..=3e4).contains(&m.rho), "grains need a density in whole kg/m3, not {}", m.rho);
+            let g = common(rock as i32, m.rho as i32); let (of_rock, of_this) = (m.rho as i32 / g, rock as i32 / g); m.cracks = [of_rock, of_this];
+            // Not too small, so that not every last grain turns to stone.
+            let many = (1..).find(|n| n * of_rock >= 16).unwrap(); m.binds = [many * of_rock, many * of_this];
+        }
+        if let Some(b) = before { for k in [RUBBLE, SAND, LAVA] { assert!(b.mats[k].rho == self.mats[k].rho, "matter that is there cannot change its weight"); } }
+        self
     }
     /// The shader as it is built for these numbers.
     pub fn shader(&self) -> String {
@@ -202,8 +234,7 @@ const LIMITS: [(&str, Why, f64, &str); 9] = [
 ];
 
 /// Where lava turns to rock, C.
-pub const SOLID_C: f64 = 1000.0;
-fn lava_heat(p: &Params, h: i32, c: f64) -> f64 { (c - SOLID_C) * p.mats[LAVA].rho as f64 * 1200.0 * metres(h) / 100.0 }
+fn lava_heat(p: &Params, h: i32, c: f64) -> f64 { let m = &p.mats[LAVA]; (c - m.solid_c as f64) * m.rho as f64 * m.heat as f64 * metres(h) / 100.0 }
 
 /// A list of edits on the GPU, made by [`World::edits`] or [`World::edits_whole`].
 pub struct Edits { bind: wgpu::BindGroup, len: u32, room: u32, whole: bool }
@@ -295,12 +326,12 @@ pub struct World {
 }
 
 /// Temperature of lava `h` deep that holds `hot`, C.
-pub fn lava_c(p: &Params, h: i32, hot: i32) -> f64 { SOLID_C + hot as f64 * 100.0 / (p.mats[LAVA].rho as f64 * 1200.0 * metres(h.max(1))) }
+pub fn lava_c(p: &Params, h: i32, hot: i32) -> f64 { let m = &p.mats[LAVA]; m.solid_c as f64 + hot as f64 * 100.0 / (m.rho as f64 * m.heat as f64 * metres(h.max(1))) }
 
 impl World {
     /// Gives answers the names of these materials. They must be the ones the world was made of.
     pub fn named(mut self, all: &materials::Materials) -> Self {
-        assert!(bytemuck::bytes_of(&all.mats) == bytemuck::bytes_of(&self.params.mats), "this world is made of other materials"); self.names = all.names.clone(); self
+        let mut p = self.params; p.mats = all.mats; assert!(bytemuck::bytes_of(&p.settled(None).mats) == bytemuck::bytes_of(&self.params.mats), "this world is made of other materials"); self.names = all.names.clone(); self
     }
     /// Lava in `columns` starts at 1150 C, everything else cold.
     pub fn new(gpu: &Gpu, params: Params, columns: &[Column]) -> Self {
@@ -316,7 +347,7 @@ impl World {
     pub fn within(gpu: &Gpu, params: Params, floors: &[i32], columns: &[Column], room: Room) -> Self { Self::build(gpu, params, floors, columns, room, false) }
 
     fn build(gpu: &Gpu, params: Params, floors: &[i32], columns: &[Column], room: Room, all_awake: bool) -> Self {
-        let d = &gpu.device;
+        let params = params.settled(None); let d = &gpu.device;
         let n = columns.len();
         assert_eq!(n, (params.size[0] * params.size[1]) as usize);
         assert!(params.size.iter().all(|s| s % SIDE == 0), "world sides must be multiples of {SIDE}");
@@ -549,6 +580,7 @@ impl World {
     /// Change the weather or any material number while running.
     pub fn set(&mut self, gpu: &Gpu, params: Params) {
         assert_eq!(self.params.size, params.size, "the world cannot change size");
+        let params = params.settled(Some(&self.params));
         // Other liquids may now sink into each other.
         if params.sinking() != self.params.sinking() { let m = module(&gpu.device, &params); for name in ["drive", "doze"] { self.pipes.insert(name, compile(&gpu.device, &m, &self.plain, name)); } }
         self.params = params;

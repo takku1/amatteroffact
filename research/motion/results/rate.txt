@@ -1,0 +1,13 @@
+grains 1 mm. Fastest growth of a wave, 1/s, by its length
+
+                                                  1000 mm       100 mm        10 mm         1 mm       0.1 mm
+no rate in the law                                   71.3          713     7.13e+03     7.13e+04     7.13e+05
+10 kPa, 0.01/s: eta 9.38 Pa s, width 0.12 mm         71.2          700     5.94e+03     1.86e+04      2.5e+04
+10 kPa, 1/s: eta 9.31 Pa s, width 0.12 mm            71.2          700     5.94e+03     1.88e+04     2.51e+04
+10 kPa, 100/s: eta 5.08 Pa s, width 0.064 mm         71.2          706     6.45e+03     3.01e+04      4.5e+04
+100 kPa, 0.01/s: eta 29.7 Pa s, width 0.37 mm         70.9          672     4.14e+03     7.27e+03     7.96e+03
+100 kPa, 1/s: eta 29.6 Pa s, width 0.37 mm           70.9          672     4.14e+03     7.29e+03     7.98e+03
+100 kPa, 100/s: eta 23.9 Pa s, width 0.3 mm          70.9          680     4.56e+03     8.63e+03     9.87e+03
+eta 1000 Pa s, chosen: width 12.5 mm                 58.7          176          234          236          236
+eta 10000 Pa s, chosen: width 125 mm                 17.6         23.4         23.6         23.6         23.6
+eta 100000 Pa s, chosen: width 1.25e+03 mm           2.34         2.36         2.36         2.36         2.36

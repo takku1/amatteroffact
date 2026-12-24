@@ -87,7 +87,7 @@ impl View {
     /// Whether a sample flows under any push, however small. Ice does not, water does, and mud only once it yields.
     pub fn flows(&self, s: &Sample) -> bool {
         let Some(m) = self.params.mats.get(s.material.0 as usize) else { return false };
-        m.mu == 0.0 && m.yield_pa == 0.0 && s.bonded.unwrap_or(0.0) == 0.0 && s.frozen.unwrap_or(0.0) <= 0.4
+        m.mu == 0.0 && m.yield_pa == 0.0 && s.bonded.unwrap_or(0.0) == 0.0 && s.frozen.unwrap_or(0.0) <= m.lock as f64
     }
 
     fn rock(&self, kind: u32) -> Sample {
@@ -107,7 +107,7 @@ impl View {
             }
             RUBBLE | SAND => {
                 // The gaps are counted for the loose ground as a whole. Cement fills them.
-                let ground = (c.h[RUBBLE] as i64 + c.h[SAND] as i64) as f64; let open = 0.4 * ground - q[CEMENT] as f64;
+                let ground = (c.h[RUBBLE] as i64 + c.h[SAND] as i64) as f64; let open = [RUBBLE, SAND].iter().map(|&k| c.h[k] as f64 * self.params.mats[k].share()).sum::<f64>() - q[CEMENT] as f64;
                 s.gaps = Some((open / ground).max(0.0)); s.wet = Some(if open > 0.0 { (q[SOAK] as f64 / open).min(1.0) } else { 0.0 });
             }
             _ => {}

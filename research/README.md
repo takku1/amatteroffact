@@ -44,6 +44,7 @@ Everything runs on the processor, except `storage` and `steps`, which need a GPU
 | `py -3 count.py` | `tree` | Cells needed by each way of dividing space | – | 1 s |
 | `py -3 squeeze.py` | `tree` | Numbers a field at failure needs as tree, wavelets, low rank | – | 45 s |
 | `py -3 ground.py why 0` to `11`, `py -3 waves.py` | `motion` | Why sand loses its hold | Wave speeds squared below zero when sand widens less than friction | up to 55 s; 1 s |
+| `py -3 rate.py` | `motion` | Whether strength that grows with speed makes sand sound, and at what size | Growth bounded below a millimetre only | 2 s |
 | `cargo run --release --bin repeat` | `steps` | Twelve equal worlds side by side. Start three or four at once | No world parts; some do | 15 s |
 
 **`tunnel` cannot be built:** only two of its source files are here.

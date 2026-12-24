@@ -185,7 +185,7 @@ Run: `py -3 count.py` in `research/tree`, 1 s.
 
 ### Tensors, wavelets, graphs and neural networks
 
-Asked: would a tree of compressed tensors, perhaps with a neural network, do better? **Mostly no. One part is worth having: wavelets, as the sign of where to be finer.**
+Asked: would a tree of compressed tensors, perhaps with a neural network, do better? **One part is worth having now: wavelets, as a sign of where to be finer. The rest is put off, not ruled out:** one field and summaries of papers cannot do that.
 
 Tested on our own field, mud at failure under a strip, 128 × 64 cells. Share of the numbers needed for a mean error of 5%:
 
@@ -199,11 +199,11 @@ Tested on our own field, mud at failure under a strip, 128 × 64 cells. Share of
 | Idea | Verdict |
 |---|---|
 | Stress as a tensor in each cell | **Have it.** The volume form does this. It needs no new structure |
-| Low rank, tensor trains | **Rejected as storage.** Fails on history, the thing that must not be lost. In flows the rank [grows as they get complex](https://arxiv.org/pdf/2305.10784). Every new shear band would touch every number |
-| Coarse field plus detail (wavelets) | **Accepted as a sign, to be tried.** Detail that is too great asks for finer blocks. On processors it beat plain refinement [at the same accuracy](https://www.osti.gov/biblio/969012-adaptive-multiresolution-adaptive-mesh-refinement-case-study-euler-equations); in another study it saved [20 to 40% of the cells](https://eprints.soton.ac.uk/389850/1/M102604r1.pdf). For shallow water it [runs on GPUs](https://arxiv.org/pdf/2206.05761) |
+| Low rank, tensor trains | **Put off.** As storage it fails on history, the thing that must not be lost. In flows the rank [grows as they get complex](https://arxiv.org/pdf/2305.10784). Every new shear band would touch every number. For smooth fields or a costly solve it may still serve |
+| Coarse field plus detail (wavelets) | **Accepted as a sign, to be tried.** Detail that is too great asks for finer blocks. A small mean error is no proof: one thin crack can decide for a wide place, so it is to be scored like the signs in [17](17-when-a-form-suffices.md). On processors it beat plain refinement [at the same accuracy](https://www.osti.gov/biblio/969012-adaptive-multiresolution-adaptive-mesh-refinement-case-study-euler-equations); in another study it saved [20 to 40% of the cells](https://eprints.soton.ac.uk/389850/1/M102604r1.pdf). For shallow water it [runs on GPUs](https://arxiv.org/pdf/2206.05761) |
 | Same, as storage | Not now. A third to a half fewer numbers than blocks, but scattered ones; laws need them unpacked |
 | Matter as a graph of regions that exchange | **Have it in effect:** cells that give and take across faces. As free lists of links it would lose the even blocks a GPU likes |
-| Neural network for the laws or the solve | **Rejected.** Of 76 papers that claim to beat usual methods for flows, [79% compared with weak ones](https://arxiv.org/html/2407.07218v1). It would also break exact accounts |
+| Neural network for the laws or the solve | **Put off until a measured bottleneck calls for it.** Of 76 papers that claim to beat usual methods for flows, [79% compared with weak ones](https://arxiv.org/html/2407.07218v1). Exact accounts need not break: it could guess what crosses a face, and the engine gives and takes the same amount |
 | Neural network to guess where to refine | Only if the cheap proofs of [17](17-when-a-form-suffices.md) prove too dear. They settle 71% of states already, for certain |
 
 - The strip lies along the grid, which flatters low rank.

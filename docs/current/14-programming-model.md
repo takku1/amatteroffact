@@ -163,7 +163,7 @@ It follows the audit's order. Steps 1 and 2 run beside the contact work, as neit
 |---|---|---|
 | 0 | Use these words in documents | – |
 | 1 | **Questions** beside `columns()`. *Done:* height, what is here, interfaces, state, limits that acted. *Open:* what it can bear, which needs [15](15-what-a-column-must-know.md) | Reads only; same bits |
-| 2 | **One meaning per number.** *Done:* `a` and `b` split into `lift_pa`, `fall`, `stiffen`, `glow`. *Done:* materials read from a file. *Open:* fixed fractions out of the shader into data | Same bits with today's numbers; step time within 2% |
+| 2 | **One meaning per number.** *Done:* `a` and `b` split into `lift_pa`, `fall`, `stiffen`, `glow`. *Done:* materials read from a file; most fixed fractions out of the shader. *Open:* the rest, below | Same bits with today's numbers; step time within 2% |
 | 3 | Porosity as data; any flow may pick up any loose grains | Old scenes the same where nothing new applies; new ones against measurements |
 | 4 | Species with one heat curve each; snow, ice and water become one | Heat exact; melting and freezing checked by hand |
 | 5 | Material apart from place in the stack | Renaming materials changes nothing; no energy added. A first try failed ([09](09-representations.md#named-materials-in-todays-engine)) |
@@ -172,14 +172,37 @@ It follows the audit's order. Steps 1 and 2 run beside the contact work, as neit
 
 ### Done: materials from a file
 
-`Materials::read` reads definitions, `Params::of` makes a world of them, and `World::named` gives answers their names.
+`Materials::read` reads definitions in TOML, `Params::of` makes a world of them, and `World::named` gives answers their names.
 
-- **Same bits:** the numbers that stood in the code came out of it unchanged; a test holds all of them.
 - **A new material without a line of code:** glass beads, friction 0.4, run out to 7.2 m where sand stops at 5.4 m. Swapping the names of sand and mud changes no bit.
-- **What a family cannot use is refused:** a melting point for mud, or friction together with viscosity. All faults are told at once.
-- **The numbers have no sources.** They were plausible values when they were written. `source` can now be given for each material.
+- **Each number can say where it comes from:** unit, measured, derived or assumed, source, give or take, and where it holds. `Materials::facts` tells it. "Measured" without a source is refused. **All numbers that came with the engine count as assumed.**
+- **Units are checked** and turned: 5 MPa is 5,000,000 Pa, and a density in Pa is refused.
+- **What a family cannot use is refused,** and nothing is filled in silently: what must be there and is not is a fault. All faults are told at once.
+- **Friction and viscosity together are refused** because this engine's layers cannot do both. Real matter can.
 
-**Still fixed in the code:** gaps of 0.4 and the share they hold back, where ice locks (0.4), melting at 1000 °C and the heat of the melt, the heat of water, the density of rock (taken from the melt), and others the [audit](reviews/2026-12-24-forced-list.md) lists. And six loose materials with one of each family, until step 5.
+**Moved out of the shader:** gaps in rubble and sand, heat capacity and melting point of the melt, where its viscosity was taken, where slush locks, friction of ice.
+
+**A fault found on the way: the engine made weight.** Rock that broke and grains that turned to rock changed by fixed ratios, right only for 1,800 and 1,600 kg/m³. With 1,500 and 1,473 it gained 0.5%. The ratios now follow from the densities; a test with three pairs keeps the weight to the last unit.
+
+**Not the same bits any more.** The same arithmetic with numbers from memory instead of constants is rounded differently. Checked against the version before:
+
+| | |
+|---|---|
+| Engine tests | All pass |
+| Scenes compared, of 73 | 48; the rest did not fit in the time |
+| Mass and heat off | 0 |
+| Verdict changed | 0 |
+| Same outcome, word for word | 43. The others: a lake 628.1 instead of 627.9 m³; a 4 t crate pushed 0.9 instead of 0.4 m; three as small or smaller, two of which match the [atlas](experiments/README.md) |
+| Time for a step | −2 to +2.5%, by scene; about 1% more |
+
+With the old numbers written back as constants, one scene without grains gave the old bits again. Same bits as before is a check against slips, **not a proof that the physics is right.**
+
+**Still fixed in the code:**
+
+- The tenth of the water that clings to grains, the pull of damp sand, how fast heat passes to air and water.
+- Heat of melting and boiling, so melt, water and snow must keep their densities. Others are refused.
+- Rock weighs what the melt weighs. Wet rubble is lifted as if it had the density of sand.
+- **Six loose materials, one of each family:** two sands cannot touch each other yet. That is step 5, and next.
 
 **The test for the whole aim:** add a material as a file of data. No line of engine code changes, and swapping two materials' names changes no result. It holds for materials within the families of laws there are. A truly new mechanism may need a new operator.
 

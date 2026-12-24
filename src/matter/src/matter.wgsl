@@ -24,7 +24,11 @@ const HOT = 0u; const WARM = 1u; const SILT = 2u; const SALT = 3u; const SOAK = 
 // How well rubble, sand, mud and snow are bonded, one byte each.
 const BOND = 8u;
 
-struct Material { rho: f32, mu: f32, yield_pa: f32, eta: f32, manning: f32, seep: f32, lift_pa: f32, fall: f32, bond_pa: f32, snap: f32, heal: f32, cement_pa: f32, stiffen: f32, glow: f32, spare: f32, spare2: f32 }
+struct Material { rho: f32, mu: f32, yield_pa: f32, eta: f32, manning: f32, seep: f32, lift_pa: f32, fall: f32, bond_pa: f32, snap: f32, heal: f32, cement_pa: f32, stiffen: f32, glow: f32,
+    // pores: share of loose ground that is gaps, and `solid` the rest; `pore` the same as a fraction in whole numbers.
+    // cracks and binds: so many units of rock weigh the same as so many of this. heat: J/kg K; solid_c, at_c: C.
+    // lock: share of ice at which slush stops flowing, `melt` the rest; slick: friction of ice.
+    pores: f32, solid: f32, pore: vec2<i32>, cracks: vec2<i32>, binds: vec2<i32>, heat: f32, solid_c: f32, at_c: f32, lock: f32, melt: f32, slick: f32 }
 struct Params {
     size: vec2<u32>, dx: f32, dt: f32,
     g: f32, air_c: f32, sun_w: f32, erode: f32,
@@ -374,10 +378,10 @@ fn drive(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: v
     var out = Faces();
     if inside(c + ex) {
         let t = near(c + ex, c);
-        let soggy = 0.4 * p.mats[WATER].rho * both_full(s, hs, t, held_at(c + ex));
+        let sat = both_full(s, hs, t, held_at(c + ex));
         var above = (stood(t) - stood(s)) / UNIT; let both = pairs(s, t); var zs = top(s); var zt = top(t);
         for (var i = 0u; i < N; i++) {
-            let k = N - 1u - i; let rho = p.mats[k].rho + select(0.0, soggy, k < MUD);
+            let k = N - 1u - i; let rho = p.mats[k].rho + select(0.0, p.mats[k].pores * p.mats[WATER].rho * sat, k < MUD);
             zs -= s.h[k]; zt -= t.h[k];
             if s.h[k] + t.h[k] > 0 {
                 let m = meet(zs, s.h[k], zt, t.h[k]);
@@ -393,10 +397,10 @@ fn drive(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: v
     }
     if inside(c + ey) {
         let t = near(c + ey, c);
-        let soggy = 0.4 * p.mats[WATER].rho * both_full(s, hs, t, held_at(c + ey));
+        let sat = both_full(s, hs, t, held_at(c + ey));
         var above = (stood(t) - stood(s)) / UNIT; let both = pairs(s, t); var zs = top(s); var zt = top(t);
         for (var i = 0u; i < N; i++) {
-            let k = N - 1u - i; let rho = p.mats[k].rho + select(0.0, soggy, k < MUD);
+            let k = N - 1u - i; let rho = p.mats[k].rho + select(0.0, p.mats[k].pores * p.mats[WATER].rho * sat, k < MUD);
             zs -= s.h[k]; zt -= t.h[k];
             if s.h[k] + t.h[k] > 0 {
                 let m = meet(zs, s.h[k], zt, t.h[k]);
@@ -413,10 +417,16 @@ fn drive(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: v
     put_star(c, out);
 }
 
-fn lava_c(h: i32, hot: i32) -> f32 { return SOLID_C + f32(hot) * 100.0 / max(p.mats[LAVA].rho * CP_LAVA * f32(h) * UNIT, 1e-3); }
+fn lava_c(h: i32, hot: i32) -> f32 { return p.mats[LAVA].solid_c + f32(hot) * 100.0 / max(p.mats[LAVA].rho * p.mats[LAVA].heat * f32(h) * UNIT, 1e-3); }
 
-/// Two fifths of loose ground is gaps, less whatever cement has filled. A tenth of the water clings and never drains.
-fn gaps(s: Cell, cement: i32) -> i32 { return max(2 * (s.h[RUBBLE] / 5 + s.h[SAND] / 5) - cement, 0); }
+/// The gaps in loose ground, less whatever cement has filled. A tenth of the water clings and never drains.
+fn gaps(s: Cell, cement: i32) -> i32 { return max(gap_in(RUBBLE, s.h[RUBBLE]) + gap_in(SAND, s.h[SAND]) - cement, 0); }
+fn gap_in(k: u32, h: i32) -> i32 { return p.mats[k].pore.x * (h / p.mats[k].pore.y); }
+/// Share of this ground that is gaps, and that is grain.
+fn porous(s: Cell) -> vec2<f32> {
+    let a = p.mats[SAND]; let b = p.mats[RUBBLE]; let part = f32(s.h[RUBBLE]) / f32(max(s.h[RUBBLE] + s.h[SAND], 1));
+    return vec2(a.pores + (b.pores - a.pores) * part, a.solid + (b.solid - a.solid) * part);
+}
 /// How full the draining gaps are, 0 to 1. They fill from the bottom.
 fn full(s: Cell, soak: i32, cement: i32) -> f32 {
     let cap = gaps(s, cement); let held = cap / 10;
@@ -428,9 +438,9 @@ fn both_full(s: Cell, a: array<i32, 9>, t: Cell, b: array<i32, 9>) -> f32 {
     return blend(full(s, a[SOAK], a[CEMENT]), s.h[RUBBLE] + s.h[SAND], full(t, b[SOAK], b[CEMENT]), t.h[RUBBLE] + t.h[SAND]);
 }
 /// Share of grain friction left when the gaps are this full: water adds weight and lifts the grains apart.
-fn wet_grip(f: f32) -> f32 {
-    let rho = p.mats[SAND].rho; let water = p.mats[WATER].rho;
-    return (rho - 0.6 * water * f) / (rho + 0.4 * water * f);
+fn wet_grip(k: u32, f: f32) -> f32 {
+    let m = p.mats[k]; let rho = p.mats[SAND].rho; let water = p.mats[WATER].rho;
+    return (rho - m.solid * water * f) / (rho + m.pores * water * f);
 }
 
 /// Rock taller than this above its neighbour's ground breaks, in units.
@@ -442,8 +452,8 @@ fn byte_of(k: u32) -> u32 { return select(k, 3u, k == SNOW) * 8u; }
 fn bond(q: i32, k: u32) -> f32 { return f32((bitcast<u32>(q) >> byte_of(k)) & 255u) / 255.0; }
 /// Heat below the melting point counts as frozen. One number gives both temperature and state.
 fn frozen(water: i32, warm: i32) -> f32 { return clamp(-f32(warm) / max(ICE * f32(water), 1.0), 0.0, 1.0); }
-/// Slush flows until its grains lock at two fifths frozen.
-fn lock(f: f32) -> f32 { return max(f - 0.4, 0.0) / 0.6; }
+/// Slush flows until its grains lock.
+fn lock(f: f32) -> f32 { return max(f - p.mats[WATER].lock, 0.0) / p.mats[WATER].melt; }
 
 /// Grains carry an uneven load instead of squeezing out from under it like a liquid. Rankine: the loaded side
 /// leans with only Ka of its weight, and the free side pushes back with up to Kp of its own. `step` is the
@@ -467,7 +477,7 @@ fn strength(k: u32, s: Cell, q: array<i32, 9>) -> f32 {
     var pa = p.mats[k].bond_pa * bond(q[BOND], k);
     if k < MUD && (q[SOAK] | q[CEMENT]) != 0 {
         let loose = f32(max(s.h[RUBBLE] + s.h[SAND], 1)); let cap = f32(gaps(s, q[CEMENT]));
-        pa += p.mats[k].cement_pa * min(f32(q[CEMENT]) / (0.4 * loose), 1.0) * bond(q[BOND], k);
+        pa += p.mats[k].cement_pa * min(f32(q[CEMENT]) / max(porous(s).x * loose, 1e-6), 1.0) * bond(q[BOND], k);
         pa += p.wet.x * min(f32(q[SOAK]) / max(0.1 * cap, 1.0), 1.0) * (1.0 - full(s, q[SOAK], q[CEMENT]));
     }
     return pa;
@@ -477,10 +487,10 @@ fn strength(k: u32, s: Cell, q: array<i32, 9>) -> f32 {
 fn stance_of(s: Cell, q: array<i32, 9>) -> vec2<i32> {
     return vec2(solid_top(s) + s.h[SNOW], select(s.h[WATER], -1, strength(WATER, s, q) > 0.0));
 }
-/// How much stiffer lava is than at 1150 C.
+/// How much stiffer lava is than where its viscosity was measured.
 fn stiff(a: Cell, ha: i32, b: Cell, hb: i32, u: f32) -> f32 {
     let t = select(lava_c(b.h[LAVA], hb), lava_c(a.h[LAVA], ha), u > 0.0);
-    return exp(clamp(p.mats[LAVA].stiffen * (1150.0 - t), -3.0, 14.0));
+    return exp(clamp(p.mats[LAVA].stiffen * (p.mats[LAVA].at_c - t), -3.0, 14.0));
 }
 
 // ---- contacts: how touching bodies slow and drag each other. See docs/current/05-contacts.md ----
@@ -636,7 +646,7 @@ fn contact(w: ptr<function, Walk>, k: u32, s: Cell, hs: array<i32, 9>, t: Cell, 
     let h = units * UNIT;
     var soften = 1.0; if k == LAVA { soften = stiff(s, hs[HOT], t, ht[HOT], v.x); }
     var wet = 1.0; var mass = q.rho * h;
-    if k < MUD { wet = wet_grip((*w).sat); mass += 0.4 * p.mats[WATER].rho * (*w).sat * h; }
+    if k < MUD { wet = wet_grip(k, (*w).sat); mass += p.mats[k].pores * p.mats[WATER].rho * (*w).sat * h; }
     let firm = q.yield_pa * sqrt(soften) + blend(strength(k, s, hs), s.h[k], strength(k, t, ht), t.h[k]);
     // The slip surface under a tall cut is as long as the cut is high, however fine the grid.
     let cut = min(abs(m.y - m.x) * UNIT, h);
@@ -744,9 +754,9 @@ fn afford(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: 
     for (var k = 0u; k < N; k++) {
         if out[k] < 0.5 * f32(s.h[k]) { r.spare |= 1u << k; }
         r.part[k] = min(1.0, f32(s.h[k]) * 0.999999 / max(out[k], 1e-6)); }
-    // Brittle failure: a face taller than its rock can hold sheds its excess, 2 rock to 3 rubble.
+    // Brittle failure: a face taller than its rock can hold sheds its excess, as rubble of the same weight.
     let over = drop - stands(s.kind);
-    let quick = i32(2.0 * p.dt / UNIT); r.crack = select(0, min(over, quick) / 2, over > 1);
+    let quick = i32(2.0 * p.dt / UNIT); r.crack = select(0, min(over, quick) / p.mats[RUBBLE].cracks.x, over > 1);
     if over > quick { limited(SHED, f32(over - quick)); }
     share[share_of(c)] = r;
 }
@@ -831,8 +841,8 @@ fn commit(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: 
         bonds |= u32(clamp(whole(b, i + 11u * k), 0, 255)) << byte_of(k);
     }
     q[BOND] = bitcast<i32>(bonds);
-    let crack = min(share[share_of(c)].crack, s.rock / 2);
-    if crack > 0 { s.rock -= 2 * crack; s.h[RUBBLE] += 3 * crack; book(CRACKED, u32(crack)); busy = true; }
+    let crack = min(share[share_of(c)].crack, s.rock / p.mats[RUBBLE].cracks.x);
+    if crack > 0 { s.rock -= p.mats[RUBBLE].cracks.x * crack; s.h[RUBBLE] += p.mats[RUBBLE].cracks.y * crack; book(CRACKED, u32(crack)); busy = true; }
     // Moving water picks up sand; slow water drops it.
     if s.h[WATER] > FILM {
         let vw = vel_at(c - vec2(1, 0)); let vn = vel_at(c - vec2(0, 1));
@@ -959,9 +969,9 @@ fn press(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: v
             if k < N {
                 a.most = 1e30; if k >= MUD && k != SNOW && !ice { a.most = 3.0 * slab; }
                 h.mu = p.mats[k].mu; h.stick = p.mats[k].yield_pa + strength(k, s, q);
-                if k < MUD { h.mu *= wet_grip(full(s, q[SOAK], q[CEMENT])); }
+                if k < MUD { h.mu *= wet_grip(k, full(s, q[SOAK], q[CEMENT])); }
                 if p.mats[k].mu == 0.0 && !ice { h.liquid = p.mats[k].rho; h.thick = 3.0 * p.mats[k].eta / max(f32(s.h[k]) * UNIT, 1e-3); }
-                if ice { h.mu = 0.05; }
+                if ice { h.mu = p.mats[WATER].slick; }
                 // Only running tiles can be pushed along; the rest stands for the ground.
                 if tiles[tile_of(c)].stamp == awake.clock {
                     let e = c + vec2(1, 0); let d = c + vec2(0, 1); let unit = 0.5 * p.mats[k].rho * UNIT * p.dx * p.dx;
@@ -1107,8 +1117,8 @@ fn press(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: v
             if pa >= now.most { chip = max(chip, now.top - fall_to * p.dt - now.most / spring.x); }
         }
         if k == N && chip > 0.0 {
-            let d = min(i32(chip * a.area / (p.dx * p.dx) / UNIT) / 2, s.rock / 2);
-            if d > 0 { stock[rock_of(c)] -= 2 * d; stock[layer_of(c, RUBBLE)] += 3 * d; appears(c, RUBBLE); book(CRACKED, u32(d)); wake(c); }
+            let r = p.mats[RUBBLE].cracks; let d = min(i32(chip * a.area / (p.dx * p.dx) / UNIT) / r.x, s.rock / r.x);
+            if d > 0 { stock[rock_of(c)] -= r.x * d; stock[layer_of(c, RUBBLE)] += r.y * d; appears(c, RUBBLE); book(CRACKED, u32(d)); wake(c); }
         }
     }
     props[j].area = select(0.0, chip, k == N);
@@ -1129,7 +1139,7 @@ fn press(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: v
 
 // ---- slow changes: heat, drying, minerals, healing. One tile in SLOW per step ----
 
-const CP_LAVA = 1200.0; const CP_WATER = 4186.0; const SOLID_C = 1000.0;
+const CP_WATER = 4186.0;
 
 @compute @workgroup_size(16, 16)
 fn warm(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: vec3<u32>) {
@@ -1144,7 +1154,7 @@ fn warm(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: ve
         let temp = lava_c(s.h[LAVA], q[HOT]); let k = temp + 273.0; let a = p.air_c + 273.0;
         let covered = s.h[WATER] > FILM || s.h[SNOW] > FILM;
         let watts = select(p.mats[LAVA].glow * 5.67e-8 * (k * k * k * k - a * a * a * a), 1000.0 * temp, covered);
-        let melt = SOLID_C * p.mats[LAVA].rho * CP_LAVA * f32(s.h[LAVA]) * UNIT / 100.0;
+        let melt = p.mats[LAVA].solid_c * p.mats[LAVA].rho * p.mats[LAVA].heat * f32(s.h[LAVA]) * UNIT / 100.0;
         let d = clamp(whole(min(watts * dt / 100.0, 1e9), i), 0, min(q[HOT], 1000000000) + i32(min(melt, 1e9)));
         q[HOT] -= d;
         if s.h[SNOW] > FILM { q[THAW] += d; } else if s.h[WATER] > FILM { q[WARM] += d; } else { book(HEAT_OUT, u32(d)); }
@@ -1211,10 +1221,10 @@ fn warm(@builtin(workgroup_id) g: vec3<u32>, @builtin(local_invocation_id) l: ve
         }
         q[CEMENT] += grown;
     }
-    // Grains whose gaps are nine tenths cement are rock again: 27 sand or 24 rubble weigh the same as 16 rock.
-    if loose > 0 && f32(q[CEMENT]) > 0.36 * f32(loose) {
-        let a = s.h[RUBBLE] / 24; let b = s.h[SAND] / 27;
-        s.h[RUBBLE] -= 24 * a; s.h[SAND] -= 27 * b; s.rock += 16 * (a + b) + q[CEMENT]; q[CEMENT] = 0;
+    // Grains whose gaps are nine tenths cement are rock again, and as heavy as before.
+    if loose > 0 && f32(q[CEMENT]) > 0.9 * porous(s).x * f32(loose) {
+        let x = p.mats[RUBBLE].binds; let y = p.mats[SAND].binds; let a = s.h[RUBBLE] / x.y; let b = s.h[SAND] / y.y;
+        s.h[RUBBLE] -= x.y * a; s.h[SAND] -= y.y * b; s.rock += x.x * a + y.x * b + q[CEMENT]; q[CEMENT] = 0;
         s.h[WATER] += q[SOAK]; q[SALT] += q[BRINE]; q[SOAK] = 0; q[BRINE] = 0;
     }
     // Rest rebuilds bonds, each at its own rate.
@@ -1247,8 +1257,8 @@ fn wet_at(c: vec2<i32>, up: i32) -> Wet {
     // Mud and lava seal the ground. Open water presses on ground that is already full.
     let open = select(0, 1, s.h[WATER] > FILM && s.h[MUD] + s.h[LAVA] <= FILM && (loose == 0 || f > 0.98));
     // Cement narrows the gaps (Kozeny and Carman): flow goes as gaps cubed over solid squared.
-    let gap = 0.4 - min(f32(q[CEMENT]) / f32(max(loose, 1)), 0.4);
-    let ease = pow(gap / 0.4, 3.0) * pow(0.6 / (1.0 - gap), 2.0);
+    let n = porous(s); let gap = n.x - min(f32(q[CEMENT]) / f32(max(loose, 1)), n.x);
+    let ease = pow(gap / max(n.x, 1e-6), 3.0) * pow(n.y / (1.0 - gap), 2.0);
     if open == 1 { return Wet(s.rock, s.h[RUBBLE], s.h[SAND], s.h[WATER], q[SALT], s.h[WATER], s.rock + loose + s.h[WATER], 1, ease); }
     return Wet(s.rock, s.h[RUBBLE], s.h[SAND], q[SOAK], q[BRINE], max(q[SOAK] - gaps(s, q[CEMENT]) / 10, 0), s.rock + i32(f32(loose) * f), 0, ease);
 }
@@ -1332,10 +1342,10 @@ fn seat(c: vec2<i32>, gain: vec2<i32>, loss: vec2<i32>, open: bool, drink: bool)
 /// Open water is left to its note, but it still leans on what lies below it.
 fn stirs(s: Cell, hs: array<i32, 9>, t: Cell, ht: array<i32, 9>) -> bool {
     if s.rock - solid_top(t) > stands(s.kind) + 1 || t.rock - solid_top(s) > stands(t.kind) + 1 { return true; }
-    let soggy = 0.4 * p.mats[WATER].rho * both_full(s, hs, t, ht); let dt = p.dt * f32(SLOW); let fall = p.g * dt / p.dx * UNIT;
+    let sat = both_full(s, hs, t, ht); let dt = p.dt * f32(SLOW); let fall = p.g * dt / p.dx * UNIT;
     var above = (stood(t) - stood(s)) / UNIT; let both = pairs(s, t); var zs = top(s); var zt = top(t); var free = Speeds();
     for (var i = 0u; i < N; i++) {
-        let k = N - 1u - i; let rho = p.mats[k].rho + select(0.0, soggy, k < MUD);
+        let k = N - 1u - i; let rho = p.mats[k].rho + select(0.0, p.mats[k].pores * p.mats[WATER].rho * sat, k < MUD);
         zs -= s.h[k]; zt -= t.h[k];
         if s.h[k] + t.h[k] > 0 {
             let m = meet(zs, s.h[k], zt, t.h[k]);
@@ -1413,7 +1423,7 @@ fn edit(@builtin(global_invocation_id) id: vec3<u32>) {
     // No room: nothing is added, taken or booked.
     if awake.paused == 1u || atomicLoad(&awake.lacks) == 1u || !roomy(e) { book(REFUSED, 1u); return; }
     var s = stock_at(c); var q = held_at(c);
-    var hot = i32((e.hot_c - SOLID_C) * p.mats[LAVA].rho * CP_LAVA * f32(e.h[LAVA]) * UNIT / 100.0);
+    var hot = i32((e.hot_c - p.mats[LAVA].solid_c) * p.mats[LAVA].rho * p.mats[LAVA].heat * f32(e.h[LAVA]) * UNIT / 100.0);
     if e.h[LAVA] < 0 {
         hot = -q[HOT];
         if -e.h[LAVA] < s.h[LAVA] { hot = clamp(i32(f32(q[HOT]) * (f32(e.h[LAVA]) / f32(s.h[LAVA]))), -abs(q[HOT]), abs(q[HOT])); }

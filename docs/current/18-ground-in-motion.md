@@ -55,6 +55,26 @@ Triangles, four to a cell, in two dimensions, with small explicit steps and smal
 - **The glue under the strip did not matter here:** the load never pulled.
 - Sand that widens stores nearly all the work and loses almost none. That follows from the rule and is not how sand behaves. So the proofs in [16](16-slip-inside-ground.md), which use this rule, do not cover real sand strictly.
 
+## A cure that does not reach
+
+**Strength that grows with the speed of shearing makes the law sound on paper, but not at our sizes.** Growth of small waves in sand that yields, 1/s, with the friction law measured on [glass beads](https://arxiv.org/pdf/cond-mat/0612110), grains of 1 mm, 100 kPa ([rate.txt](../../research/motion/results/rate.txt)):
+
+| Length of the wave | 1 m | 0.1 m | 10 mm | 1 mm | 0.1 mm |
+|---|---|---|---|---|---|
+| No speed in the law | 71 | 713 | 7,130 | 71,300 | 713,000 |
+| With it | 71 | 672 | 4,140 | 7,290 | 7,980 |
+
+- Growth now has an upper bound, so the law is sound. But the bound acts below **0.4 mm, less than a grain.** Cells of 0.1 m would see no difference.
+- A speed term large enough to help there would be 300 times what was measured. That would be tuning.
+
+**Read in full:** [Barker, Schaeffer, Shearer and Gray 2017](https://arxiv.org/pdf/1610.05135). They join critical state with that friction law and prove the flow equations sound in two dimensions, for every density and speed.
+
+- They also state that plain friction without change of volume is unsound for every flow in two dimensions. **That is our law, and what we measured.**
+- **What it needs:** strength and widening both follow from pressure, density and speed, and are tied to each other by one equation. A made-up mix of the two is not covered.
+- **What it does not give:** the proof is for sand that flows. Give, rest, and loading again are left out. It is about small waves, not about cells that converge. And the speed term is the one from the table, so its width is as small.
+
+**So what sets the width of a shear band must be something else.** To be compared next: a law in which yielding spreads to its neighbours over some grains (nonlocal fluidity), and density that rises and falls with shear, so that sand stops widening.
+
 ## Which error is which
 
 | Error | Here |
@@ -67,9 +87,9 @@ Triangles, four to a cell, in two dimensions, with small explicit steps and smal
 
 ## Next
 
-1. **A sand law with a length or a time in it,** since the present one has neither: strength that grows with the speed of shearing, or a shear band some grains wide. And widening that ends as sand nears its critical state. Measured values and the papers first, no number set to make 230 come out.
+1. **A sand law with a length in it.** Speed alone does not reach (above). Compare nonlocal fluidity and critical state with density as a state, gradient plasticity and hypoplasticity after. Papers in full and measured values first, no number set to make 230 come out.
 2. **Contact that can let go,** then a moving load and digging.
 3. **Great strains:** cells cannot follow a slide. Points of matter ([09](09-representations.md)) on the same law, compared at equal accuracy.
 4. Then water in the ground, confinement, and three dimensions.
 
-Run: `py -3 ground.py mud 0.05 8` in `research/motion`; also `layer`, `sand`, `cut`, `why 0` to `why 11`, and `py -3 waves.py`. Up to 55 s each. [Output](../../research/motion/results).
+Run: `py -3 ground.py mud 0.05 8` in `research/motion`; also `layer`, `sand`, `cut`, `why 0` to `why 11`, `py -3 waves.py` and `py -3 rate.py`. Up to 55 s each. [Output](../../research/motion/results).
