@@ -61,6 +61,21 @@ Cycle: inspect → research → select → implement → test → investigate �
   volumetric state (or pressure must come from a constraint solve), not an
   unrelaxed history variable. This is the section F audit, now evidence-backed.
 
+## State-ownership audit outcome (this batch)
+
+- Ownership table (code-verified): LIQUID stress reads jv only (F dead but
+  evolved); GRANULAR/ELASTIC stress reads det(F) only (jv dead but evolved,
+  line 604 ungated). p2g force uses reference volume V0 with Kirchhoff
+  stress (consistent). fill() seeds F isotropic + jv=jt analytic (start
+  consistent); f1 then drifts off analytic equilibrium (f1-g behavior).
+- Gap |jv-det(F)| over 42527 liquid particles at f1 end: mean 1.7e-4, max
+  2.6e-3. NO live contradiction in the pool regime — both volumes fossilize
+  TOGETHER. Defect = missing relaxation (both owners frozen), not dual
+  ownership. Dead-state evolution is waste + confusion; gating deferred
+  (no physics change, f0 needs F updated).
+- Next: operator-compatibility diagnostic (D/G adjoint mismatch on live pool
+  state), then Augmented-MPM volumetric/deviatoric split.
+
 ## Next actionable
 
 1. Section B: localize f1-c residual by depth/region; damped-settle variant for true-equilibrium number; gate later.

@@ -1066,6 +1066,20 @@ fn f1() -> bool {
         println!("  residual by height quartile (0=bottom): [{:.2e}, {:.2e}, {:.2e}, {:.2e}] n={:?}",
             qmax[0], qmax[1], qmax[2], qmax[3], qn);
     }
+    // State-ownership audit: jv (divergence-evolved, LIVE for liquid stress)
+    // vs det(F) (affine-evolved, DEAD for liquids). Seeded equal (isotropic
+    // F, jv=jt); they diverge under shear by construction. The gap quantifies
+    // dead-F shear drift. A future unified volume owner must drive this to ~0.
+    {
+        let (mut ssum, mut smax, mut sn) = (0.0f64, 0.0f64, 0usize);
+        for p in sim.parts.iter() {
+            if p.phase != LIQUID_PH { continue; }
+            let d = (p.jv - det(p.f)).abs();
+            ssum += d; sn += 1; smax = smax.max(d);
+        }
+        println!("  volume-ownership gap |jv-detF|: mean {x:.3e}, max {y:.3e} over {sn} liquid particles",
+            x = ssum / sn.max(1) as f64, y = smax);
+    }
     println!("  projection: mean|div| before {:.3e} after {:.3e} over {} steps", sim.div0 / sim.ndiv as f64, sim.div1 / sim.ndiv as f64, sim.ndiv);
     if vmax > 0.15 { ok = false; }
     println!("f1 {}", if ok { "PASS" } else { "FAIL" });
