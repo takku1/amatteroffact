@@ -47,6 +47,14 @@ fn det(f: M3) -> f64 {
 const ELASTIC: u8 = 0;
 const GRANULAR: u8 = 1;
 const LIQUID: u8 = 2;
+// Track-B material state (doc 25 contract, first slice): PHASE is independent
+// of the constitutive MODEL. Water is not inherently liquid, sand grains are
+// not inherently a continuum — phase says what thermodynamic state the matter
+// occupies, model says which constitutive law evaluates it. J-selection
+// (liquid: divergence-evolved jv; solids: det F) dispatches on PHASE.
+const SOLID_PH: u8 = 0;
+const LIQUID_PH: u8 = 1;
+const GAS_PH: u8 = 2;
 
 #[derive(Clone)]
 struct Particle {
@@ -63,8 +71,12 @@ struct Particle {
     jv: f64,
     m: f64,
     v0: f64, // reference volume
-    model: u8,
-    // per-model params packed: elastic (E, nu, _), granular (friction, cohesion, _), liquid (bulk, visc, _)
+    model: u8, // constitutive law selector (NOT the material identity)
+    phase: u8, // thermodynamic phase: SOLID_PH/LIQUID_PH/GAS_PH (track B)
+    poro: f64, // microstructure: pore fraction (0 = dense continuum; sand ~0.6)
+    // per-model params packed: elastic (E, nu, _), granular (friction, _, _),
+    // liquid (bulk, visc, _). Granular cohesion now derives from porosity
+    // (track B), not from a packed slot.
     p0: f64,
     p1: f64,
 }
@@ -160,10 +172,13 @@ fn kirchhoff(p: &Particle) -> (M3, M3) {
             sn = sn.sqrt();
             // Yield: |dev| <= -alpha * tr + beta * cohesion (compression tr < 0 holds shear).
             let alpha = p.p1; // friction-like slope
-            // Numerical cohesion floor (0.02 alpha), NOT a measured material
-            // property: keeps the apex out of the singular cone tip. f4 must
-            // test the zero-cohesion limit explicitly; the dead p0 term is gone.
-            let y = -alpha * tr + 0.02 * alpha;
+            // Cohesion from MICROSTRUCTURE (track B), not a packed slot: linear
+            // placeholder map c = alpha * 0.05 * (1 - porosity). At default
+            // loose-sand porosity 0.6 this equals the old 0.02*alpha floor
+            // exactly (numbers unchanged, ownership moved). The map itself is
+            // uncalibrated: f4 must test the zero-cohesion (porosity -> 1)
+            // limit. Keeps the apex out of the singular cone tip meanwhile.
+            let y = -alpha * tr + alpha * 0.05 * (1.0 - p.poro);
             let mut f_new = p.f;
             if sn > y.max(0.0) && sn > 1e-12 {
                 // Radial return on deviatoric part; volume-preserving plastic slip.
@@ -310,7 +325,7 @@ fn ghost_fill(parts: &[Particle], grid: &mut Grid, body: &Body) {
         let dist = dot(d, d).sqrt();
         if dist < body.r || dist > body.r + h { continue; }
         let (tau, ff) = kirchhoff(p);
-        let jj = if p.model == LIQUID { p.jv.max(0.3) } else { det(ff).max(0.2) };
+        let jj = if p.phase == LIQUID_PH { p.jv.max(0.3) } else { det(ff).max(0.2) };
         let pr = -(tau[0] + tau[4] + tau[8]) / (3.0 * jj);
         n += 1; sp += pr;
         for a in 0..3 { sx[a] += p.x[a]; sxx[a] += p.x[a] * p.x[a]; sxp[a] += p.x[a] * pr; }
@@ -685,7 +700,7 @@ impl Sim {
             // Cauchy sigma = tau / J with the model's own volumetric state:
             // liquid J is the divergence-evolved jv (det F carries frozen
             // shear drift there), solids use det F.
-            let jj = if self.parts[i].model == LIQUID {
+            let jj = if self.parts[i].phase == LIQUID_PH {
                 self.parts[i].jv.max(0.3)
             } else {
                 det(ff).max(0.2)
@@ -746,6 +761,11 @@ fn fill(parts: &mut Vec<Particle>, cells: usize, lo: V3, hi: V3, model: u8, rho:
                 lo[2] + (k as f64 + 0.5) / ppc as f64 * dx],
             v: [0.0; 3], f: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0], c: [0.0; 9], jv: 1.0,
             m, v0, model, p0, p1,
+            // Track B: phase and microstructure derive from the model KIND here
+            // (fixture convenience); the engine never branches on model names,
+            // only on phase/microstructure/constitutive state.
+            phase: if model == LIQUID { LIQUID_PH } else { SOLID_PH },
+            poro: if model == GRANULAR { 0.6 } else { 0.0 },
         });
     }}}
 }
@@ -1093,6 +1113,59 @@ fn f3() -> bool {
     ok
 }
 
+/// f4: granular burial. Same stack as f2 (ghost stress + soft grid + full
+/// traction + stray filter), GRANULAR surroundings (Drucker-Prager, friction
+/// slope p1, cohesion from porosity via track B). A light sphere released
+/// above the sand must be SUPPORTED (bearing capacity); a heavy sphere
+/// released inside must PENETRATE and settle below the surface but above the
+/// floor. Emergence gates (direction + separation), not calibration: sand
+/// has no analytic draft, so the gate is that ONE law separates the two
+/// densities — the matter-generality proof for frictional matter.
+fn f4() -> bool {
+    let cells = 24usize;
+    let dx = 1.0 / cells as f64;
+    let mut ok = true;
+    let mut centers = [0.0f64; 2];
+    let mut speeds = [0.0f64; 2];
+    for (ii, rho_b) in [500.0, 3000.0].iter().enumerate() {
+        // Light rests onto the surface (drop 3 cm); heavy starts buried.
+        let y0 = if *rho_b < 1000.0 { 0.56 } else { 0.30 };
+        let mut sim = Sim {
+            parts: Vec::new(), grid: Grid::new(cells, dx), dt: 2e-4,
+            g: [0.0, -9.81, 0.0],
+            body: Body { x: [0.5, y0, 0.5], v: [0.0; 3], m: 1.0, r: 0.08, dynamic: true },
+            wall_acc: [0.0; 3], grav_acc: [0.0; 3], extra_acc: [0.0; 3], body_acc: [0.0; 3],
+        };
+        sim.body.m = rho_b * 4.0 / 3.0 * std::f64::consts::PI * 0.08f64.powi(3);
+        // Sand bed: rho 1600, shear stiffness 2e5 (mu = 1e5 >> lithostatic
+        // ~8 kPa: stiff grains), friction slope 0.5. No analytic seed (no
+        // lithostatic closed form under yield); uniform fill + damped hold.
+        let lo = 0.5 / cells as f64;
+        fill(&mut sim.parts, cells, [0.05, lo, 0.05], [0.95, 0.45, 0.95], GRANULAR, 1600.0, 2e5, 0.5, 2);
+        // Damped hold with the body fixed (f2/f3 procedure): the pack seats
+        // without seiche, but the cold fill still needs to settle.
+        sim.body.dynamic = false;
+        for _ in 0..3000 { sim.step(); for p in sim.parts.iter_mut() { p.v = mul(p.v, 0.98); } }
+        sim.body.dynamic = true;
+        println!("  traj (step height vy):");
+        for s in 0..15000 {
+            sim.step();
+            if s % 1500 == 0 { println!("  {s} {:.3} {:+.3}", sim.body.x[1], sim.body.v[1]); }
+        }
+        let c = sim.body.x[1];
+        let v = dot(sim.body.v, sim.body.v).sqrt();
+        println!("f4 rho={rho_b}: center {c:.3} m, speed {v:.3} m/s, surface {:.3} m", sim.surface());
+        centers[ii] = c; speeds[ii] = v;
+    }
+    // Gates: light supported at/above the sand surface (~0.45, embedment
+    // tolerance 3 cm); heavy buried below release (0.30) but off the floor
+    // (rest = 0.08); the two separated by a margin; both slow at the end.
+    if !(centers[0] > 0.42 && speeds[0] < 0.05) { ok = false; }
+    if !(centers[1] < 0.28 && centers[1] > 0.10 && speeds[1] < 0.05) { ok = false; }
+    if !(centers[0] - centers[1] > 0.08) { ok = false; }
+    println!("f4 {}", if ok { "PASS" } else { "FAIL" });
+    ok
+}
 /// Single interior particle, no gravity: everything must stay put to machine
 /// precision. Isolates transfer math from boundaries and forces.
 fn f0() -> bool {
@@ -1108,7 +1181,7 @@ fn f0() -> bool {
     sim.parts.push(Particle {
         x: [0.5, 0.5, 0.5], v: [0.1, -0.2, 0.05],
         f: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0], c: [0.0; 9], jv: 1.0,
-        m: 1000.0 * v0, v0, model: LIQUID, p0: bulk(), p1: 0.0,
+        m: 1000.0 * v0, v0, model: LIQUID, phase: LIQUID_PH, poro: 0.0, p0: bulk(), p1: 0.0,
     });
     for _ in 0..10 { sim.step(); }
     let p = &sim.parts[0];
@@ -1130,6 +1203,7 @@ fn main() {
     if which == "all" || which == "f1" { ok &= f1(); }
     if which == "all" || which == "f2" { ok &= f2(); }
     if which == "all" || which == "f3" { ok &= f3(); }
+    if which == "all" || which == "f4" { ok &= f4(); }
     if !ok { std::process::exit(1); }
 }
 

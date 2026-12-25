@@ -21,7 +21,7 @@ the justification doc 25 demands.
 | 1 | Hydrostatic equilibrium | engine dams/scenes | pressure linear in depth, quiescent |
 | 2 | Density buoyancy sweep | `floats_by_the_room_it_takes` | draft = displaced weight, any density |
 | 3 | Full/partial immersion + displacement | play3d twin-displacement | equal/opposite momentum, no teleport |
-| 4 | Granular penetration and burial | bearing curve, bog bench | load-position-depth law, no drill ratchet |
+| 4 | Granular penetration and burial | bearing curve, bog bench | f4 PASS: light rests on sand, heavy buries 0.30→0.264, separation 0.207, same contact stack, no new branches |
 | 5 | Elastic deformation | wgsparkl elasticity example | moduli sweep, energy return |
 | 6 | Plastic yield + cutting | wgsparkl elastic_cut | yield surface, CPIC discontinuity |
 | 7 | Viscous resistance | play3d drag law (k ≈ 65–80) | v² scaling from first principles |

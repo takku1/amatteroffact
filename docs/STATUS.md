@@ -70,6 +70,7 @@
 | 24 Dec 2026 | MatterBaby is a matter kernel, not a voxel/particle/planet engine; reuse patterns, migrate to nothing | Nexus/MPM top investigation, bricks 9, Rapier/Salva reference only, Bevy never the kernel; nothing cloned or benchmarked yet ([24](current/24-external-solvers-and-volumetric-architecture.md)) |
 | 24 Dec 2026 | Buoyancy emerges from contact pressure, never imposed; contacts are booked springs, never teleports | Volumetric bench f0–f3 green: penalty contact, exact ledgers, 2.7% wall-fold floor, no wall convergence without ghost nodes ([26](current/26-volumetric-first-contact.md)) |
 | 25 Dec 2026 | Contact is one static law (traction σ·n, pool-distributed reaction) + ghost-completed stencils + soft grid kinematics; drag, spring, prescription, ghost-mass retired | Bench f0/f1/f2/f3 green (f1 @32 needs 2× window; f2 floater emerging, sinker settled 0.264 with jacket-trace residual) ([26](current/26-volumetric-first-contact.md)) |
+| 25 Dec 2026 | Matter state separates from constitutive law: phase/microstructure are particle state, J dispatches on phase, cohesion derives from porosity | Bench f4 granular burial green first run (light rests on sand, heavy buries, separation 0.207, same stack, no new branches); f0/f1 unaffected ([26](current/26-volumetric-first-contact.md)) |
 
 ## Open problems
 

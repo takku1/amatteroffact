@@ -13,6 +13,7 @@ asked for, and every mechanism below names the production gate it implies.
 | f0 transfer round-trip | P2G/APIC/G2P math | velocity exact, \|F−I\| ≤ 2.78e−19 |
 | f1 hydrostatic, cells=24 | pressure linear in depth, quiescent | graded bins 2–5 within 30%, surface 0.44 cells, vmax 0.04 |
 | f2 buoyancy sweep | 500 kg/m³ rises, 1500 kg/m³ sinks | PASS (run F): floater 0.30→0.396 still rising to surface equilibrium; sinker 0.30→0.264 settled (jacket trace residual, item 15) |
+| f4 granular burial | light supported, heavy buried, same stack | PASS: light 0.56→0.471 on surface 0.390; heavy 0.30→0.264; separation 0.207; bounce artifact noted (item 17) |
 | f1 @32 | refinement convergence | PASS at 16000 steps after a mid-run breaking burst; settling time scales with resolution, error floor does not (item 11b) |
 | f3 drop + ledger, final stack | conservation + displacement | residual 2.82e−2, extra share 5.0e−3 (halo only — drag share deleted), 0.0029 vs 0.0021 m³ |
 | f3 drop + ledger | settled-window residual < 3.5%, displacement ±30% | residual 2.8e−2, displacement 0.0020 vs 0.0021 m³ |
@@ -140,6 +141,28 @@ directions with no drag law at all.
     long-run/stiff-EOS follow-up; the fixture gates direction, which holds.
     The T1 self-limit is cured for the moving body; the static sitter keeps
     a trace of it.
+
+16. **Track-B first slice: phase and microstructure are now particle state.**
+    `phase` (SOLID/LIQUID/GAS) and `poro` (pore fraction) ride on every
+    particle; `model` remains only the constitutive-law selector. J-selection
+    (liquid: jv; solids: det F) dispatches on PHASE in traction and ghost-fit
+    — the inversion the contract asks for, in miniature. Granular cohesion
+    derives from porosity (`c = alpha * 0.05 * (1 - poro)`), numerically
+    identical to the old floor at default loose-sand porosity 0.6 (ownership
+    moved, numbers didn't). The map is a linear placeholder: f4's sand
+    works, the zero-cohesion (poro -> 1) limit is still untested. GAS_PH is
+    declared vocabulary, no gas physics behind it.
+17. **f4 granular burial: PASS on first run, same stack, no new branches.**
+    Light sphere (500) dropped 3 cm onto sand (1600, friction 0.5) rests ON
+    the surface (0.56 -> 0.471 vs surface 0.390, bottom at datum); heavy
+    sphere (3000) released buried settles deeper (0.30 -> 0.264, off the
+    floor); separation 0.207. Bearing vs burial emerge from Drucker-Prager
+    + the run-F contact — traction integrated granular sigma, J came from
+    det F via the phase dispatch. Two artifacts noted: the light sphere
+    bounces (trial-elastic predictor, no plastic dissipation — the documented
+    no-hardening gap), and the loose fill compacts 0.45 -> 0.39 in the hold
+    (13%: jv-tracked densification, datum-consistent). Heavy parks with
+    vy ~ 0: bearing arch, the correct granular answer at this fidelity.
 
 ## Standing limitations (gated, not hidden)
 
