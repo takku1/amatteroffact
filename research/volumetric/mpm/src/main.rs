@@ -253,6 +253,14 @@ fn writeback(parts: &mut [Particle], grid: &Grid, wbsum: &mut [f64; 2], omega: f
         // Pa in 500 steps, numerical mode ~400 steps). omega<1 damps the
         // feedback; the fixed point (hydrostatic pp) is omega-independent.
         p.pp += omega * pp;
+        // Split-mode volumetric closure: jv DERIVES from pp (inverse Tait
+        // with the particle's own bulk modulus), it is not independently
+        // evolved. pp owns volume; jv is diagnostic consistency. This kills
+        // the jv-drift disease rigorously (omega=0.03: J hit 1.48 with pp
+        // low and nothing pulled back -- split pp has no tension restoring
+        // force on an independent jv). Expansion under tension (pp<0 -> jv>1)
+        // is physical; pp<=-p0 would break it openly (cavitation model then).
+        p.jv = p.p0 / (p.p0 + p.pp);
         // SIGNED sum (bias detector): a corrector with zero mean leaves pp
         // stationary; systematic drain/pump shows here, not in |.|.
         wbsum[0] += pp; wbsum[1] += 1.0;
@@ -285,10 +293,23 @@ fn pressure_project(grid: &mut Grid, dt: f64, iters: usize) -> (f64, f64, f64, V
     let mut s0 = 0.0f64; // signed-div accumulator: distinguishes net expansion
     let mut cnt = 0usize;
     let ci = |a: i32| a.clamp(0, n - 1);
+    // Mask-erosion experiment (MPM_ERODE=1): solve only where the 6-neighbor
+    // stencil is fully supported (all neighbors massive). Fringe nodes carry
+    // quadrature-noise div (surface sliver signed div +0.12 vs ~0 bulk) that
+    // the solve mistakes for physical divergence and writes into pp as tilt.
+    // Eroded nodes skip solve AND correction (same fluid[] mask everywhere);
+    // their pp still updates via write-back sampling. Opt-in; gate-untouched.
+    let erode = std::env::var("MPM_ERODE").ok().as_deref() == Some("1");
     for i in 0..n { for j in 0..n { for k in 0..n {
         let ii = ((i * nn as i32 + j) * nn as i32 + k) as usize;
         let nd = grid.nodes[ii];
         if nd.m <= 0.0 || nd.liq < 0.5 * nd.m { continue; }
+        if erode {
+            let ax = |a: i32, b: i32, c: i32| ((ci(a) * nn as i32 + ci(b)) * nn as i32 + ci(c)) as usize;
+            if grid.nodes[ax(i+1,j,k)].m <= 0.0 || grid.nodes[ax(i-1,j,k)].m <= 0.0
+            || grid.nodes[ax(i,j+1,k)].m <= 0.0 || grid.nodes[ax(i,j-1,k)].m <= 0.0
+            || grid.nodes[ax(i,j,k+1)].m <= 0.0 || grid.nodes[ax(i,j,k-1)].m <= 0.0 { continue; }
+        }
         let ax = |a: i32, b: i32, c: i32| ((ci(a) * nn as i32 + ci(b)) * nn as i32 + ci(c)) as usize;
         let d = (grid.nodes[ax(i + 1, j, k)].v[0] - grid.nodes[ax(i - 1, j, k)].v[0]
                + grid.nodes[ax(i, j + 1, k)].v[1] - grid.nodes[ax(i, j - 1, k)].v[1]
@@ -650,7 +671,10 @@ fn g2p(parts: &mut [Particle], grid: &Grid, dt: f64) {
         p.c = c;
         // Continuity update of the volumetric state (fluids): exact to first
         // order in bulk strain, shear-free by construction (uses tr(C) only).
-        p.jv *= 1.0 + dt * (c[0] + c[4] + c[8]);
+        // Split-mode liquids skip this: pp owns volume and jv derives from
+        // pp (closure above). Dual evolution would reintroduce the drift.
+        let split_j = std::env::var("MPM_SPLIT").ok().as_deref() == Some("1") && p.phase == LIQUID_PH;
+        if !split_j { p.jv *= 1.0 + dt * (c[0] + c[4] + c[8]); }
         p.x = add(p.x, mul(v, dt));
         // F = (I + dt * C) F
         let mut a = [0.0; 9];

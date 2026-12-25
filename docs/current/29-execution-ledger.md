@@ -132,6 +132,22 @@ Cycle: inspect → research → select → implement → test → investigate �
   directive D), not more damping. Ownership gap 0.06 reflects the churn
   (jv/detF disagree after violent motion) — settles when the pool settles.
 
+## Eroded-mask split: FIRST CONSTRAINT-PRESSURE f1 PASS (run O)
+
+- Hypothesis: fringe div (+0.12 surface sliver vs ~0 bulk) is quadrature
+  noise from one-sided support; the solve mistakes it for physics and tilts
+  pp. Fix: MPM_ERODE=1 solves only where the 6-stencil is fully supported.
+- Result: div source drops 10x (0.078 -> 0.025), signed div +1.1e-4 (~0).
+  Bins 77/83/84/90/90/77% (ALL within the 30% gate; bottom-bin artifact
+  shared with EOS baseline). vmax 0.049 (EOS 0.045), drift 0.31.
+  Residual mean 2.76 (EOS 1.07, same order), max 22 (EOS 25).
+  Write-back bias -0.47 Pa/step (negligible). f1 PASS.
+- Verdict: volumetric/deviatoric split VALIDATED with SIMPLE-update +
+  omega=0.1 + jv-from-pp closure + eroded mask. Standard practice (don't
+  solve noise), documented, opt-in. Residual 10% + fringe exclusion are
+  the remaining approximations: CG/staggered next for accuracy, then
+  f2-split (buoyancy) and f3-split (ledger) revalidation.
+
 ## Next actionable
 
 1. Section B: localize f1-c residual by depth/region; damped-settle variant for true-equilibrium number; gate later.
