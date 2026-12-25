@@ -68,8 +68,8 @@ the justification doc 25 demands.
 ## Prototype status
 
 24 Dec 2026: `research/volumetric/mpm` all green — f0 exact (2.78e-19);
-f1 bins 2–5 @24; f2 floater 0.30→0.42, sinker sinking; f3 ledger
-settled-window 2.8e−2 + displacement 5%. See doc 26.
+f0/f1/f3 green @24 (f1 also @32/16000); f2 RED with jacket mechanism (floater 0.346, sinker 0.281); f3 ledger
+settled-window 2.82e−2, extra share halo-only 5e−3, displacement 0.0029 vs 0.0021. Drag deleted. See doc 26.
 
 ## Retirement ledger
 
@@ -84,3 +84,8 @@ never silently, never as a second engine.
 - Max-y / upper-mean / absolute-0.5 datums → spikes and bias (26 §9–10).
 - Instant sampling → seiche aliasing ±30–50% (26 §8, §10).
 - Sticky walls → numerical Janssen support, worse at fine dx (26 §11).
+- Folded stencils → kinked gradients, pinned-force compression (26 §11b: ghosts).
+- Collider walls → particle penalty rang at stability limit, fountained mm-penetration into m/s kicks (26 §11b).
+- mcut-gated contact → skipped exactly the fringe-mass contact layer (26 §14, briefly tried).
+- Stokes/quadratic couple() drag → masked the transmission deficit, booked permanent non-physical share; ablation shows correct directions with no drag law (26 §14).
+- 1/dx wall-divergence claim → overturned: KE series shows transient + breaking burst + decay; 32 PASSES at 16000 steps; refinement scales settling time, not the floor (26 §11b).

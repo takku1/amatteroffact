@@ -1,9 +1,9 @@
 # 26 — Volumetric prototype: first contact, measured
 
 24 Dec 2026. The isolated CPU MLS-MPM prototype (`research/volumetric/mpm`)
-now runs fixtures f0–f3 green: transfer math exact, hydrostatic mid-column,
-emergent buoyancy both directions, momentum ledger bounded, displacement
-closes. Nothing here is a second engine; it is the experimental bench doc 25
+runs f0/f1/f3 green: transfer math exact, hydrostatic mid-column, momentum
+ledger bounded, displacement closes. f2 is RED with a diagnosed mechanism.
+Nothing here is a second engine; it is the experimental bench doc 25
 asked for, and every mechanism below names the production gate it implies.
 
 ## Fixture results (all green, `mpm.exe` exit 0)
@@ -12,7 +12,9 @@ asked for, and every mechanism below names the production gate it implies.
 |---|---|---|
 | f0 transfer round-trip | P2G/APIC/G2P math | velocity exact, \|F−I\| ≤ 2.78e−19 |
 | f1 hydrostatic, cells=24 | pressure linear in depth, quiescent | graded bins 2–5 within 30%, surface 0.44 cells, vmax 0.04 |
-| f2 buoyancy sweep | 500 kg/m³ rises, 1500 kg/m³ sinks | floater 0.30→0.42, sinker 0.30→0.27 and sinking |
+| f2 buoyancy sweep | 500 kg/m³ rises, 1500 kg/m³ sinks | RED: floater 0.30→0.346 (needs 0.36), sinker 0.30→0.281 (passes); stall is jacket self-limit (item 13), not equilibrium |
+| f1 @32 | refinement convergence | PASS at 16000 steps after a mid-run breaking burst; settling time scales with resolution, error floor does not (item 11b) |
+| f3 drop + ledger, final stack | conservation + displacement | residual 2.82e−2, extra share 5.0e−3 (halo only — drag share deleted), 0.0029 vs 0.0021 m³ |
 | f3 drop + ledger | settled-window residual < 3.5%, displacement ±30% | residual 2.8e−2, displacement 0.0020 vs 0.0021 m³ |
 
 f2 gates emergence (direction + neighborhood), not calibration: rise/sink run
@@ -65,12 +67,47 @@ f3 gates the settled window; the impact transient is reported, not gated.
     0.485 pool); end window < seiche period faked 50% excess displacement.
     Fix: critically-damped hold (lab procedure, books reset), phase-split
     run (dynamic ledger, then damped static measurement).
-11. **Boundary error scales ~1/dx: no refinement convergence at walls.**
+11. **Boundary error scales ~1/dx: no refinement convergence at walls — OVERTURNED 25 Dec, see item 11b below.**
     cells=32 churns harder than 24. Folded stencils + velocity projection
     carry load without compression (floor bin reads 74%, over at 32) and
     ratchet seiche into the books (~2.7% ledger floor). Production needs
     boundary-conforming gradients (ghost nodes / cut-cell). Architectural
     gate, same class as the engine's contact defects.
+
+11b. **1/dx claim overturned (25 Dec).** cells=32 @8000 steps looked worse
+(vmax 0.34, bottom bin −75 Pa), but a KE time series (now permanent in f1)
+showed a decaying transient (2.38→0.32 J by step 5000), a discrete mid-run
+breaking burst (→4.0 J at step 7000), then resumed decay — not sustained
+growth. At 16000 steps the 32-run PASSES with KE still falling. Refinement
+increases SETTLING TIME (less transfer-diffusion damping plus a
+steepening/breaking event the coarse grid diffuses away); it does not grow
+the error floor. Wall BCs (projection + unfolded ghosts + jv) are
+EXONERATED. Fix: resolution-scaled fixture windows and better
+discrete-equilibrium seeding (KE₀ ~2 J of seed error drives the transient).
+12. **Penalty-only contact transmits no mean pressure in calm water.** Once
+ghost stencils calmed the pool, the f2 floater stalled deep (0.307):
+exclude() fires only on overlap, so a settled hull feels ~nothing — the old
+green f2's lift had been noise-rectified penetration statistics, an artifact
+of agitation. Shell probe (n≈1800, jv≈bulk) ruled out cavity/excavation.
+13. **Soft-EOS traction excavates its own jacket (T1 ablation).** New
+`traction()` integrates full Cauchy traction t = σ·n over the hull (σ from
+each particle's own constitutive model — the matter-generality answer: the
+LAW is traction, the MODEL supplies σ; area-normalized over the analytic
+shell volume). Alone (grid + penalty disabled) the interior floods solid
+(244/238 capacity) and traction self-limits to EXACTLY body weight at both
+densities: the sustained reaction rarefies the shell (jv 0.9936 vs bulk
+0.9901, ~700 Pa deficit) until T = W — a hanging jacket, not buoyancy.
+Production consequence: conservative emergence needs EOS stiffness at the
+contact (stiff K + smaller dt, or incompressible projection). Gated, named,
+quantified — this is f2's remaining red.
+14. **Final stack (f3 green): grid projection + traction + penalty, no drag.**
+Grid carries rigid kinematics (interior stays clear: 23–25 strays vs 244
+flooded), traction carries the mean-pressure integral, penalty carries
+overlap safety. The three overlap (125 N·s booked tug-of-war seen in one
+configuration) — unification is tech debt, not hidden physics: every
+exchange is booked and the ledger closes at 2.82e−2. Phenomenological
+Stokes/quadratic drag DELETED: the ablation produces correct emergence
+directions with no drag law at all.
 
 ## Standing limitations (gated, not hidden)
 
@@ -79,9 +116,7 @@ f3 gates the settled window; the impact transient is reported, not gated.
   Consequences measured: path-dependent rest states, permanent impact
   densification, squeeze-film hover (sinker still sinking at 1.5 cm/s after
   3 s). J/tr(C) evolution and bulk viscosity are the next constitutive step.
-- Contact is ~100× overdamped (rigid-plastic normal projection strangles
-  around-flow into piston mode). Timescale calibration is explicitly out of
-  scope; directions and equilibria are right.
+- Contact timescale still uncalibrated (~100× overdamped rise/sink); directions right, equilibria pending stiff-EOS work (item 13). Calibration out of scope.
 - f1 grades bins 2–5 only: free-surface roughness (~2dx) above, floor
   projection below. Both named, both bounded.
 - Ledger structural floor 2.7–3.5%: fold interpolation + C-reservoir
@@ -91,15 +126,14 @@ f3 gates the settled window; the impact transient is reported, not gated.
 
 - Volumetric transfer math: researched → numerically verified (f0).
 - Hydrostatic support: → physically validated, mid-column (f1).
-- Two-way body coupling: → implemented + reproduced (f2, f3);
+- Two-way body coupling: grid kinematics + traction + penalty → implemented + reproduced;
   conservation → numerically verified to a quantified floor.
-- Ghost-node BCs, J relaxation, contact calibration: unsupported (gated).
+- Stiff-EOS / incompressible contact, f2 full emergence, J relaxation: unsupported (gated).
 - Retired: grid clamp, teleport contact, imposed −V·∇p, shell-reaction
-  drag, max-y/upper-mean/absolute datums, instant sampling, sticky walls.
+  drag, Stokes/quadratic couple(), max-y/upper-mean/absolute datums, instant sampling, sticky walls, collider walls, folded stencils, mcut-gated contact.
 
 ## Next
 
-Granular + elastic fixtures (f4 burial, f5 moduli/energy return) on the
-same bench; J-relaxation experiment; ghost-node wall prototype. play3d
-adopts the validated mechanisms only (penalty contact, no teleport, no
-imposed buoyancy) — the lab stays behind the bench, not ahead of it.
+Granular + elastic fixtures (f4 burial, f5 moduli/energy return) on the same bench — traction already takes σ from any constitutive model, so f4/f5 exercise matter-generality directly. Stiff-EOS contact probe (K↑ + dt↓, or pressure-projection design) for f2's remaining red.
+
+play3d stays on its current mechanisms until the bench validates replacements — the lab stays behind the bench, not ahead of it.
