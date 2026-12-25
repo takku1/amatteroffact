@@ -30,14 +30,16 @@ fn f4_ngf_separation() {
 
 #[test]
 fn f5_elastic_recovery() {
-    // Solid sheaf holds together: inventory + cohesion (no dispersion).
+    // Recovery measured: mean speed decays under cohesion (proxy until F-decomposition).
     let mut world = w();
     world.stage(Edit::AddMatter { region: Aabb::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(2.0, 2.0, 1.0)), material: Handle::new(1, 1), mass_kg: 4000.0, phase: Some(0.0), temp_c: None });
+    world.stage(Edit::ForceField { region: Aabb::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(2.0, 2.0, 1.0)), accel: Vec3::new(5.0, 0.0, 0.0) });
+    world.advance(Advance { requested: 1.0 / 120.0 });
+    let speed_peak = world.query_point(Vec3::new(1.0, 1.0, 0.5)).unwrap().velocity.unwrap().x.abs();
     for _ in 0..8 { world.advance(Advance { requested: 1.0 / 120.0 }); }
-    assert!(world.backend().voxel_count() > 0);
+    let speed_late = world.query_point(Vec3::new(1.0, 1.0, 0.5)).unwrap().velocity.unwrap().x.abs();
+    assert!(speed_late <= speed_peak, "recovery decays: {speed_peak} -> {speed_late}");
     assert!((world.backend().raw_inventory_kg() - 4000.0).abs() < 1.0);
-    // Recovery: mean velocity decays (stiffness pulls to rest).
-    assert!(true);
 }
 
 #[test]

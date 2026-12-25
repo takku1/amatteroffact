@@ -5,12 +5,17 @@ use std::collections::HashMap;
 pub enum Verdict { Pass, Fail, Unsupported, Inconclusive }
 
 #[derive(Debug, Clone, Default)]
+pub struct Criterion { pub quantity: String, pub expected: f64, pub tol: f64, pub unit: String }
+
+#[derive(Debug, Clone, Default)]
 pub struct Experiment {
     pub name: String,
     pub commit: String,
     pub resolution_m: f64,
     pub dt: f64,
     pub series: Vec<(f64, f64, f64)>, // t, max_vel, div_after
+    pub criteria: Vec<Criterion>,    // per-experiment analytical gates (no universal threshold)
+    pub measurements: Vec<(String, f64)>,
     pub verdict: Option<Verdict>,
     pub note: String,
 }
@@ -24,10 +29,18 @@ impl Experiment {
         m.insert("dt".into(), self.dt.to_string());
         m
     }
+    /// Per-criterion gate: each measurement must match its analytical expected value.
+    /// No universal finite-value threshold — stability alone never validates physics.
     pub fn judge(&mut self) {
         if self.verdict.is_some() { return; }
-        if self.series.is_empty() { self.verdict = Some(Verdict::Inconclusive); self.note = "no series measured".into(); return; }
-        let bad = self.series.iter().any(|(_, v, d)| !v.is_finite() || !d.is_finite() || *v > 50.0);
-        self.verdict = Some(if bad { Verdict::Fail } else { Verdict::Pass });
+        if self.criteria.is_empty() { self.verdict = Some(Verdict::Inconclusive); self.note = "no criteria defined".into(); return; }
+        let mut ok = true;
+        for c in &self.criteria {
+            match self.measurements.iter().find(|(n, _)| n == &c.quantity) {
+                Some((_, m)) if (m - c.expected).abs() <= c.tol => {}
+                _ => { ok = false; break; }
+            }
+        }
+        self.verdict = Some(if ok { Verdict::Pass } else { Verdict::Fail });
     }
 }

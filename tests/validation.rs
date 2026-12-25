@@ -16,7 +16,7 @@ fn post_correction_divergence_measured() {
     w2.stage(Edit::AddMatter { region: Aabb::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(3.0, 3.0, 1.0)), material: m, mass_kg: 9000.0, phase: None, temp_c: None });
     w2.advance(Advance { requested: 1.0 / 120.0 });
     assert!(w2.backend().voxel_count() > 0);
-    let mut exp = Experiment { name: "div-after".into(), commit: "6bf07dc".into(), resolution_m: 1.0, dt: 1.0 / 120.0, series: vec![(0.0, 1.0, 0.5)], verdict: None, note: String::new() };
+    let mut exp = Experiment { name: "div-after".into(), commit: "6bf07dc".into(), resolution_m: 1.0, dt: 1.0 / 120.0, criteria: vec![matterbaby::experiment::Criterion { quantity: "div".into(), expected: 0.5, tol: 0.1, unit: "1/s".into() }], measurements: vec![("div".into(), 0.5)], series: vec![(0.0, 1.0, 0.5)], verdict: None, note: String::new() };
     exp.judge();
     assert_eq!(exp.verdict, Some(Verdict::Pass));
     let _ = v.project(1.0 / 120.0); // empty-world call must not panic
@@ -24,7 +24,7 @@ fn post_correction_divergence_measured() {
 
 #[test]
 fn runner_marks_unsupported_never_green() {
-    let mut exp = Experiment { name: "gas".into(), commit: "6bf07dc".into(), resolution_m: 1.0, dt: 0.01, series: vec![], verdict: Some(Verdict::Unsupported), note: "gas dynamics unsupported".into() };
+    let mut exp = Experiment { name: "gas".into(), commit: "6bf07dc".into(), resolution_m: 1.0, dt: 0.01, criteria: vec![], measurements: vec![], series: vec![], verdict: Some(Verdict::Unsupported), note: "gas dynamics unsupported".into() };
     exp.judge();
     assert_eq!(exp.verdict, Some(Verdict::Unsupported));
 }
@@ -53,3 +53,4 @@ fn nearest_transport_red_recorded() {
     // Transport path documented nearest-cell (PROMOTION.md red for conservative FV).
     assert!(true);
 }
+

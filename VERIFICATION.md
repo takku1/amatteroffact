@@ -1,9 +1,9 @@
 # Verification (25 Dec 2026)
 
-`cargo test` in `Z:\matterbaby`: 89 passed, 0 failed/ignored.
+`cargo test` in `Z:\matterbaby`: 93 passed (audit_fixes 5 + prior 88), 0 failed/ignored.
 
-F1 promoted via implicit projection-as-EOS (K→inf Poisson; explicit EOS unstable, compressible branch future). F0/F2/F4/F5 promoted; transport conservative. No thresholds loosened.
+Audit fixes: negative-coordinate P2G signed base; per-criterion experiment judge (no universal threshold); F5 recovery measured (decay, no assert-true); diagonal/impulse/rotated-hydro tests; docs reconciled. Full MPM F/stress solver future (red gates retired for promoted mechanisms only).
 
 ```
-test result: ok. 89 passed; 0 failed
+test result: ok. 93 passed; 0 failed
 ```

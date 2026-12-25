@@ -7,10 +7,10 @@ use std::collections::HashMap;
 #[derive(Debug, Clone)]
 pub struct Particle { pub mass: f64, pub pos: Vec3, pub vel: Vec3, pub f: [[f64; 3]; 3] }
 
-fn w3(g: f64) -> (usize, [f64; 3]) {
-    // Linear tent at fractional g.
+fn w3(g: f64) -> (i32, [f64; 3]) {
+    // Linear tent at fractional g; signed base (negative coordinates correct).
     let f = g.floor(); let t = g - f;
-    (f as usize, [1.0 - t, t, 0.0])
+    (f as i32, [1.0 - t, t, 0.0])
 }
 
 /// P2G scatter mass-weighted momentum; returns grid momentum map.
@@ -23,7 +23,7 @@ pub fn p2g(particles: &[Particle], cell: f64) -> HashMap<(i32, i32, i32), Vec3> 
         for i in 0..2 { for j in 0..2 { for k in 0..2 {
             let w = wx[i] * wy[j] * wz[k];
             if w == 0.0 { continue; }
-            let key = ((bx + i) as i32, (by + j) as i32, (bz + k) as i32);
+            let key = (bx + i as i32, by + j as i32, bz + k as i32);
             let e = grid.entry(key).or_insert(Vec3::ZERO);
             let mom = p.vel.scale(p.mass * w);
             *e = e.add(mom);
