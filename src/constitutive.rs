@@ -13,3 +13,41 @@ pub fn mu_i(i: f64, phi1: f64, phi2: f64, i0: f64) -> f64 { phi1 + (phi2 - phi1)
 
 /// Neo-Hookean trace stress (small-strain proxy): tau = mu * tr + lambda*ln(J).
 pub fn stress_trace(j: f64, mu: f64, lam: f64) -> f64 { mu * (j - 1.0) + lam * j.ln().max(-4.0) }
+
+/// Rate-of-strain from velocity gradient (3x3): D = sym(grad v).
+pub fn rate_of_strain(grad: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
+    let mut d = [[0.0; 3]; 3];
+    for i in 0..3 { for j in 0..3 { d[i][j] = 0.5 * (grad[i][j] + grad[j][i]); } }
+    d
+}
+
+/// Viscous stress: sigma = 2*mu*D + lambda*tr(D)*I (Pa, mu/lambda in Pa·s).
+pub fn viscous_stress(mu: f64, lam: f64, d: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
+    let tr = d[0][0] + d[1][1] + d[2][2];
+    let mut s = [[0.0; 3]; 3];
+    for i in 0..3 { for j in 0..3 {
+        s[i][j] = 2.0 * mu * d[i][j] + if i == j { lam * tr } else { 0.0 };
+    } }
+    s
+}
+
+/// Divergence of stress field over neighborhood: div sigma in (Pa/m) -> accel via /rho.
+/// Central differences: d sig_i_j / dx_j summed over j=0..2.
+pub fn stress_divergence(sigma: std::collections::HashMap<(i32, i32, i32), [[f64; 3]; 3]>, cell: f64, rho: f64) -> std::collections::HashMap<(i32, i32, i32), [f64; 3]> {
+    let mut out = std::collections::HashMap::new();
+    let keys: Vec<(i32, i32, i32)> = sigma.keys().copied().collect();
+    for k in keys {
+        let s = sigma.get(&k).cloned().unwrap_or([[0.0; 3]; 3]);
+        let mut div = [0.0; 3];
+        for j in 0..3 {
+            let mut kp = k; let mut km = k;
+            match j { 0 => { kp.0 += 1; km.0 -= 1; } 1 => { kp.1 += 1; km.1 -= 1; } _ => { kp.2 += 1; km.2 -= 1; } }
+            let sp = sigma.get(&kp).cloned().unwrap_or(s);
+            let sm = sigma.get(&km).cloned().unwrap_or(s);
+            for i in 0..3 { div[i] += (sp[i][j] - sm[i][j]) / (2.0 * cell); }
+        }
+        let r = rho.max(1e-9);
+        out.insert(k, [div[0] / r, div[1] / r, div[2] / r]);
+    }
+    out
+}

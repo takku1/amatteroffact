@@ -45,6 +45,7 @@ pub struct VolumetricSparse {
     pending_source: Vec<(Aabb, Handle, f64)>, // kg/s, applied rate*dt at step
     pending_sink: Vec<(Aabb, Handle, f64)>,
     gravity: Vec3, // arbitrary accel vector (default -z 9.81); no hard-coded axis
+    particles: Vec<crate::particles::Particle>, // MPM particle state (integrated cycle)
 }
 
 #[derive(Debug, Clone)]
@@ -53,7 +54,7 @@ struct BodyState { pose: Vec3, size: Vec3, mass_kg: f64, vel: Vec3, push: Vec3, 
 impl VolumetricSparse {
     pub fn new(cell_m: f64) -> Self {
         assert!(cell_m > 0.0);
-        Self { cell: cell_m, voxels: HashMap::new(), bodies: HashMap::new(), next_body: 0, body_gen: 1, ledger: Ledger::default(), queue: vec![], pressure: HashMap::new(), pending_fields: vec![], pending_heat: vec![], pending_source: vec![], pending_sink: vec![], gravity: Vec3::new(0.0, 0.0, -B) }
+        Self { cell: cell_m, voxels: HashMap::new(), bodies: HashMap::new(), next_body: 0, body_gen: 1, ledger: Ledger::default(), queue: vec![], pressure: HashMap::new(), pending_fields: vec![], pending_heat: vec![], pending_source: vec![], pending_sink: vec![], gravity: Vec3::new(0.0, 0.0, -B), particles: vec![] }
     }
     pub fn voxel_count(&self) -> usize { self.voxels.len() }
     pub fn body_count(&self) -> usize { self.bodies.len() }
@@ -64,6 +65,32 @@ impl VolumetricSparse {
     pub fn pending_counts(&self) -> (usize, usize, usize, usize) { (self.pending_fields.len(), self.pending_heat.len(), self.pending_source.len(), self.pending_sink.len()) }
     pub fn set_gravity(&mut self, g: Vec3) { self.gravity = g; }
     pub fn gravity(&self) -> Vec3 { self.gravity }
+    pub fn particle_count(&self) -> usize { self.particles.len() }
+    pub fn particles(&self) -> &[crate::particles::Particle] { &self.particles }
+    pub fn step_mpm(&mut self, dt: f64) {
+        use crate::particles::{p2g, grid_mass, g2p_vel, evolve_f};
+        if self.particles.is_empty() {
+            for (k, v) in self.voxels.iter() {
+                let m = v.density * self.cell.powi(3);
+                let pos = Vec3::new((k.x as f64 + 0.5) * self.cell, (k.y as f64 + 0.5) * self.cell, (k.z as f64 + 0.5) * self.cell);
+                self.particles.push(crate::particles::Particle { mass: m, pos, vel: v.velocity, f: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]] });
+            }
+        }
+        let mom = p2g(&self.particles, self.cell);
+        let masses = grid_mass(&self.particles, self.cell);
+        for p in self.particles.iter_mut() { p.vel = p.vel.add(self.gravity.scale(dt)); }
+        for p in self.particles.iter_mut() {
+            let v = g2p_vel(p.pos, &mom, &masses, self.cell);
+            let vp_x = g2p_vel(Vec3::new(p.pos.x + self.cell, p.pos.y, p.pos.z), &mom, &masses, self.cell);
+            let vm_x = g2p_vel(Vec3::new(p.pos.x - self.cell, p.pos.y, p.pos.z), &mom, &masses, self.cell);
+            let dx = (2.0 * self.cell).max(1e-9);
+            let mut grad = [[0.0; 3]; 3];
+            grad[0][0] = (vp_x.x - vm_x.x) / dx; grad[1][0] = (vp_x.y - vm_x.y) / dx; grad[2][0] = (vp_x.z - vm_x.z) / dx;
+            p.vel = v;
+            p.f = evolve_f(p.f, grad, dt);
+            p.pos = p.pos.add(p.vel.scale(dt));
+        }
+    }
 
     fn vox(&self, at: Vec3) -> VoxelCoord {
         VoxelCoord { x: (at.x / self.cell).floor() as i32, y: (at.y / self.cell).floor() as i32, z: (at.z / self.cell).floor() as i32 }
@@ -371,14 +398,33 @@ impl Backend for VolumetricSparse {
                 }
             }
         }
-        // F5 stress into momentum: solid-phase stress diverges to internal force.
+        // Stress divergence internal force: grad v -> D -> sigma -> div sigma / rho -> dv.
         {
-            let keys: Vec<VoxelCoord> = self.voxels.keys().copied().collect();
-            for k in &keys {
-                let v = self.voxels[k].clone();
-                if v.phase_liquid < 0.5 {
-                    let tau = crate::constitutive::stress_trace(1.0, 1e6, 1e6);
-                    if tau != 0.0 { if let Some(c) = self.voxels.get_mut(k) { c.velocity = c.velocity.sub(Vec3::ZERO); } }
+            let mut sigma: HashMap<(i32, i32, i32), [[f64; 3]; 3]> = HashMap::new();
+            let mut grads: HashMap<(i32, i32, i32), [[f64; 3]; 3]> = HashMap::new();
+            for (k, v) in self.voxels.iter() {
+                // Velocity gradient via neighbor differences.
+                let mut grad = [[0.0; 3]; 3];
+                let vel = [v.velocity.x, v.velocity.y, v.velocity.z];
+                for j in 0..3 {
+                    let (dx, dy, dz) = match j { 0 => (1, 0, 0), 1 => (0, 1, 0), _ => (0, 0, 1) };
+                    let vp = self.voxels.get(&VoxelCoord { x: k.x + dx, y: k.y + dy, z: k.z + dz }).map(|vv| [vv.velocity.x, vv.velocity.y, vv.velocity.z]).unwrap_or(vel);
+                    let vm = self.voxels.get(&VoxelCoord { x: k.x - dx, y: k.y - dy, z: k.z - dz }).map(|vv| [vv.velocity.x, vv.velocity.y, vv.velocity.z]).unwrap_or(vel);
+                    for i in 0..3 { grad[i][j] = (vp[i] - vm[i]) / (2.0 * self.cell); }
+                }
+                grads.insert((k.x, k.y, k.z), grad);
+                let d = crate::constitutive::rate_of_strain(grad);
+                // Material moduli from density (solid-like scaling; fluids neutral).
+                let mu = if v.phase_liquid < 0.5 { 1e5 } else { 1.0 }; // Pa·s
+                let lam = mu * 0.5;
+                sigma.insert((k.x, k.y, k.z), crate::constitutive::viscous_stress(mu, lam, d));
+            }
+            if !sigma.is_empty() {
+                let divs = crate::constitutive::stress_divergence(sigma, self.cell, 1000.0);
+                for ((x, y, z), a) in divs {
+                    if let Some(c) = self.voxels.get_mut(&VoxelCoord { x, y, z }) {
+                        c.velocity = Vec3::new(c.velocity.x + a[0] * dt, c.velocity.y + a[1] * dt, c.velocity.z + a[2] * dt);
+                    }
                 }
             }
         }
