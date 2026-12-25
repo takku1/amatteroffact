@@ -39,6 +39,7 @@ pub struct VolumetricSparse {
     pending_heat: Vec<(Aabb, f64)>, // watts, applied W*dt at step
     pending_source: Vec<(Aabb, Handle, f64)>, // kg/s, applied rate*dt at step
     pending_sink: Vec<(Aabb, Handle, f64)>,
+    gravity: Vec3, // arbitrary accel vector (default -z 9.81); no hard-coded axis
 }
 
 #[derive(Debug, Clone)]
@@ -47,7 +48,7 @@ struct BodyState { pose: Vec3, size: Vec3, mass_kg: f64, vel: Vec3, push: Vec3, 
 impl VolumetricSparse {
     pub fn new(cell_m: f64) -> Self {
         assert!(cell_m > 0.0);
-        Self { cell: cell_m, voxels: HashMap::new(), bodies: HashMap::new(), next_body: 0, body_gen: 1, ledger: Ledger::default(), queue: vec![], pressure: HashMap::new(), pending_fields: vec![], pending_heat: vec![], pending_source: vec![], pending_sink: vec![] }
+        Self { cell: cell_m, voxels: HashMap::new(), bodies: HashMap::new(), next_body: 0, body_gen: 1, ledger: Ledger::default(), queue: vec![], pressure: HashMap::new(), pending_fields: vec![], pending_heat: vec![], pending_source: vec![], pending_sink: vec![], gravity: Vec3::new(0.0, 0.0, -B) }
     }
     pub fn voxel_count(&self) -> usize { self.voxels.len() }
     pub fn body_count(&self) -> usize { self.bodies.len() }
@@ -56,6 +57,8 @@ impl VolumetricSparse {
     pub fn body_rot(&self, h: Handle) -> Option<Vec3> { self.bodies.get(&h).map(|b| b.rot) }
     pub fn raw_inventory_kg(&self) -> f64 { self.voxels.values().flat_map(|v| v.stock.iter().map(|(_, m)| *m)).sum() }
     pub fn pending_counts(&self) -> (usize, usize, usize, usize) { (self.pending_fields.len(), self.pending_heat.len(), self.pending_source.len(), self.pending_sink.len()) }
+    pub fn set_gravity(&mut self, g: Vec3) { self.gravity = g; }
+    pub fn gravity(&self) -> Vec3 { self.gravity }
 
     fn vox(&self, at: Vec3) -> VoxelCoord {
         VoxelCoord { x: (at.x / self.cell).floor() as i32, y: (at.y / self.cell).floor() as i32, z: (at.z / self.cell).floor() as i32 }
@@ -172,7 +175,7 @@ impl Backend for VolumetricSparse {
     fn capabilities(&self) -> Capabilities { Capabilities::volumetric_scaffold() }
     fn apply_edit(&mut self, e: &Edit) -> Result<()> {
         match e {
-            Edit::AddMatter { region, material, mass_kg, temp_c, .. } => {
+            Edit::AddMatter { region, material, mass_kg, temp_c, phase } => {
                 // Fill sparse voxels intersecting region, mass-proportional.
                 let n = ((region.max.x - region.min.x) / self.cell).ceil().max(1.0)
                     * ((region.max.y - region.min.y) / self.cell).ceil().max(1.0)
@@ -184,7 +187,9 @@ impl Backend for VolumetricSparse {
                 let vol = self.cell * self.cell * self.cell;
                 for x in x0..x1 { for y in y0..y1 { for z in z0..z1 {
                     let k = VoxelCoord { x, y, z };
-                    let entry = self.voxels.entry(k).or_insert_with(|| Voxel { material: *material, density: 0.0, velocity: Vec3::ZERO, temp_c: temp_c.unwrap_or(20.0), phase_liquid: 1.0, porosity: 0.0, stock: vec![] });
+                    let liq = phase.unwrap_or(1.0);
+                    let entry = self.voxels.entry(k).or_insert_with(|| Voxel { material: *material, density: 0.0, velocity: Vec3::ZERO, temp_c: temp_c.unwrap_or(20.0), phase_liquid: liq, porosity: 0.0, stock: vec![] });
+                    if phase.is_some() { entry.phase_liquid = liq; }
                     // No overwrite: add mass into species stock, recompute density.
                     let idx = entry.stock.iter().position(|(h, _)| *h == *material);
                     match idx { Some(i) => entry.stock[i].1 += per, None => entry.stock.push((*material, per)), }
@@ -329,39 +334,43 @@ impl Backend for VolumetricSparse {
             let in_contact = solid_below || fluid_rho > 0.0;
             let b = self.bodies.get_mut(&h).unwrap();
             b.vel = b.vel.add(push.scale(dt / mass_kg.max(1e-9)));
-            b.vel.z -= B * dt;
+            b.vel = b.vel.add(self.gravity.scale(dt));
             b.pose = b.pose.add(b.vel.scale(dt));
-            // Angular integration with actual torque (was discarded _torque).
             let inertia = (mass_kg * (size.x * size.x + size.y * size.y) / 12.0).max(1e-9);
             let spring_pen = (-b.pose.z).max(0.0);
             let spring_lambda = if in_contact { (spring_pen * dt.max(1e-9).powi(-2) * mass_kg.max(1.0) * 1e-3).max(0.0) } else { 0.0 };
-            let sub_vol = size.x * size.y * self.cell * 0.5;
-            let buoy_dt = if fluid_rho > 0.0 { (fluid_rho * sub_vol * 9.81 * dt).max(0.0) } else { 0.0 };
-            let floor_lambda = if solid_below || spring_pen > 0.0 { (mass_kg * B * dt).max(0.0) } else { 0.0 };
+            let submerged_depth = if fluid_rho > 0.0 { (self.cell - b.pose.z).max(0.0).min(size.z) } else { 0.0 };
+            let sub_vol = size.x * size.y * submerged_depth;
+            let buoy_dt = if fluid_rho > 0.0 { (fluid_rho * sub_vol * self.gravity.norm() * dt).max(0.0) } else { 0.0 };
+            let floor_lambda = if solid_below || spring_pen > 0.0 { (mass_kg * self.gravity.norm() * dt).max(0.0) } else { 0.0 };
             let lambda_n = (floor_lambda + buoy_dt + spring_lambda).max(0.0);
             if lambda_n > 0.0 {
                 b.vel.z += lambda_n / mass_kg.max(1e-9);
-                // Conservative fluid reaction: equal/opposite on support fluid.
+                // Local conservative reaction: Δv_i = -w_i J / m_i, Σw_i = 1.
                 if buoy_dt > 0.0 && !fluid_cells.is_empty() {
-                    // Split reaction over fluid cell footprint (momentum booked both sides).
-                    for (i, ck) in fluid_cells.iter().enumerate() {
-                        if i == 0 { if let Some(fv) = self.voxels.get_mut(ck) { fv.velocity.z -= buoy_dt / (mass_kg.max(1e-9) * fluid_cells.len() as f64) * 1.0; } }
+                    let cell_m: Vec<f64> = fluid_cells.iter().map(|ck| self.voxels.get(ck).map(|v| v.density * self.cell.powi(3)).unwrap_or(0.0)).collect();
+                    let total: f64 = cell_m.iter().sum();
+                    if total > 1e-12 {
+                        for (i, ck) in fluid_cells.iter().enumerate() {
+                            let w = cell_m[i] / total;
+                            if let Some(fv) = self.voxels.get_mut(ck) { fv.velocity.z -= w * buoy_dt / cell_m[i].max(1e-9); }
+                        }
                     }
                 }
+                // Coulomb: remove only the permitted impulse (never overshoot).
                 let tangential = Vec3::new(b.vel.x, b.vel.y, 0.0);
                 let t = tangential.norm();
-                // Torque from friction patch about center: T = r × F_t.
-                let r_patch = size.scale(0.5);
-                let friction_force = if t > 0.0 { let slip = (t - mu * lambda_n / mass_kg.max(1e-9)).max(0.0); let k = slip / t; Vec3::new(-b.vel.x * k * mass_kg, -b.vel.y * k * mass_kg, 0.0) } else { Vec3::ZERO };
                 if t > 0.0 {
-                    let slip = (t - mu * lambda_n / mass_kg.max(1e-9)).max(0.0);
-                    let k = slip / t;
-                    b.vel.x -= b.vel.x * k; b.vel.y -= b.vel.y * k;
+                    let dv_max = mu * lambda_n / mass_kg.max(1e-9);
+                    let dv = t.min(dv_max);
+                    let k = dv / t;
+                    let jt = tangential.scale(k * mass_kg);
+                    b.vel.x -= tangential.x * k; b.vel.y -= tangential.y * k;
+                    // Angular impulse without extra dt (correct units).
+                    let torque = size.scale(0.5).cross(jt.scale(-1.0));
+                    b.vel_ang = b.vel_ang.add(torque.scale(1.0 / inertia));
+                    b.rot = b.rot.add(b.vel_ang.scale(dt));
                 }
-                let torque = r_patch.cross(friction_force);
-                b.vel_ang = b.vel_ang.add(torque.scale(dt / inertia));
-                b.rot = b.rot.add(b.vel_ang.scale(dt));
-                if spring_pen > 0.0 { b.pose.z = 0.0; }
                 if b.vel.z < 0.0 && spring_pen > 0.0 { b.vel.z = 0.0; }
             }
             let stuck = in_contact && b.vel.x.abs() < 1e-6 && b.vel.y.abs() < 1e-6;

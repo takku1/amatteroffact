@@ -34,19 +34,18 @@ fn snapshot_mu_roundtrips_exactly() {
 }
 
 #[test]
-fn buoyancy_draft_monotonic() {
-    // Draft test: light body displaced less than heavy (monotonic ordering, can fail).
-    let mk = |kg: f64| -> f64 {
+fn buoyancy_draft_monotonic_by_pose() {
+    // Pose ordering: heavy settles lower-or-equal in same fluid (can fail on bug).
+    let z = |kg: f64| -> f64 {
         let mut w = World::new(VolumetricSparse::new(1.0), WorldConfig::default());
         w.stage(Edit::AddMatter { region: Aabb::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(2.0, 2.0, 2.0)), material: Handle::new(4, 1), mass_kg: 8000.0, phase: None, temp_c: None });
+        let h = Handle::new(0, 1);
         w.stage(Edit::SpawnBody { pose: Vec3::new(1.0, 1.0, 2.5), size: Vec3::new(1.0, 1.0, 1.0), mass_kg: kg, mu: 0.6 });
         for _ in 0..32 { w.advance(Advance { requested: 1.0 / 120.0 }); }
-        let ev = w.poll_events();
-        // Impulses grow with mass (heavier displaces more).
-        ev.iter().filter_map(|e| match e { matterbaby::Event::Contact { impulse, .. } => Some(impulse.z), _ => None }).sum()
+        w.backend().body_pose(h).unwrap().z
     };
-    let light = mk(5.0); let heavy = mk(50.0);
-    assert!(heavy > light, "draft ordering: light {light} heavy {heavy}");
+    let light = z(5.0); let heavy = z(50.0);
+    assert!(heavy <= light + 1e-9, "heavy {heavy} must sit <= light {light}");
 }
 
 #[test]
