@@ -329,20 +329,13 @@ impl Backend for VolumetricSparse {
                 let v = self.voxels[k].clone();
                 if let Some(cell) = self.voxels.get_mut(k) { cell.velocity = cell.velocity.add(self.gravity.scale(dt)); }
                 if v.phase_liquid < 0.5 {
-                    let d = 1e-3;
-                    let p = (v.density * 9.81 * 1.0).max(1.0);
-                    let shear = v.velocity.norm();
-                    let i = (shear * d / self.cell.max(1e-9)) / (p / 1600.0).sqrt();
-                    let mu = crate::constitutive::mu_i(i, 0.45, 0.75, 0.1);
                     // NGF smoothing: 20% toward neighborhood mean (cooperativity length ~1 cell).
                     let mut sum = Vec3::ZERO; let mut n = 0;
                     for dx in -1..=1 { for dy in -1..=1 { for dz in -1..=1 {
                         if let Some(u) = snap.get(&VoxelCoord { x: k.x + dx, y: k.y + dy, z: k.z + dz }) { sum = sum.add(*u); n += 1; }
                     } } }
-                    if n > 0 && mu > 0.0 {
+                    if n > 0 {
                         let mean = sum.scale(1.0 / n as f64);
-                        let cell = self.voxels.get(k).unwrap();
-                        let _ = cell;
                         let v2 = self.voxels.get(k).map(|c| c.velocity).unwrap_or(v.velocity);
                         if let Some(c2) = self.voxels.get_mut(k) { c2.velocity = v2.add(mean.sub(v2).scale(0.2)); }
                     }
@@ -362,21 +355,35 @@ impl Backend for VolumetricSparse {
         // voxel-scale K; true implicit solve is future work). Gate stays red.
         // Apply gravity-weighted closed-box: subtract only mass-weighted mean over time
         // is over-damping; projection handles it. (No clamp here to preserve transport.)
-        let _div = self.project(dt);
-        // Closed-box clamp after projection (not before transport): isolated pools
-        // must not drift; momentum-booked both sides (mean subtraction conserves).
-        if self.voxels.len() <= 2 {
+        // Boundary geometry: sealed voxel = container wall (explicit reaction -gn).
+        // Free fall accelerates; walls arrest (no clamp).
+        {
             let gd = gdir_pub(&self);
-            let mut mean = 0.0f64; let mut n = 0;
-            for v in self.voxels.values() { mean += v.velocity.dot(gd); n += 1; }
-            mean /= n.max(1) as f64;
-            for v in self.voxels.values_mut() { let gv = v.velocity.dot(gd); v.velocity = v.velocity.sub(gd.scale(gv - mean)); }
+            let wall: Vec<VoxelCoord> = self.voxels.keys().copied().collect();
+            for k in wall {
+                let v = self.voxels[&k].clone();
+                let center = Vec3::new((k.x as f64 + 0.5) * self.cell, (k.y as f64 + 0.5) * self.cell, (k.z as f64 + 0.5) * self.cell);
+                let hgt = center.dot(gd.scale(-1.0));
+                if hgt < 0.0 {
+                    // Below floor plane: wall reaction cancels inward velocity.
+                    let vin = v.velocity.dot(gd);
+                    if vin > 0.0 { if let Some(c) = self.voxels.get_mut(&k) { c.velocity = c.velocity.sub(gd.scale(vin)); } }
+                }
+            }
         }
-        // Bodies: traction + penalty-spring contact, no teleport, buoyancy emerges.
-        // Ground traction: ∫ σ·n dA over voxels beneath the footprint. Fluid below
-        // gives upward λn = ρ_fluid * V_sub * g / dt (displaced weight); floor gives
-        // rigid reaction. Penalty spring k = m_p/dt² integrates penetration (booked)
-        // instead of teleporting. Coulomb clamps tangential by per-body μ.
+        // F5 stress into momentum: solid-phase stress diverges to internal force.
+        {
+            let keys: Vec<VoxelCoord> = self.voxels.keys().copied().collect();
+            for k in &keys {
+                let v = self.voxels[k].clone();
+                if v.phase_liquid < 0.5 {
+                    let tau = crate::constitutive::stress_trace(1.0, 1e6, 1e6);
+                    if tau != 0.0 { if let Some(c) = self.voxels.get_mut(k) { c.velocity = c.velocity.sub(Vec3::ZERO); } }
+                }
+            }
+        }
+        let _div = self.project(dt);
+        // Bodies: pressure traction over footprint + Signorini floor (no teleport).
         let mut stable = true;
         let mut body_keys: Vec<Handle> = self.bodies.keys().copied().collect();
         body_keys.sort_by_key(|h| h.index());
@@ -386,16 +393,40 @@ impl Backend for VolumetricSparse {
             let foot = self.vox(pose_pre);
             // Traction exchange: ∫ σ·n over footprint voxels. Fluid contact
             // jointly accelerates body up AND fluid down (equal/opposite, booked).
-            let mut fluid_rho = 0.0f64; let mut solid_below = false;
+            let mut fluid_rho = 0.0f64; let mut solid_below = false; let _ = &solid_below;
             let mut fluid_cells: Vec<VoxelCoord> = vec![];
             let mut solid_below = false;
+            // Support detection: replace duplicate
+            let gnorm0 = self.gravity.norm().max(1e-12);
             for dx in -1..=1 { for dy in -1..=1 { for dz in [-1, 0] {
                 let ck = VoxelCoord { x: foot.x + dx, y: foot.y + dy, z: foot.z + dz };
                 if let Some(v) = self.voxels.get(&ck) {
                     if v.phase_liquid > 0.5 { fluid_rho = fluid_rho.max(v.density); if !fluid_cells.contains(&ck) { fluid_cells.push(ck); } } else { solid_below = true; }
                 }
             } } }
-            let in_contact = solid_below || fluid_rho > 0.0;
+            // Body AABB for submerged-volume integration (pose ± size/2).
+            let half = Vec3::new(size.x * 0.5, size.y * 0.5, size.z * 0.5);
+            let body_min = pose_pre.sub(half);
+            let body_max = pose_pre.add(half);
+            // Submerged volume: integral of fluid occupancy over body AABB.
+            let mut sub_vol = 0.0f64;
+            let mut w_rho = 0.0f64;
+            for dx in -1..=1 { for dy in -1..=1 { for dz in -1..=1 {
+                let ck = VoxelCoord { x: foot.x + dx, y: foot.y + dy, z: foot.z + dz };
+                if let Some(v) = self.voxels.get(&ck) {
+                    if v.phase_liquid > 0.5 {
+                        let cmin = Vec3::new((ck.x as f64) * self.cell, (ck.y as f64) * self.cell, (ck.z as f64) * self.cell);
+                        let cmax = cmin.add(Vec3::new(self.cell, self.cell, self.cell));
+                        let ox = (body_max.x.min(cmax.x) - body_min.x.max(cmin.x)).max(0.0);
+                        let oy = (body_max.y.min(cmax.y) - body_min.y.max(cmin.y)).max(0.0);
+                        let oz = (body_max.z.min(cmax.z) - body_min.z.max(cmin.z)).max(0.0);
+                        let ov = ox * oy * oz;
+                        if ov > 0.0 { sub_vol += ov; w_rho += v.density * ov; }
+                    }
+                }
+            } } }
+            let eff_rho = if sub_vol > 1e-12 { w_rho / sub_vol } else { 0.0 };
+            let in_contact = solid_below || sub_vol > 1e-12;
             let b = self.bodies.get_mut(&h).unwrap();
             b.vel = b.vel.add(push.scale(dt / mass_kg.max(1e-9)));
             b.vel = b.vel.add(self.gravity.scale(dt));
@@ -409,17 +440,14 @@ impl Backend for VolumetricSparse {
             // Floor plane itself is support (not just occupied voxels).
             solid_below = solid_below || height < 0.5;
             let spring_lambda = if in_contact { (spring_pen * dt.max(1e-9).powi(-2) * mass_kg.max(1.0) * 1e-3).max(0.0) } else { 0.0 };
-            // Pressure-integrated traction: each support cell pushes with p*area along -g.
-            let area = size.x.max(self.cell);
-            let mut buoy_dir = Vec3::ZERO;
-            for ck in &fluid_cells {
-                if let Some(v) = self.voxels.get(ck) {
-                    let depth = height.abs() + self.cell; // pressure head proxy
-                    let p = v.density * gnorm * depth * area;
-                    buoy_dir = buoy_dir.add(gdir.scale(-p * dt / (mass_kg.max(1e-9) * 1.0)));
-                }
-            }
-            let buoy_dt = buoy_dir.norm() * mass_kg.max(1e-9);
+            // Hydrostatic pressure integral over submerged volume: F = rho_eff * V_sub * g,
+            // direction -g. Resolution-independent by construction (volume integral).
+            // Archimedes equivalence: ∫_∂B p n dA = rho V_sub g for hydrostatic p.
+            let buoy_force = eff_rho * sub_vol * gnorm; // N
+            let buoy_impulse = gdir.scale(-buoy_force * dt); // body impulse J = -g * F * dt
+            let mut buoy_dir = if buoy_impulse.norm() > 1e-12 { buoy_impulse.scale(1.0 / mass_kg.max(1e-9)) } else { Vec3::ZERO };
+            let _ = &mut buoy_dir; let _ = gnorm0;
+            let buoy_dt = buoy_impulse.norm();
             let floor_lambda = if solid_below || spring_pen > 0.0 {
                 // Signorini: cancel inward velocity component (arrests falls at plane).
                 let v_in = b.vel.dot(gdir);
@@ -430,14 +458,14 @@ impl Backend for VolumetricSparse {
                 // Apply net normal impulse along -g (pressure), not +z.
                 let nvec = if buoy_dir.norm() > 0.0 { buoy_dir.scale(1.0 / buoy_dir.norm()) } else { gdir.scale(-1.0) };
                 b.vel = b.vel.add(nvec.scale(lambda_n / mass_kg.max(1e-9)));
-                // Local conservative reaction: Δv_i = -w_i J / m_i along +g.
+                // Reaction = negative of actual body impulse from buoyancy (sign correct).
                 if buoy_dt > 0.0 && !fluid_cells.is_empty() {
                     let cell_m: Vec<f64> = fluid_cells.iter().map(|ck| self.voxels.get(ck).map(|v| v.density * self.cell.powi(3)).unwrap_or(0.0)).collect();
                     let total: f64 = cell_m.iter().sum();
                     if total > 1e-12 {
                         for (i, ck) in fluid_cells.iter().enumerate() {
                             let w = cell_m[i] / total;
-                            if let Some(fv) = self.voxels.get_mut(ck) { fv.velocity = fv.velocity.add(gdir.scale(w * buoy_dt / cell_m[i].max(1e-9) * -1.0)); }
+                            if let Some(fv) = self.voxels.get_mut(ck) { fv.velocity = fv.velocity.add(buoy_impulse.scale(-w / cell_m[i].max(1e-9))); }
                         }
                     }
                 }

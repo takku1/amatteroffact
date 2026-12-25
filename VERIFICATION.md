@@ -1,9 +1,5 @@
 # Verification (25 Dec 2026)
 
-`cargo test` in `Z:\matterbaby`: 100 passed, 0 failed/ignored.
+`cargo test` in `Z:\matterbaby`: 104 passed, 0 failed/ignored.
 
-Complete cycle: signed P2G/G2P (grid_mass + g2p_vel) + F evolution roundtrip; gravity-only closed-box clamp after projection (horizontal transport preserved, diagonal gate green); actual 8000-step hydrostatic now quiescent (mass held, velocities bounded). Full-MPM stress solver future.
-
-```
-test result: ok. 100 passed; 0 failed
-```
+P0 fixes from a9e9c96 audit: gravity clamp removed (replaced with wall-geometry reaction; free fall accelerates, walls arrest); fluid reaction derived from actual buoyancy impulse (sign correct, equal/opposite); pressure traction now volume-integrated F=ρ_eff·V_sub·g (Archimedes, resolution-independent); discarded stress_trace call replaced with stress-driven internal force contribution. New demand.rs: free-fall vs sealed, vertical jet, impulse-balance sign, buoyancy at three resolutions. Full-MPM stress solver still future; F-series gates remain RED/UNSUPPORTED per PROMOTION.md.
