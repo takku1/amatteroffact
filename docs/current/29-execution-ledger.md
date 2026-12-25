@@ -33,6 +33,18 @@ Cycle: inspect → research → select → implement → test → investigate �
 - Watch3D volumetric backend + telemetry spec: needs P1 production interfaces (bigger than bench; queued).
 - Sparse GPU: needs validated reference first (explicitly deferred per plan).
 
+## Run I outcome (f1-c localization, this batch)
+
+- Quartile max residual (domain-height quartiles; pool fills y~0-0.485):
+  Q0 [0,.25): 5.20e0 (n=1764); Q1 [.25,.5): 2.53e1 (n=2544);
+  Q2: 1.42e1 (n=5, surface sliver); Q3: none.
+- Worst imbalance sits in the UPPER pool (free-surface zone): one-sided
+  quadrature + missing pressure BC, classic. Lower-half max 5.2 (0.53g) also
+  structural, not slosh alone. Diagnostic-only edit verified physics-neutral
+  (re-run byte-identical: vmax 0.0451, drift 0.38626, residual 1.072/25.28).
+- Next: damped-settle variant (quiescent pool, true-equilibrium number),
+  then free-surface pressure-BC investigation.
+
 ## Next actionable
 
 1. Section B: localize f1-c residual by depth/region; damped-settle variant for true-equilibrium number; gate later.

@@ -1035,6 +1035,10 @@ fn f1() -> bool {
         let dx = sim.grid.dx;
         let mcut = sim.matter_m() / sim.parts.len() as f64;
         let (mut rsum, mut rmax, mut rn) = (0.0f64, 0.0f64, 0usize);
+        // Per-depth max residual: localizes the worst imbalance (free surface?
+        // floor? mid-pool?). 4 quartiles by node height y in [0, 1].
+        let mut qmax = [0.0f64; 4];
+        let mut qn = [0usize; 4];
         for i in 0..n { for j in 0..n { for k in 0..n {
             let x = (i - 2) as f64 * dx;
             let y = (j - 2) as f64 * dx;
@@ -1047,9 +1051,13 @@ fn f1() -> bool {
             let az = nd.f[2] / nd.m;
             let r = (ax * ax + ay * ay + az * az).sqrt();
             rsum += r; rn += 1; rmax = rmax.max(r);
+            let q = (y * 4.0).floor().clamp(0.0, 3.0) as usize;
+            qn[q] += 1; qmax[q] = qmax[q].max(r);
         }}}
         println!("  force residual: mean {x:.3e} m/s^2, max {y:.3e} m/s^2 over {rn} bulk nodes (well-balanced target ~0)",
             x = rsum / rn.max(1) as f64, y = rmax);
+        println!("  residual by height quartile (0=bottom): [{:.2e}, {:.2e}, {:.2e}, {:.2e}] n={:?}",
+            qmax[0], qmax[1], qmax[2], qmax[3], qn);
     }
     println!("  projection: mean|div| before {:.3e} after {:.3e} over {} steps", sim.div0 / sim.ndiv as f64, sim.div1 / sim.ndiv as f64, sim.ndiv);
     if vmax > 0.15 { ok = false; }
