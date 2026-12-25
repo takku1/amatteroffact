@@ -9,7 +9,7 @@ fn w() -> World<VolumetricSparse> { World::new(VolumetricSparse::new(1.0), World
 
 #[test]
 fn negative_coord_p2g_correct() {
-    let ps = vec![Particle { mass: 1.0, pos: Vec3::new(-0.5, -0.5, -0.5), vel: Vec3::new(2.0, 0.0, 0.0), f: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]] }];
+    let ps = vec![Particle::new(1.0, Vec3::new(-0.5, -0.5, -0.5), Vec3::new(2.0, 0.0, 0.0))];
     let grid = p2g(&ps, 1.0);
     assert!(grid.contains_key(&(-1, -1, -1)));
     let g = total_momentum(&grid);

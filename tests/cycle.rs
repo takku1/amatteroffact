@@ -13,7 +13,8 @@ fn p2g_f_evolution_roundtrip() {
     let grad = [[0.1, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]];
     let f1 = evolve_f(f0, grad, 0.1);
     assert!((f1[0][0] - 1.01).abs() < 1e-12);
-    let ps = vec![Particle { mass: 1.0, pos: Vec3::new(0.5, 0.5, 0.5), vel: Vec3::new(1.0, 2.0, 3.0), f: f1 }];
+    let mut p1 = Particle::new(1.0, Vec3::new(0.5, 0.5, 0.5), Vec3::new(1.0, 2.0, 3.0)); p1.f = f1;
+    let ps = vec![p1];
     let grid = p2g(&ps, 1.0);
     let g = total_momentum(&grid);
     assert!((g.x - 1.0).abs() < 1e-9 && (g.y - 2.0).abs() < 1e-9 && (g.z - 3.0).abs() < 1e-9);

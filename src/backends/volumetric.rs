@@ -68,26 +68,64 @@ impl VolumetricSparse {
     pub fn particle_count(&self) -> usize { self.particles.len() }
     pub fn particles(&self) -> &[crate::particles::Particle] { &self.particles }
     pub fn step_mpm(&mut self, dt: f64) {
-        use crate::particles::{p2g, grid_mass, g2p_vel, evolve_f};
         if self.particles.is_empty() {
             for (k, v) in self.voxels.iter() {
                 let m = v.density * self.cell.powi(3);
                 let pos = Vec3::new((k.x as f64 + 0.5) * self.cell, (k.y as f64 + 0.5) * self.cell, (k.z as f64 + 0.5) * self.cell);
-                self.particles.push(crate::particles::Particle { mass: m, pos, vel: v.velocity, f: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]] });
+                self.particles.push(crate::particles::Particle::new(m, pos, v.velocity).with_mat(v.material.index()));
             }
         }
-        let mom = p2g(&self.particles, self.cell);
+        use crate::particles::{p2g, grid_mass, g2p_vel, evolve_f, weights_and_grads};
+        use crate::constitutive::{green_strain, sk_stress, cauchy_stress, return_mapping};
+        let mom0 = p2g(&self.particles, self.cell);
         let masses = grid_mass(&self.particles, self.cell);
         for p in self.particles.iter_mut() { p.vel = p.vel.add(self.gravity.scale(dt)); }
-        for p in self.particles.iter_mut() {
-            let v = g2p_vel(p.pos, &mom, &masses, self.cell);
-            let vp_x = g2p_vel(Vec3::new(p.pos.x + self.cell, p.pos.y, p.pos.z), &mom, &masses, self.cell);
-            let vm_x = g2p_vel(Vec3::new(p.pos.x - self.cell, p.pos.y, p.pos.z), &mom, &masses, self.cell);
+        let db = crate::materials::earth_db();
+        // Full 3D velocity gradient via G2P finite differences (all axes).
+        let grads: Vec<[[f64; 3]; 3]> = self.particles.iter().map(|p| {
             let dx = (2.0 * self.cell).max(1e-9);
-            let mut grad = [[0.0; 3]; 3];
-            grad[0][0] = (vp_x.x - vm_x.x) / dx; grad[1][0] = (vp_x.y - vm_x.y) / dx; grad[2][0] = (vp_x.z - vm_x.z) / dx;
+            let vpx = g2p_vel(Vec3::new(p.pos.x + self.cell, p.pos.y, p.pos.z), &mom0, &masses, self.cell);
+            let vmx = g2p_vel(Vec3::new(p.pos.x - self.cell, p.pos.y, p.pos.z), &mom0, &masses, self.cell);
+            let vpy = g2p_vel(Vec3::new(p.pos.x, p.pos.y + self.cell, p.pos.z), &mom0, &masses, self.cell);
+            let vmy = g2p_vel(Vec3::new(p.pos.x, p.pos.y - self.cell, p.pos.z), &mom0, &masses, self.cell);
+            let vpz = g2p_vel(Vec3::new(p.pos.x, p.pos.y, p.pos.z + self.cell), &mom0, &masses, self.cell);
+            let vmz = g2p_vel(Vec3::new(p.pos.x, p.pos.y, p.pos.z - self.cell), &mom0, &masses, self.cell);
+            let mut g = [[0.0; 3]; 3];
+            g[0][0] = (vpx.x - vmx.x) / dx; g[1][0] = (vpx.y - vmx.y) / dx; g[2][0] = (vpx.z - vmx.z) / dx;
+            g[0][1] = (vpy.x - vmy.x) / dx; g[1][1] = (vpy.y - vmy.y) / dx; g[2][1] = (vpy.z - vmy.z) / dx;
+            g[0][2] = (vpz.x - vmz.x) / dx; g[1][2] = (vpz.y - vmz.y) / dx; g[2][2] = (vpz.z - vmz.z) / dx;
+            g
+        }).collect();
+        // Evolve F, return-map to elastic strain, Cauchy stress, scatter internal force.
+        let mut mom = mom0.clone();
+        let mut new_ep = self.particles.iter().map(|p| p.ep).collect::<Vec<_>>();
+        for (i, (p, grad)) in self.particles.iter().zip(grads.iter()).enumerate() {
+            let f_new = evolve_f(p.f, *grad, dt);
+            let e = green_strain(f_new);
+            let fr = crate::materials::friction_for_index(&db, p.mat);
+            let mu = (fr * 1e6).max(1e3); let lam = mu * 0.5;
+            let y = crate::materials::yield_for_index(&db, p.mat).unwrap_or(0.0);
+            let (e_e, e_p2) = return_mapping(e, p.ep, mu, lam, y);
+            new_ep[i] = e_p2;
+            let s = sk_stress(e_e, mu, lam);
+            let sig = cauchy_stress(f_new, s);
+            // Standard MPM: f_i += -V_p * sigma_p · grad(w_ip); impulse = f_i * dt.
+            let v_p = self.cell.powi(3);
+            for (node, _w, gw) in weights_and_grads(p.pos, self.cell) {
+                let mut imp = [0.0; 3];
+                for a in 0..3 { for b in 0..3 { imp[a] += sig[a][b] * gw[b]; } }
+                let e = mom.entry(node).or_insert(Vec3::ZERO);
+                *e = Vec3::new(e.x - v_p * imp[0] * dt, e.y - v_p * imp[1] * dt, e.z - v_p * imp[2] * dt);
+            }
+        }
+        // G2P with stress-corrected grid momentum, then advect + commit F/Ep.
+        for (i, p) in self.particles.iter_mut().enumerate() {
+            let v = g2p_vel(p.pos, &mom, &masses, self.cell);
             p.vel = v;
-            p.f = evolve_f(p.f, grad, dt);
+        }
+        for (i, (p, grad)) in self.particles.iter_mut().zip(grads.iter()).enumerate() {
+            p.f = evolve_f(p.f, *grad, dt);
+            p.ep = new_ep[i];
             p.pos = p.pos.add(p.vel.scale(dt));
         }
     }
@@ -98,7 +136,7 @@ impl VolumetricSparse {
         for (k, v) in self.voxels.iter() {
             let m = v.density * self.cell.powi(3);
             let pos = Vec3::new((k.x as f64 + 0.5) * self.cell, (k.y as f64 + 0.5) * self.cell, (k.z as f64 + 0.5) * self.cell);
-            self.particles.push(crate::particles::Particle { mass: m, pos, vel: v.velocity, f: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]] });
+            self.particles.push(crate::particles::Particle::new(m, pos, v.velocity).with_mat(v.material.index()));
         }
     }
 

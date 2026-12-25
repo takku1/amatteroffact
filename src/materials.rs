@@ -127,6 +127,14 @@ impl MaterialDb {
 // ---- Legacy constants, preserved from earth.toml (verbatim structure) ----
 pub const ARRANGEMENT_BOTTOM_TO_TOP: &[&str] = &["rubble", "sand", "mud", "lava", "water", "snow"];
 
+/// Yield stress (Pa) for a material handle index; None if DB has no yield fact (elastic-only).
+pub fn yield_for_index(db: &MaterialDb, index: u32) -> Option<f64> {
+    if let Some(def) = db.defs.iter().find(|d| d.arrangement_index == Some(index as usize)) {
+        if let Some(s) = def.value("yield_stress") { return Some(s); }
+    }
+    None
+}
+
 /// Friction for a material handle index via arrangement_index; absent falls back to DB mean fact.
 pub fn friction_for_index(db: &MaterialDb, index: u32) -> f64 {
     if let Some(def) = db.defs.iter().find(|d| d.arrangement_index == Some(index as usize)) {

@@ -1,5 +1,5 @@
 # Verification (25 Dec 2026)
 
-`cargo test` in `Z:\matterbaby`: 113 passed, 0 failed/ignored (104 + 9 demand2).
+`cargo test` in `Z:\matterbaby`: 117 passed, 0 failed/ignored (113 + 4 constitutive gates).
 
-This cycle: real stress divergence term (grad v → D → σ → div σ/ρ → Δv, `constitutive.rs`); full MPM cycle through production backend (`step_mpm`: P2G → gravity → G2P → F evolve → advect, particles materialize from voxels); remaining diagnostics: U-tube communicating vessels, hydrostatic profile, affine reproduction, rigid-rotation angular momentum, uniform compression, simple shear, elastic cantilever, granular collapse, MPM via World API. Full-MPM constitutive stress solver still future; F-series gates RED/UNSUPPORTED per PROMOTION.md.
+This cycle: elastic constitutive stress from evolved F — SK stress, additive strain decomposition E=Ee+Ep, von Mises return mapping with material-derived moduli/yield — scattered as standard MPM internal forces in the production step (alongside viscous stress divergence). Measured gates: F2 draft trajectory + ordering, F4 cooperative drag, F5 compression/rebound, constitutive units (compression stress, return-map plastic accumulation). F2 GREEN-ISH; F4/F5 remain RED per PROMOTION.md (μ(I)+NGF law, multiplicative F-decomposition still missing).

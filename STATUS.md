@@ -4,7 +4,7 @@
 
 **Current Phase:** Rebuilt component v0.2.0 — host-independent contract + both backends live; volumetric scaffold under validation.
 
-**Active Focus:** Production volumetric MPM cycle integrated (P2G/stress/G2P/F/advection in Backend::step); next: F-decomposition, plastic history, certified traction integral, GPU.
+**Active Focus:** SK constitutive stress + return mapping in production MPM cycle; next: multiplicative F-decomposition, traction certification, GPU.
 
 **Architecture Summary:** Backend-independent host API over sparse-voxel volumetric backend (destination) with legacy column backend preserved as regression oracle. Composition-aware materials with per-property models, generational handles, buffered edits/polled events, point queries, separated host/integration time, versioned snapshots.
 

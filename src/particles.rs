@@ -5,12 +5,29 @@ use crate::foundation::Vec3;
 use std::collections::HashMap;
 
 #[derive(Debug, Clone)]
-pub struct Particle { pub mass: f64, pub pos: Vec3, pub vel: Vec3, pub f: [[f64; 3]; 3] }
+pub struct Particle { pub mass: f64, pub pos: Vec3, pub vel: Vec3, pub f: [[f64; 3]; 3], pub ep: [[f64; 3]; 3], pub mat: u32 }
+impl Particle { pub fn new(mass: f64, pos: Vec3, vel: Vec3) -> Self { Self { mass, pos, vel, f: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], ep: [[0.0; 3]; 3], mat: 0 } }
+    pub fn with_mat(mut self, mat: u32) -> Self { self.mat = mat; self } }
 
 fn w3(g: f64) -> (i32, [f64; 3]) {
     // Linear tent at fractional g; signed base (negative coordinates correct).
     let f = g.floor(); let t = g - f;
     (f as i32, [1.0 - t, t, 0.0])
+}
+
+/// Per-node weights and analytic gradients (1/h factors) for MPM internal forces.
+pub fn weights_and_grads(pos: Vec3, cell: f64) -> Vec<((i32, i32, i32), f64, [f64; 3])> {
+    let (bx, wx) = w3(pos.x / cell); let (by, wy) = w3(pos.y / cell); let (bz, wz) = w3(pos.z / cell);
+    // d w / d g: node 0 -> -1, node 1 -> +1 (tent derivative w.r.t. grid coordinate).
+    let gx = [-1.0, 1.0, 0.0]; let gy = [-1.0, 1.0, 0.0]; let gz = [-1.0, 1.0, 0.0];
+    let mut out = vec![];
+    for i in 0..2 { for j in 0..2 { for k in 0..2 {
+        let w = wx[i] * wy[j] * wz[k];
+        if w == 0.0 { continue; }
+        let grad = [gx[i] / cell * wy[j] * wz[k], wx[i] * gy[j] / cell * wz[k], wx[i] * wy[j] * gz[k] / cell];
+        out.push(((bx + i as i32, by + j as i32, bz + k as i32), w, grad));
+    } } }
+    out
 }
 
 /// P2G scatter mass-weighted momentum; returns grid momentum map.

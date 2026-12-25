@@ -34,7 +34,7 @@ fn affine_velocity_reproduction() {
     // APIC-relevant: constant velocity field must reproduce exactly via P2G/G2P.
     use matterbaby::particles::{Particle, p2g, grid_mass, g2p_vel};
     let v = Vec3::new(1.0, 2.0, 3.0);
-    let parts: Vec<Particle> = (0..8).map(|i| Particle { mass: 1.0, pos: Vec3::new(i as f64 * 0.3, 0.1 * i as f64, 0.2 * i as f64), vel: v, f: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]] }).collect();
+    let parts: Vec<Particle> = (0..8).map(|i| Particle::new(1.0, Vec3::new(i as f64 * 0.3, 0.1 * i as f64, 0.2 * i as f64), v)).collect();
     let mom = p2g(&parts, 1.0); let masses = grid_mass(&parts, 1.0);
     let rec = g2p_vel(parts[4].pos, &mom, &masses, 1.0);
     assert!((rec.x - v.x).abs() < 1e-9 && (rec.y - v.y).abs() < 1e-9 && (rec.z - v.z).abs() < 1e-9, "affine rec {rec:?}");
@@ -47,7 +47,7 @@ fn rigid_rotation_conserves_angular_momentum() {
     let mut parts = vec![];
     for i in 0..4 {
         let a = i as f64 * std::f64::consts::FRAC_PI_2;
-        parts.push(Particle { mass: 1.0, pos: Vec3::new(a.cos(), a.sin(), 0.0), vel: Vec3::new(-a.sin(), a.cos(), 0.0), f: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]] });
+        parts.push(Particle::new(1.0, Vec3::new(a.cos(), a.sin(), 0.0), Vec3::new(-a.sin(), a.cos(), 0.0)));
     }
     let mom = total_momentum(&p2g(&parts, 1.0));
     assert!(mom.norm() < 1e-9, "rotation total momentum ~0: {mom:?}");
