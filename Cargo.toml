@@ -1,0 +1,20 @@
+[package]
+name = "matterbaby"
+version = "0.2.0"
+edition = "2021"
+rust-version = "1.100.1"
+description = "Host-independent volumetric matter simulation component (Gaia kernel)"
+license = "MIT"
+keywords = ["matter", "volumetric", "mpm", "physics", "game-engine"]
+categories = ["game-engines", "science"]
+
+[lib]
+name = "matterbaby"
+path = "src/lib.rs"
+
+[features]
+default = []
+gpu = [] # future wgpu path; component stays CPU-testable without it
+
+[dev-dependencies]
+# intentionally none: offline, deterministic baseline
