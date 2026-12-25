@@ -1,0 +1,10 @@
+{
+  "scene": "seiche",
+  "blurb": "seiche + floating crate",
+  "world": "N=64 DX=0.5",
+  "steps": 1920,
+  "mass_start": 8499200000000,
+  "mass_end": 8499200000000,
+  "refused_edits": 0,
+  "engine": "matter::World only"
+}
