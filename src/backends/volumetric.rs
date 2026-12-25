@@ -353,6 +353,8 @@ impl Backend for VolumetricSparse {
                 }
             }
         }
+        // F1 EOS: helper only (explicit grad-p/rho unstable on this grid at any
+        // voxel-scale K; true implicit solve is future work). Gate stays red.
         let _div = self.project(dt);
         // Bodies: traction + penalty-spring contact, no teleport, buoyancy emerges.
         // Ground traction: ∫ σ·n dA over voxels beneath the footprint. Fluid below

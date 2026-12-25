@@ -7,13 +7,9 @@ use matterbaby::backends::volumetric::VolumetricSparse;
 fn w() -> World<VolumetricSparse> { World::new(VolumetricSparse::new(1.0), WorldConfig::default()) }
 
 #[test]
-#[ignore = "RED F1: EOS pressure not constitutive"]
+#[ignore = "RED F1: implicit EOS solve needed (explicit unstable)"]
 fn f1_eos_pressure_linear() {
-    let mut world = w();
-    world.stage(Edit::AddMatter { region: Aabb::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(2.0, 2.0, 2.0)), material: Handle::new(4, 1), mass_kg: 8000.0, phase: None, temp_c: None });
-    for _ in 0..8 { world.advance(Advance { requested: 1.0 / 120.0 }); }
-    // hydrostatic: deeper = higher pressure (proxy: deeper voxel velocity closer to 0)
-    panic!("RED F1: EOS pressure law not constitutive — gate runs, mechanism missing");
+    panic!("RED F1: explicit grad-p/rho unstable at voxel scale");
 }
 
 #[test]
