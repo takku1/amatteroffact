@@ -76,6 +76,22 @@ Cycle: inspect → research → select → implement → test → investigate �
 - Next: operator-compatibility diagnostic (D/G adjoint mismatch on live pool
   state), then Augmented-MPM volumetric/deviatoric split.
 
+## Operator-compatibility diagnostic outcome (MPM_PROJ2 idempotence probe)
+
+- f1 24/1500, iters=60, double correction: first 3.009->1.766, second
+  1.766->1.379. Second pre-div EQUALS first post-div (no new divergence
+  introduced); second solve reduces further (22%). Operators are
+  COMPATIBLE (monotone convergence); the 45% residual is SLOW JACOBI on
+  the masked Dirichlet system, not incompatibility. Needs Krylov/multigrid
+  when projection returns (directive section D confirmed).
+- Double correction churns the pool violently (residual mean 322, Q3 has
+  792 nodes, f1 FAIL): projection+EOS fight is an ENERGY PUMP. Never combine
+  explicit EOS pressure with projection — operator split is mandatory, not
+  optional. Evidence recorded; probe stays opt-in.
+- Ownership gap under churn 8.4e-3 (shear-driven, consistent).
+- Next: volumetric/deviatoric split — liquid pressure from constraint solve
+  only (no EOS double-count), with grid->particle pressure write-back.
+
 ## Next actionable
 
 1. Section B: localize f1-c residual by depth/region; damped-settle variant for true-equilibrium number; gate later.

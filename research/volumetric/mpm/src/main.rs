@@ -627,6 +627,7 @@ struct Sim {
     div0: f64, div1: f64, ndiv: usize, // P0-a projection telemetry: mean|div| before/after per step
     proj: usize, // P0-a: Jacobi sweeps per step (0 = skip; f0 isolates transfer)
     proj_acc: V3, // P0-a: booked projection-correction impulse (numerical, PLUS-signed like extra_acc)
+    ida: f64, idb: f64, idn: usize, // idempotence probe telemetry (MPM_PROJ2)
 }
 
 impl Sim {
@@ -675,6 +676,19 @@ impl Sim {
         let (d0, d1, pimp, pwimp) = pressure_project(&mut self.grid, self.dt, iters);
         self.proj_acc = add(self.proj_acc, pimp);
         self.wall_acc = add(self.wall_acc, pwimp);
+        // Idempotence probe (opt-in MPM_PROJ2=1): a second solve immediately
+        // after the first should find ~nothing to do if D and G are
+        // compatible (correction lies in D's null space). If the second
+        // pre-solve divergence e0 >> first post-solve d1, the correction
+        // itself reintroduces divergence: incompatible operators/BCs, not
+        // merely unconverged iterations. Experiment only (double correction);
+        // booked honestly like the first.
+        if std::env::var("MPM_PROJ2").ok().as_deref() == Some("1") {
+            let (e0, e1, qpimp, qpwimp) = pressure_project(&mut self.grid, self.dt, iters);
+            self.proj_acc = add(self.proj_acc, qpimp);
+            self.wall_acc = add(self.wall_acc, qpwimp);
+            self.ida += e0; self.idb += e1; self.idn += 1;
+        }
         self.div0 += d0; self.div1 += d1; self.ndiv += 1;
         g2p(&mut self.parts, &self.grid, self.dt);
         // Run (b) of the ownership ablation: traction back ON with ordered
@@ -921,7 +935,7 @@ fn f1() -> bool {
         parts: Vec::new(), grid: Grid::new(cells, dx), dt: 5e-4,
         g: [0.0, -9.81, 0.0],
         body: Body { x: [0.5, 2.0, 0.5], v: [0.0; 3], m: 1.0, r: 0.01, dynamic: false },
-        wall_acc: [0.0; 3], grav_acc: [0.0; 3], extra_acc: [0.0; 3], body_acc: [0.0; 3], div0: 0.0, div1: 0.0, ndiv: 0, proj: 0, proj_acc: [0.0; 3],
+        wall_acc: [0.0; 3], grav_acc: [0.0; 3], extra_acc: [0.0; 3], body_acc: [0.0; 3], div0: 0.0, div1: 0.0, ndiv: 0, proj: 0, proj_acc: [0.0; 3], ida: 0.0, idb: 0.0, idn: 0,
     };
     // Liquid: bulk 2e5 Pa, viscosity 2.0 Pa s (damps to rest fast; statics unaffected).
     // Seeded resting near the floor (box bottom half a cell up): the old 0.05 bottom gap made
@@ -1081,6 +1095,14 @@ fn f1() -> bool {
             x = ssum / sn.max(1) as f64, y = smax);
     }
     println!("  projection: mean|div| before {:.3e} after {:.3e} over {} steps", sim.div0 / sim.ndiv as f64, sim.div1 / sim.ndiv as f64, sim.ndiv);
+    // Idempotence verdict: second-solve pre-div e0 vs first-solve post-div.
+    // Compatible operators: e0 ~= d1 (nothing new introduced), e1 <= e0.
+    // Incompatible: e0 >> d1 (the correction creates divergence).
+    if sim.idn > 0 {
+        println!("  proj idempotence: first {:.3e}->{:.3e}, second {:.3e}->{:.3e} over {} steps",
+            sim.div0 / sim.ndiv as f64, sim.div1 / sim.ndiv as f64,
+            sim.ida / sim.idn as f64, sim.idb / sim.idn as f64, sim.idn);
+    }
     if vmax > 0.15 { ok = false; }
     println!("f1 {}", if ok { "PASS" } else { "FAIL" });
     ok
@@ -1099,7 +1121,7 @@ fn f2() -> bool {
             parts: Vec::new(), grid: Grid::new(cells, dx), dt: 2e-4,
             g: [0.0, -9.81, 0.0],
             body: Body { x: [0.5, 0.3, 0.5], v: [0.0; 3], m: 1.0, r: 0.08, dynamic: true },
-            wall_acc: [0.0; 3], grav_acc: [0.0; 3], extra_acc: [0.0; 3], body_acc: [0.0; 3], div0: 0.0, div1: 0.0, ndiv: 0, proj: 0, proj_acc: [0.0; 3],
+            wall_acc: [0.0; 3], grav_acc: [0.0; 3], extra_acc: [0.0; 3], body_acc: [0.0; 3], div0: 0.0, div1: 0.0, ndiv: 0, proj: 0, proj_acc: [0.0; 3], ida: 0.0, idb: 0.0, idn: 0,
         };
         sim.body.m = rho_b * 4.0 / 3.0 * std::f64::consts::PI * 0.08f64.powi(3);
         let lo = 0.5 / cells as f64;
@@ -1188,7 +1210,7 @@ fn f3() -> bool {
         parts: Vec::new(), grid: Grid::new(cells, dx), dt: 2e-4,
         g: [0.0, -9.81, 0.0],
         body: Body { x: [0.5, 0.65, 0.5], v: [0.0, 0.0, 0.0], m: 1.0, r: 0.08, dynamic: true },
-        wall_acc: [0.0; 3], grav_acc: [0.0; 3], extra_acc: [0.0; 3], body_acc: [0.0; 3], div0: 0.0, div1: 0.0, ndiv: 0, proj: 0, proj_acc: [0.0; 3],
+        wall_acc: [0.0; 3], grav_acc: [0.0; 3], extra_acc: [0.0; 3], body_acc: [0.0; 3], div0: 0.0, div1: 0.0, ndiv: 0, proj: 0, proj_acc: [0.0; 3], ida: 0.0, idb: 0.0, idn: 0,
     };
     sim.body.m = 2000.0 * 4.0 / 3.0 * std::f64::consts::PI * 0.08f64.powi(3);
     let lo = 0.5 / cells as f64;
@@ -1331,7 +1353,7 @@ fn f4() -> bool {
             parts: Vec::new(), grid: Grid::new(cells, dx), dt: 2e-4,
             g: [0.0, -9.81, 0.0],
             body: Body { x: [0.5, y0, 0.5], v: [0.0; 3], m: 1.0, r: 0.08, dynamic: true },
-            wall_acc: [0.0; 3], grav_acc: [0.0; 3], extra_acc: [0.0; 3], body_acc: [0.0; 3], div0: 0.0, div1: 0.0, ndiv: 0, proj: 0, proj_acc: [0.0; 3],
+            wall_acc: [0.0; 3], grav_acc: [0.0; 3], extra_acc: [0.0; 3], body_acc: [0.0; 3], div0: 0.0, div1: 0.0, ndiv: 0, proj: 0, proj_acc: [0.0; 3], ida: 0.0, idb: 0.0, idn: 0,
         };
         sim.body.m = rho_b * 4.0 / 3.0 * std::f64::consts::PI * 0.08f64.powi(3);
         // Sand bed: rho 1600, shear stiffness 2e5 (mu = 1e5 >> lithostatic
@@ -1381,7 +1403,7 @@ fn f5() -> bool {
             // Rigid body parked far away: f5 tests grid walls + the elastic
             // law only (ghost/exclude/traction all no-op out of range).
             body: Body { x: [0.5, 2.0, 0.5], v: [0.0; 3], m: 1.0, r: 0.01, dynamic: false },
-            wall_acc: [0.0; 3], grav_acc: [0.0; 3], extra_acc: [0.0; 3], body_acc: [0.0; 3], div0: 0.0, div1: 0.0, ndiv: 0, proj: 0, proj_acc: [0.0; 3],
+            wall_acc: [0.0; 3], grav_acc: [0.0; 3], extra_acc: [0.0; 3], body_acc: [0.0; 3], div0: 0.0, div1: 0.0, ndiv: 0, proj: 0, proj_acc: [0.0; 3], ida: 0.0, idb: 0.0, idn: 0,
         };
         // Soft ball r=0.08 at (0.5, 0.35, 0.5): carve a filled box to a sphere.
         fill(&mut sim.parts, cells, [0.42, 0.27, 0.42], [0.58, 0.43, 0.58], ELASTIC, 1000.0, *e, 0.3, 2);
@@ -1415,7 +1437,7 @@ fn f0() -> bool {
         parts: Vec::new(), grid: Grid::new(cells, dx), dt: 1e-4,
         g: [0.0, 0.0, 0.0],
         body: Body { x: [0.5, 5.0, 0.5], v: [0.0; 3], m: 1.0, r: 0.01, dynamic: false },
-        wall_acc: [0.0; 3], grav_acc: [0.0; 3], extra_acc: [0.0; 3], body_acc: [0.0; 3], div0: 0.0, div1: 0.0, ndiv: 0, proj: 0, proj_acc: [0.0; 3],
+        wall_acc: [0.0; 3], grav_acc: [0.0; 3], extra_acc: [0.0; 3], body_acc: [0.0; 3], div0: 0.0, div1: 0.0, ndiv: 0, proj: 0, proj_acc: [0.0; 3], ida: 0.0, idb: 0.0, idn: 0,
     };
     let v0 = dx * dx * dx;
     sim.parts.push(Particle {
@@ -1447,6 +1469,7 @@ fn main() {
     if which == "all" || which == "f5" { ok &= f5(); }
     if !ok { std::process::exit(1); }
 }
+
 
 
 
