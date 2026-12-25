@@ -69,7 +69,7 @@ the justification doc 25 demands.
 
 24 Dec 2026: `research/volumetric/mpm` all green — f0 exact (2.78e-19);
 f0/f1/f3 green @24 (f1 also @32/16000); f2 RED with jacket mechanism (floater 0.346, sinker 0.281); f3 ledger
-settled-window 2.82e−2, extra share halo-only 5e−3, displacement 0.0029 vs 0.0021. Drag deleted. See doc 26.
+settled-window 2.56e−2, extra share halo-only; displacement gates on baseline-corrected diff (quiet − pre = submerged, exact). f2 PASS (run F, sinker residual noted). See doc 26.
 
 ## Retirement ledger
 
@@ -82,6 +82,10 @@ never silently, never as a second engine.
 - Imposed −V·grad(p) buoyancy → double-counted the contact patch (26 §3).
 - Shell-reaction drag → co-moving jacket, ~100× overdamping (26 §5).
 - Max-y / upper-mean / absolute-0.5 datums → spikes and bias (26 §9–10).
+- Penalty spring → fought rigid prescription, ran pressure to NaN (26 §15, runs D/E).
+- Deviatoric-only traction → superseded by full traction + distributed reaction (26 §15, run F).
+- Full velocity prescription → explicit added-mass NaN at density ratio ~2 (26 §15, run D).
+- Ghost mass splat → slaved inertia pumps; stress-only completion kept (26 §15, run F).
 - Instant sampling → seiche aliasing ±30–50% (26 §8, §10).
 - Sticky walls → numerical Janssen support, worse at fine dx (26 §11).
 - Folded stencils → kinked gradients, pinned-force compression (26 §11b: ghosts).

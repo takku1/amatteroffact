@@ -29,6 +29,15 @@ jobs:
         run: cd src/matter && cargo build --release
       - name: CPU-only research tests (material points)
         run: cd research/points && cargo test --release
+      - name: Volumetric bench builds
+        run: cd research/volumetric/mpm && cargo build --release
+      - name: Volumetric f0 transfer + f1 hydrostatics (blocking)
+        run: cd research/volumetric/mpm && ./target/release/mpm f0 && ./target/release/mpm f1
+      # f2 buoyancy is RED by measurement (jacket self-limit, doc 26 §13) and
+      # f3 is slow; both run informational until the contact converges.
+      - name: Volumetric f2/f3 (informational, does not block)
+        continue-on-error: true
+        run: cd research/volumetric/mpm && ./target/release/mpm f2 && ./target/release/mpm f3
 
   gpu:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository

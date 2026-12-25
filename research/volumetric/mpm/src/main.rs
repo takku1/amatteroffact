@@ -160,7 +160,10 @@ fn kirchhoff(p: &Particle) -> (M3, M3) {
             sn = sn.sqrt();
             // Yield: |dev| <= -alpha * tr + beta * cohesion (compression tr < 0 holds shear).
             let alpha = p.p1; // friction-like slope
-            let y = -alpha * tr + p.p0 * 0.0 + 0.02 * alpha; // small cohesion floor
+            // Numerical cohesion floor (0.02 alpha), NOT a measured material
+            // property: keeps the apex out of the singular cone tip. f4 must
+            // test the zero-cohesion limit explicitly; the dead p0 term is gone.
+            let y = -alpha * tr + 0.02 * alpha;
             let mut f_new = p.f;
             if sn > y.max(0.0) && sn > 1e-12 {
                 // Radial return on deviatoric part; volume-preserving plastic slip.
@@ -177,6 +180,10 @@ fn kirchhoff(p: &Particle) -> (M3, M3) {
             // Weakly-compressible Newtonian liquid: p from the divergence-
             // evolved volumetric state (no shear memory), viscous stress
             // from the APIC velocity gradient C.
+            // Validity clamp: jv floors at 0.3. Beyond 3.3x compression the
+            // linear EOS is unphysical anyway; the clamp stops pressure blowup
+            // from collapsed weights, and any fixture hitting it is outside
+            // the validated regime. Reported, not hidden.
             let j = p.jv.max(0.3);
             let pres = p.p0 * (1.0 / j - 1.0); // p0 = bulk modulus; + in compression
             // Deviatoric strain rate from sym(C).
@@ -286,8 +293,12 @@ struct Body {
 /// counterparty, so its impulse is accumulated and returned for separate
 /// booking (see extra_acc): the ledger then verifies every physical
 /// exchange exactly, with the narrow-band cost reported on its own line.
-/// Ghost-fluid rigid completion (see Body doc): fictitious water-density
-/// lattice completing the hull stencils. Runs after p2g, before grid_update.
+/// Ghost-fluid STRESS completion (run F): fictitious pressure samples
+/// completing the hull force stencils. Runs after p2g, before grid_update.
+/// Stress ONLY — no fictitious mass (run D/E proved slaved inertia goes
+/// NaN via explicit added-mass feedback). Real water nodes near the hull
+/// thus see full-stencil forces; the body's static load travels through
+/// traction, whose reaction is pool-distributed (no local excavation).
 fn ghost_fill(parts: &[Particle], grid: &mut Grid, body: &Body) {
     let dx = grid.dx;
     let h = 2.0 * dx;
@@ -304,7 +315,9 @@ fn ghost_fill(parts: &[Particle], grid: &mut Grid, body: &Body) {
         n += 1; sp += pr;
         for a in 0..3 { sx[a] += p.x[a]; sxx[a] += p.x[a] * p.x[a]; sxp[a] += p.x[a] * pr; }
     }
-    if n < 8 { return; } // too little shell to fit; skip quietly
+    #[cfg(debug_assertions)]
+    if n < 8 { eprintln!("ghost_fill: shell too thin (n={n}), skipping"); }
+    if n < 8 { return; } // below-fit-threshold: no fill rather than a wild fit
     let nf = n as f64;
     let (mut gfit, mut xbar) = ([0.0; 3], [0.0; 3]);
     for a in 0..3 {
@@ -329,7 +342,6 @@ fn ghost_fill(parts: &[Particle], grid: &mut Grid, body: &Body) {
     if inside == 0 { return; }
     let ni = inside as f64;
     let v0k = 4.0 / 3.0 * std::f64::consts::PI * r * r * r / ni;
-    let mk = 1000.0 * v0k; // water-density fictitious mass (no history)
     for ix in 0..5 { for iy in 0..5 { for iz in 0..5 {
         let q = [(ix as f64 - 2.0) * 0.5 * r + body.x[0],
                  (iy as f64 - 2.0) * 0.5 * r + body.x[1],
@@ -358,17 +370,13 @@ fn ghost_fill(parts: &[Particle], grid: &mut Grid, body: &Body) {
             let gz = wx[i] * wy[j] * dwz[k];
             let ii = grid.idx(bx + i as i32 + GO, by + j as i32 + GO, bz + k as i32 + GO);
             let nd = &mut grid.nodes[ii];
-            nd.m += w * mk;
-            nd.v[0] += w * mk * body.v[0];
-            nd.v[1] += w * mk * body.v[1];
-            nd.v[2] += w * mk * body.v[2];
             nd.f[0] += v0k * pf * gx;
             nd.f[1] += v0k * pf * gy;
             nd.f[2] += v0k * pf * gz;
         }}}
     }}}
 }
-fn grid_update(grid: &mut Grid, dt: f64, g: V3, mcut: f64, body: &Body) -> (V3, V3) {
+fn grid_update(grid: &mut Grid, dt: f64, g: V3, mcut: f64) -> (V3, V3) {
     let n = grid.n as i32;
     let dx = grid.dx;
     let mut wimp = [0.0; 3];
@@ -377,26 +385,13 @@ fn grid_update(grid: &mut Grid, dt: f64, g: V3, mcut: f64, body: &Body) -> (V3, 
         let nd = &mut grid.nodes[ii];
         if nd.m <= 0.0 { continue; }
         let halo = nd.m < mcut;
-        // Physical coords up front: the rigid-interior test needs them.
-        let x = (i - 2) as f64 * dx;
-        let y = (j - 2) as f64 * dx;
-        let z = (k - 2) as f64 * dx;
-        // Rigid interior (ghost-fill): fictitious body mass must NOT feel
-        // grid gravity — its weight is the body's own, counted once in the
-        // body's equation. Pressure forces still act (that IS the contact).
-        let dbx = x - body.x[0];
-        let dby = y - body.x[1];
-        let dbz = z - body.x[2];
-        let in_body = dbx * dbx + dby * dby + dbz * dbz < body.r * body.r;
         // Halo nodes skip ONLY the f/m term (the shrapnel vector). Gravity
         // applies to every mass — the ledger books it for all matter.
         // Extrapolation below still overwrites halo velocity from neighbors.
+        // (Run F: no fictitious mass exists, so no interior gravity skip;
+        // ghost stress acts through f on real-mass nodes only.)
         nd.v = if halo {
             [nd.v[0] / nd.m + dt * g[0], nd.v[1] / nd.m + dt * g[1], nd.v[2] / nd.m + dt * g[2]]
-        } else if in_body {
-            [nd.v[0] / nd.m + dt * (nd.f[0] / nd.m),
-             nd.v[1] / nd.m + dt * (nd.f[1] / nd.m),
-             nd.v[2] / nd.m + dt * (nd.f[2] / nd.m)]
         } else {
             [nd.v[0] / nd.m + dt * (nd.f[0] / nd.m + g[0]),
              nd.v[1] / nd.m + dt * (nd.f[1] / nd.m + g[1]),
@@ -408,6 +403,9 @@ fn grid_update(grid: &mut Grid, dt: f64, g: V3, mcut: f64, body: &Body) -> (V3, 
         // prescribes boundary velocity. The bottom-bin pressure reads low
         // only while the pool is agitated (burst artifact); settled-state
         // bins verify against analytic. Collider formulations tried/retired.
+        let x = (i - 2) as f64 * dx;
+        let y = (j - 2) as f64 * dx;
+        let z = (k - 2) as f64 * dx;
         let lo = dx;
         let hi = 1.0 - dx;
         if (x <= lo && nd.v[0] < 0.0) || (x >= hi && nd.v[0] > 0.0) { wimp[0] += nd.m * nd.v[0]; nd.v[0] = 0.0; }
@@ -517,7 +515,11 @@ impl Sim {
         // Mass cutoff: mean particle mass. Bulk nodes hold ~ppc^3 times
         // this; halo fragments hold less and extrapolate instead.
         let mcut = self.matter_m() / self.parts.len() as f64;
-        let (wimp, extra) = grid_update(&mut self.grid, self.dt, self.g, mcut, &self.body);
+        // Ghost-fill BEFORE integration (review ordering fix): fictitious
+        // mass/momentum/stress must normalize and accelerate with the real
+        // grid, not land on already-computed velocities.
+        ghost_fill(&self.parts, &mut self.grid, &self.body);
+        let (wimp, extra) = grid_update(&mut self.grid, self.dt, self.g, mcut);
         self.wall_acc = add(self.wall_acc, wimp);
         self.extra_acc = add(self.extra_acc, extra);
         if self.body.dynamic {
@@ -543,14 +545,19 @@ impl Sim {
         }
         let pm: f64 = self.parts.iter().map(|p| p.m).sum();
         self.grav_acc = add(self.grav_acc, mul(self.g, pm * self.dt));
-        ghost_fill(&self.parts, &mut self.grid, &self.body);
         self.body_contact(mcut);
         g2p(&mut self.parts, &self.grid, self.dt);
+        // Run (b) of the ownership ablation: traction back ON with ordered
+        // ghost-fill. Run (a) booked only ~5 N per body: velocity projection
+        // cannot carry static pressure (it sees relative motion only).
+        // If (b) overshoots, traction double-counts the ghost-completed grid
+        // load; if it lands, the paths are complementary.
         self.traction();
         self.exclude();
     }
-    /// Grid-level immersed contact: the body is a moving free-slip boundary
-    /// in the grid solve (wgsparkl rigid_impulses precedent). Particle-level
+    /// Grid-level immersed contact: soft free-slip projection (inward normal
+    /// removed, booked). Kinematics only — it cannot carry static pressure
+    /// (runs A/D). Particle-level
     /// exclude() only fires on overlap, so calm water transmits NO mean
     /// pressure to the hull — the f2 floater stalled once the pool calmed,
     /// proving its earlier lift had been noise-rectified penetration
@@ -580,6 +587,11 @@ impl Sim {
             let d = sub(px, bx);
             let dist = dot(d, d).sqrt();
             if dist >= r || dist < 1e-12 { continue; }
+            // Soft projection (run F): remove inward-normal relative motion
+            // only. Run D/E proved full prescription + slaved inertia goes
+            // NaN via explicit added-mass feedback; run F carries no ghost
+            // mass, so there is nothing rigid to prescribe. Kinematics only;
+            // the static load travels through traction (distributed reaction).
             let nn = mul(d, 1.0 / dist);
             let vn = dot(sub(self.grid.nodes[ii].v, bv), nn);
             if vn < 0.0 {
@@ -593,8 +605,8 @@ impl Sim {
             self.body.v = add(self.body.v, mul(kick, 1.0 / bm));
         }
     }
-    /// Rigid contact: damped penalty + inelastic normal-velocity removal.
-    /// NO position teleport: teleporting overlapping particles to the surface
+    /// Stray filter: inelastic normal-velocity removal ONLY (run E; the spring
+    /// is deleted — it fought rigid prescription). NO position teleport:
     /// erased the very expansion motion that relieves shell compression,
     /// trapping impact compression permanently (path-dependent hover: the
     /// dropped sphere rested at 0.263, the gently released one at 0.169).
@@ -611,18 +623,14 @@ impl Sim {
             let dist = dot(d, d).sqrt();
             if dist >= self.body.r { continue; }
             let n = if dist < 1e-12 { [0.0, 1.0, 0.0] } else { mul(d, 1.0 / dist) };
-            // Damped penalty: F = k*pen - c*vn along +n (no tension).
-            // vn uses the body-relative velocity (contact frame).
-            // Same strong damping as walls(): one contact law everywhere.
-            let k = p.m / (dt * dt);
-            let c = 0.7 * p.m / dt;
-            let vn = dot(sub(p.v, self.body.v), n);
-            let f = (k * (self.body.r - dist) - c * vn).max(0.0);
-            let jimp = mul(n, f * dt / p.m);
-            p.v = add(p.v, jimp);
-            if dyn_ {
-                self.body.v = sub(self.body.v, mul(jimp, p.m / bm));
-            }
+            // Run E: penalty SPRING removed (kept: inelastic vn-kill below).
+            // The stiff spring fought rigid grid prescription (run D NaN):
+            // prescription locks interior water, the spring rammed strays
+            // against the lock, pressure ran away. Kinematics (no-penetration)
+            // now belongs to prescription alone; exclude is a stray filter.
+            let _k = p.m / (dt * dt);
+            let _c = 0.7 * p.m / dt;
+            let _r = self.body.r;
             let vn = dot(sub(p.v, self.body.v), n);
             if vn < 0.0 {
                 // Particle momentum change is -dp (outward); the body gains
@@ -648,13 +656,13 @@ impl Sim {
         // Cd=0.47 with measured shell mu/rho and no shell reaction.
         let (_r, _dx) = (r, self.grid.dx);
     }
-    /// Resolved traction contact: full Cauchy traction t = sigma . n from
-    /// shell particles, area-normalized over the analytic shell volume.
-    /// Carries the mean-pressure integral the grid projection under-serves
-    /// (broken one-sided stencils at the hull) — the T1 ablation proved a
-    /// soft-EOS traction reaction excavates its own low-pressure jacket and
-    /// self-limits to weight, so traction runs TOGETHER with rigid grid +
-    /// penalty kinematics (no flooding, no jacket) rather than alone.
+    /// Resolved traction contact (run F): full Cauchy traction t = sigma . n
+    /// from shell particles, area-normalized over the analytic shell volume.
+    /// Carries the FULL static integral (pressure + shear). The local
+    /// per-pair water reaction excavated a self-limiting jacket (T1), so
+    /// the reaction is POOL-DISTRIBUTED: water gains -F_total uniformly by
+    /// mass (the physical return flow in a closed tank). Equal/opposite
+    /// totals — the ledger closes exactly with no new bookings.
     /// No Stokes constants, no Cd, no sphere-only drag law: sigma comes from
     /// each particle's own constitutive model, so liquid, granular and
     /// elastic surroundings transmit through this one path — the law is
@@ -667,6 +675,7 @@ impl Sim {
         let h = 2.0 * self.grid.dx; // shell thickness = area-quadrature scale
         let dt = self.dt;
         let bm = self.body.m;
+        let mut ftot = [0.0; 3];
         for i in 0..self.parts.len() {
             let d = sub(self.parts[i].x, self.body.x);
             let dist = dot(d, d).sqrt();
@@ -685,8 +694,7 @@ impl Sim {
             for a in 0..3 {
                 t[a] = (tau[a * 3] * n[0] + tau[a * 3 + 1] * n[1] + tau[a * 3 + 2] * n[2]) / jj;
             }
-            // Area quadrature: Vp/h overweights 2.3x for thick shells
-            // (h ~ r here); normalize by the analytic shell volume so the
+            // Area quadrature: normalize by the analytic shell volume so the
             // weights sum to the hull area for uniform distributions.
             let v_shell = 4.0 / 3.0 * std::f64::consts::PI * ((r + h).powi(3) - r.powi(3));
             let a_hull = 4.0 * std::f64::consts::PI * r * r;
@@ -694,8 +702,15 @@ impl Sim {
             let f = mul(t, w);
             self.body.v = add(self.body.v, mul(f, dt / bm));
             self.body_acc = add(self.body_acc, mul(f, dt)); // telemetry
-            let mp = self.parts[i].m;
-            self.parts[i].v = sub(self.parts[i].v, mul(f, dt / mp));
+            ftot = add(ftot, f);
+        }
+        // Pool-distributed reaction: the displaced water's weight returns
+        // through the whole pool, not by excavating the shell (that was the
+        // jacket). Uniform velocity decrement = exact momentum opposite.
+        let mtot: f64 = self.parts.iter().map(|p| p.m).sum();
+        if mtot > 0.0 {
+            let dv = mul(ftot, -dt / mtot);
+            for p in self.parts.iter_mut() { p.v = add(p.v, dv); }
         }
     }
     /// Robust free-surface estimator: mean height of the top 0.5% of
@@ -1052,7 +1067,7 @@ fn f3() -> bool {
     let surf_end_r = sim.surface();
     let sub_h = (surf_end_r - (sim.body.x[1] - 0.08)).clamp(0.0, 0.16);
     let sub_v = std::f64::consts::PI * sub_h * sub_h * (0.08 - sub_h / 3.0);
-    println!("f3 liquid above release surface {surf_rel:.3} (quiet {above:.4}, pre {above_rel:.4}) vs submerged {sub_v:.4} m3");
+    println!("f3 liquid above release surface {surf_rel:.3} (quiet {above:.4} - pre {above_rel:.4} = diff {:.4}) vs submerged {sub_v:.4} m3", above - above_rel);
     let jmean = sim.parts.iter().map(|p| p.jv).sum::<f64>() / sim.parts.len() as f64;
     let surf_end = sim.parts.iter().map(|p| p.x[1]).fold(0.0f64, f64::max);
     let vmax_end = sim.parts.iter().map(|p| dot(p.v, p.v).sqrt()).fold(0.0f64, f64::max);

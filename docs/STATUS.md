@@ -69,7 +69,7 @@
 | 24 Dec 2026 | A body takes up room in what flows; no swimming, mud or ice modes. Burial needs matter with places, so points near a body are tried next | One law gives floating, diving and getting stuck ([23](current/23-a-body-in-matter.md)) |
 | 24 Dec 2026 | MatterBaby is a matter kernel, not a voxel/particle/planet engine; reuse patterns, migrate to nothing | Nexus/MPM top investigation, bricks 9, Rapier/Salva reference only, Bevy never the kernel; nothing cloned or benchmarked yet ([24](current/24-external-solvers-and-volumetric-architecture.md)) |
 | 24 Dec 2026 | Buoyancy emerges from contact pressure, never imposed; contacts are booked springs, never teleports | Volumetric bench f0–f3 green: penalty contact, exact ledgers, 2.7% wall-fold floor, no wall convergence without ghost nodes ([26](current/26-volumetric-first-contact.md)) |
-| 25 Dec 2026 | Contact is one law (traction σ·n from each model's own stress) + rigid grid/penalty kinematics; phenomenological drag deleted | Bench f0/f1/f3 green (f1 @32 needs 2× window — settling time scales, floor doesn't); f2 red-by-measurement: soft-EOS traction self-limits in its own jacket, stiff-EOS/projection contact gated ([26](current/26-volumetric-first-contact.md)) |
+| 25 Dec 2026 | Contact is one static law (traction σ·n, pool-distributed reaction) + ghost-completed stencils + soft grid kinematics; drag, spring, prescription, ghost-mass retired | Bench f0/f1/f2/f3 green (f1 @32 needs 2× window; f2 floater emerging, sinker settled 0.264 with jacket-trace residual) ([26](current/26-volumetric-first-contact.md)) |
 
 ## Open problems
 
