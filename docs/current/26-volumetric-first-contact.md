@@ -164,6 +164,28 @@ directions with no drag law at all.
     (13%: jv-tracked densification, datum-consistent). Heavy parks with
     vy ~ 0: bearing arch, the correct granular answer at this fidelity.
 
+18. **f5 elastic bounce: PASS first run.** Soft ball (E=1e5) squashes to
+min center 0.111, stiff ball (E=1e6) to 0.128 (ordering holds); rebounds
+0.266 / 0.394 (energy returns through the fixed-corotated law despite the
+inelastic wall projection). Grid walls + constitutive law only — ghost,
+traction, exclude all no-op out of range. The wall eats part of the bounce
+(inelastic contact); the gate asks for existence + ordering, not fraction.
+19. **Stiff-EOS rerun (clean hold): jacket gone, timescale remains.** f2 at
+K=2e6 with seeded init + damped hold: PASS (floater 0.391, still rising;
+sinker 0.300 -> 0.238, vy < 0 throughout, decelerating -0.055 -> -0.003).
+Shell jv == bulk (no rarefaction at stiffness) and surface clean (0.504) —
+the jacket needs the soft EOS to form. What remains is honest timescale:
+the sinker creeps, it does not stall. Floor-settling = long-run follow-up.
+21. **Run G: compact-support reaction adopted.** Uniform domain reaction
+was nonlocal (flagged in review). Compact (Rc = r + 4dx, uniform by mass
+inside, exact totals) keeps f2 green: floater 0.372 still emerging, sinker
+0.209 (deeper than uniform's 0.264 — stronger local displacement flows).
+Same force, interface locality. Uniform distribution retired to the ledger.
+20. **Track-B density split (intrinsic vs bulk).** fill() takes grain density;
+bulk mass discounts porosity (quartz 2650 at poro 0.4 -> bulk 1590). f4
+re-ran identical (0.473/0.264); f0/f1 green. Cohesion map recalibrated to
+preserve the validated floor exactly at reference porosity.
+
 ## Standing limitations (gated, not hidden)
 
 - det(F) liquids freeze history: no shear relaxation, no bulk (J)
@@ -171,7 +193,7 @@ directions with no drag law at all.
   Consequences measured: path-dependent rest states, permanent impact
   densification, squeeze-film hover (sinker still sinking at 1.5 cm/s after
   3 s). J/tr(C) evolution and bulk viscosity are the next constitutive step.
-- Contact timescale still uncalibrated (slow creep to equilibrium; floater still rising at +0.011 at window end). Directions and fixture gates hold; sinker jacket-trace stall at 0.264 pending long-run/stiff-EOS follow-up (item 15). Calibration out of scope.
+- Contact timescale still uncalibrated (slow creep to equilibrium; floater still rising at +0.011 at window end). Directions and fixture gates hold; sinker creeping (not stalled) at 0.264/0.238, jacket absent at stiffness; floor-settling pending a long run (item 19). Calibration out of scope.
 - f1 grades bins 2–5 only: free-surface roughness (~2dx) above, floor
   projection below. Both named, both bounded.
 - Ledger structural floor 2.7–3.5%: fold interpolation + C-reservoir

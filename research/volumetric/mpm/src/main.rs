@@ -671,13 +671,15 @@ impl Sim {
         // Cd=0.47 with measured shell mu/rho and no shell reaction.
         let (_r, _dx) = (r, self.grid.dx);
     }
-    /// Resolved traction contact (run F): full Cauchy traction t = sigma . n
+    /// Resolved traction contact (run G): full Cauchy traction t = sigma . n
     /// from shell particles, area-normalized over the analytic shell volume.
     /// Carries the FULL static integral (pressure + shear). The local
     /// per-pair water reaction excavated a self-limiting jacket (T1), so
-    /// the reaction is POOL-DISTRIBUTED: water gains -F_total uniformly by
-    /// mass (the physical return flow in a closed tank). Equal/opposite
-    /// totals — the ledger closes exactly with no new bookings.
+    /// the reaction is COMPACT-SUPPORTED (Rc = r + 4dx, uniform by mass
+    /// inside): local interface coupling, still exactly conservative (run G).
+    /// Supersedes run F's pool-uniform distribution (nonlocal) and T1's
+    /// per-pair reaction (excavated a jacket). Equal/opposite totals — the
+    /// ledger closes exactly with no new bookings.
     /// No Stokes constants, no Cd, no sphere-only drag law: sigma comes from
     /// each particle's own constitutive model, so liquid, granular and
     /// elastic surroundings transmit through this one path — the law is
@@ -719,13 +721,24 @@ impl Sim {
             self.body_acc = add(self.body_acc, mul(f, dt)); // telemetry
             ftot = add(ftot, f);
         }
-        // Pool-distributed reaction: the displaced water's weight returns
-        // through the whole pool, not by excavating the shell (that was the
-        // jacket). Uniform velocity decrement = exact momentum opposite.
-        let mtot: f64 = self.parts.iter().map(|p| p.m).sum();
-        if mtot > 0.0 {
-            let dv = mul(ftot, -dt / mtot);
-            for p in self.parts.iter_mut() { p.v = add(p.v, dv); }
+        // Compact-support reaction (directive §5.3, run G): the displaced
+        // water's weight returns through the NEAR field, not the whole
+        // pool — uniform distribution was nonlocal (flagged in review).
+        // Support radius Rc = r + 4dx; uniform decrement inside = exact
+        // momentum opposite with interface locality. Totals stay exact for
+        // any support mass; empty support (body in vacuum) skips.
+        let rc = r + 4.0 * self.grid.dx;
+        let mut mloc = 0.0f64;
+        for p in self.parts.iter() {
+            let d = sub(p.x, self.body.x);
+            if dot(d, d).sqrt() < rc { mloc += p.m; }
+        }
+        if mloc > 0.0 {
+            let dv = mul(ftot, -dt / mloc);
+            for p in self.parts.iter_mut() {
+                let d = sub(p.x, self.body.x);
+                if dot(d, d).sqrt() < rc { p.v = add(p.v, dv); }
+            }
         }
     }
     /// Robust free-surface estimator: mean height of the top 0.5% of

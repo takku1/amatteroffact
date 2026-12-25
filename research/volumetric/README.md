@@ -22,7 +22,7 @@ the justification doc 25 demands.
 | 2 | Density buoyancy sweep | `floats_by_the_room_it_takes` | draft = displaced weight, any density |
 | 3 | Full/partial immersion + displacement | play3d twin-displacement | equal/opposite momentum, no teleport |
 | 4 | Granular penetration and burial | bearing curve, bog bench | f4 PASS: light rests on sand, heavy buries 0.30→0.264, separation 0.207, same contact stack, no new branches |
-| 5 | Elastic deformation | wgsparkl elasticity example | moduli sweep, energy return |
+| 5 | Elastic deformation + energy return | moduli sweep | f5 PASS: soft min center 0.111 vs stiff 0.128 (ordering); rebounds 0.266/0.394 (return through constitutive law, inelastic wall) |
 | 6 | Plastic yield + cutting | wgsparkl elastic_cut | yield surface, CPIC discontinuity |
 | 7 | Viscous resistance | play3d drag law (k ≈ 65–80) | v² scaling from first principles |
 | 8 | Yield stress | — (gap) | Bingham stop/go vs stress |
@@ -85,7 +85,7 @@ never silently, never as a second engine.
 - Penalty spring → fought rigid prescription, ran pressure to NaN (26 §15, runs D/E).
 - Deviatoric-only traction → superseded by full traction + distributed reaction (26 §15, run F).
 - Full velocity prescription → explicit added-mass NaN at density ratio ~2 (26 §15, run D).
-- Ghost mass splat → slaved inertia pumps; stress-only completion kept (26 §15, run F).
+- Ghost mass splat → slaved inertia pumps; stress-only completion kept (26 §15, run F). Pool-uniform reaction → nonlocal per review; compact support (Rc = r + 4dx) adopted, f2 still green (26 §21).
 - Instant sampling → seiche aliasing ±30–50% (26 §8, §10).
 - Sticky walls → numerical Janssen support, worse at fine dx (26 §11).
 - Folded stencils → kinked gradients, pinned-force compression (26 §11b: ghosts).
