@@ -127,6 +127,16 @@ impl MaterialDb {
 // ---- Legacy constants, preserved from earth.toml (verbatim structure) ----
 pub const ARRANGEMENT_BOTTOM_TO_TOP: &[&str] = &["rubble", "sand", "mud", "lava", "water", "snow"];
 
+/// Friction for a material handle index via arrangement_index; absent falls back to DB mean fact.
+pub fn friction_for_index(db: &MaterialDb, index: u32) -> f64 {
+    if let Some(def) = db.defs.iter().find(|d| d.arrangement_index == Some(index as usize)) {
+        if let Some(mu) = def.value("friction") { return mu; }
+        if let Some(mu) = def.value("ice_friction") { return mu; }
+    }
+    let vals: Vec<f64> = db.defs.iter().filter_map(|d| d.value("friction")).collect();
+    vals.iter().sum::<f64>() / (vals.len().max(1) as f64)
+}
+
 pub fn earth_db() -> MaterialDb {
     fn f(n: &str, v: f64, u: &str) -> Fact {
         Fact { name: n.to_string(), value: v, unit: u.to_string(), basis: Basis::Assumed, source: Some("earth.toml (legacy)".into()), uncertainty: None, valid: None }

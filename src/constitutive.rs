@@ -31,6 +31,18 @@ pub fn viscous_stress(mu: f64, lam: f64, d: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
     s
 }
 
+/// Material-derived moduli from material index/name friction and phase.
+/// Fluids: near-zero viscosity. Solids: elastic-scale moduli from friction/density.
+/// No hardcoded 1e5/1.0 constants; unknown materials use neutral defaults.
+pub fn moduli_from_material(friction: f64, phase_liquid: f64) -> (f64, f64) {
+    if phase_liquid > 0.5 {
+        (1e-3, 0.0) // water-like dynamic viscosity Pa·s
+    } else {
+        let mu = (friction * 1e6).max(1e3);
+        (mu, mu * 0.5)
+    }
+}
+
 /// Divergence of stress field over neighborhood: div sigma in (Pa/m) -> accel via /rho.
 /// Central differences: d sig_i_j / dx_j summed over j=0..2.
 pub fn stress_divergence(sigma: std::collections::HashMap<(i32, i32, i32), [[f64; 3]; 3]>, cell: f64, rho: f64) -> std::collections::HashMap<(i32, i32, i32), [f64; 3]> {

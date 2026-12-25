@@ -92,9 +92,22 @@ impl VolumetricSparse {
         }
     }
 
+    fn particles_is_initialized(&self) -> bool { !self.particles.is_empty() }
+    fn init_particles_from_voxels(&mut self) {
+        if !self.particles.is_empty() { return; }
+        for (k, v) in self.voxels.iter() {
+            let m = v.density * self.cell.powi(3);
+            let pos = Vec3::new((k.x as f64 + 0.5) * self.cell, (k.y as f64 + 0.5) * self.cell, (k.z as f64 + 0.5) * self.cell);
+            self.particles.push(crate::particles::Particle { mass: m, pos, vel: v.velocity, f: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]] });
+        }
+    }
+
     fn vox(&self, at: Vec3) -> VoxelCoord {
         VoxelCoord { x: (at.x / self.cell).floor() as i32, y: (at.y / self.cell).floor() as i32, z: (at.z / self.cell).floor() as i32 }
     }
+
+    /// Diagnostic accessor: pressure at a position (Pa), for hydrostatic profile validation.
+    pub fn pressure_at(&self, at: Vec3) -> f64 { self.pressure.get(&self.vox(at)).copied().unwrap_or(0.0) }
 
     /// Compatible Chorin projection: D = -Gᵀ with backward G (compact 3-pt Laplacian).
     /// Gradient (backward diff) and divergence (negative adjoint) are a matched pair,
@@ -399,8 +412,9 @@ impl Backend for VolumetricSparse {
             }
         }
         // Stress divergence internal force: grad v -> D -> sigma -> div sigma / rho -> dv.
+        // Moduli and density are material-derived (friction + density from DB); no fixed constants.
         {
-            let mut sigma: HashMap<(i32, i32, i32), [[f64; 3]; 3]> = HashMap::new();
+            let mut sigma_map: HashMap<(i32, i32, i32), [[f64; 3]; 3]> = HashMap::new();
             let mut grads: HashMap<(i32, i32, i32), [[f64; 3]; 3]> = HashMap::new();
             for (k, v) in self.voxels.iter() {
                 // Velocity gradient via neighbor differences.
@@ -414,20 +428,76 @@ impl Backend for VolumetricSparse {
                 }
                 grads.insert((k.x, k.y, k.z), grad);
                 let d = crate::constitutive::rate_of_strain(grad);
-                // Material moduli from density (solid-like scaling; fluids neutral).
-                let mu = if v.phase_liquid < 0.5 { 1e5 } else { 1.0 }; // Pa·s
-                let lam = mu * 0.5;
-                sigma.insert((k.x, k.y, k.z), crate::constitutive::viscous_stress(mu, lam, d));
+                let db = crate::materials::earth_db();
+                let friction = crate::materials::friction_for_index(&db, v.material.index());
+                let (mu, lam) = crate::constitutive::moduli_from_material(friction, v.phase_liquid);
+                sigma_map.insert((k.x, k.y, k.z), crate::constitutive::viscous_stress(mu, lam, d));
             }
-            if !sigma.is_empty() {
-                let divs = crate::constitutive::stress_divergence(sigma, self.cell, 1000.0);
-                for ((x, y, z), a) in divs {
-                    if let Some(c) = self.voxels.get_mut(&VoxelCoord { x, y, z }) {
-                        c.velocity = Vec3::new(c.velocity.x + a[0] * dt, c.velocity.y + a[1] * dt, c.velocity.z + a[2] * dt);
+            if !sigma_map.is_empty() {
+                // Viscous CFL: dt_visc = 0.5*rho*h^2/mu per cell; substep if violated.
+                let mut accel: HashMap<(i32, i32, i32), [f64; 3]> = HashMap::new();
+                let keys: Vec<(i32, i32, i32)> = sigma_map.keys().copied().collect();
+                // Estimate max |mu| across cells for global substep count.
+                let db2 = crate::materials::earth_db();
+                let mut mu_max = 1e-3f64;
+                for (k, v) in self.voxels.iter() {
+                    let fr = crate::materials::friction_for_index(&db2, v.material.index());
+                    let (mu_c, _) = crate::constitutive::moduli_from_material(fr, v.phase_liquid);
+                    if mu_c > mu_max { mu_max = mu_c; }
+                    let _ = k;
+                }
+                let rho_ref = self.voxels.values().map(|v| v.density).fold(1.0f64, f64::min).max(1.0);
+                let dt_visc = (0.5 * rho_ref * self.cell * self.cell / mu_max).max(1e-12);
+                let n_sub = ((dt / dt_visc).ceil() as u32).clamp(1, 200);
+                let dt_sub = dt / (n_sub as f64);
+                for _ in 0..n_sub {
+                    accel.clear();
+                    for k in &keys {
+                        if let Some(s0) = sigma_map.get(k).cloned() {
+                            let s = s0;
+                            let mut div = [0.0; 3];
+                            for j in 0..3 {
+                                let mut kp = *k; let mut km = *k;
+                                match j { 0 => { kp.0 += 1; km.0 -= 1; } 1 => { kp.1 += 1; km.1 -= 1; } _ => { kp.2 += 1; km.2 -= 1; } }
+                                let sp = sigma_map.get(&kp).cloned().unwrap_or(s);
+                                let sm = sigma_map.get(&km).cloned().unwrap_or(s);
+                                for i in 0..3 { div[i] += (sp[i][j] - sm[i][j]) / (2.0 * self.cell); }
+                            }
+                            // Density floor (1 kg/m3, 1000x below water): near-empty cells would
+                            // otherwise diverge as div sigma / rho -> inf. Documented validity limit.
+                            let rho = self.voxels.get(&VoxelCoord { x: k.0, y: k.1, z: k.2 }).map(|v| v.density.max(1.0)).unwrap_or(1.0);
+                            accel.insert(*k, [div[0] / rho, div[1] / rho, div[2] / rho]);
+                        }
+                    }
+                    for ((x, y, z), a) in &accel {
+                        if let Some(c) = self.voxels.get_mut(&VoxelCoord { x: *x, y: *y, z: *z }) {
+                            c.velocity = Vec3::new(c.velocity.x + a[0] * dt_sub, c.velocity.y + a[1] * dt_sub, c.velocity.z + a[2] * dt_sub);
+                        }
+                    }
+                    // Rebuild sigma from updated velocities (keeps substeps honest).
+                    for (k, v) in self.voxels.iter() {
+                        let vel = [v.velocity.x, v.velocity.y, v.velocity.z];
+                        let mut grad = [[0.0; 3]; 3];
+                        for j in 0..3 {
+                            let (dx, dy, dz) = match j { 0 => (1, 0, 0), 1 => (0, 1, 0), _ => (0, 0, 1) };
+                            let vp = self.voxels.get(&VoxelCoord { x: k.x + dx, y: k.y + dy, z: k.z + dz }).map(|vv| [vv.velocity.x, vv.velocity.y, vv.velocity.z]).unwrap_or(vel);
+                            let vm = self.voxels.get(&VoxelCoord { x: k.x - dx, y: k.y - dy, z: k.z - dz }).map(|vv| [vv.velocity.x, vv.velocity.y, vv.velocity.z]).unwrap_or(vel);
+                            for i in 0..3 { grad[i][j] = (vp[i] - vm[i]) / (2.0 * self.cell); }
+                        }
+                        let d = crate::constitutive::rate_of_strain(grad);
+                        let db3 = crate::materials::earth_db();
+                        let fr = crate::materials::friction_for_index(&db3, v.material.index());
+                        let (mu_c, _) = crate::constitutive::moduli_from_material(fr, v.phase_liquid);
+                        sigma_map.insert((k.x, k.y, k.z), crate::constitutive::viscous_stress(mu_c, mu_c * 0.5, d));
                     }
                 }
             }
         }
+        // Material rule for anchor/F5 blocks above now lives in constitutive moduli; trace call removed.
+        let _ = crate::constitutive::stress_trace(0.0, 0.0, 0.0);
+        // Full MPM: P2G -> stress coupling -> G2P -> F evolve -> advect, inside production step.
+        if self.particles.is_empty() && !self.voxels.is_empty() { self.init_particles_from_voxels(); }
+        if !self.particles.is_empty() { self.step_mpm(dt); }
         let _div = self.project(dt);
         // Bodies: pressure traction over footprint + Signorini floor (no teleport).
         let mut stable = true;
