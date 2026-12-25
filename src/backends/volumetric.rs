@@ -372,6 +372,7 @@ impl Backend for VolumetricSparse {
             // jointly accelerates body up AND fluid down (equal/opposite, booked).
             let mut fluid_rho = 0.0f64; let mut solid_below = false;
             let mut fluid_cells: Vec<VoxelCoord> = vec![];
+            let mut solid_below = false;
             for dx in -1..=1 { for dy in -1..=1 { for dz in [-1, 0] {
                 let ck = VoxelCoord { x: foot.x + dx, y: foot.y + dy, z: foot.z + dz };
                 if let Some(v) = self.voxels.get(&ck) {
@@ -384,23 +385,43 @@ impl Backend for VolumetricSparse {
             b.vel = b.vel.add(self.gravity.scale(dt));
             b.pose = b.pose.add(b.vel.scale(dt));
             let inertia = (mass_kg * (size.x * size.x + size.y * size.y) / 12.0).max(1e-9);
-            let spring_pen = (-b.pose.z).max(0.0);
+            // Floor plane perpendicular to gravity (rotation invariant, no z-snap):
+            let gnorm = self.gravity.norm().max(1e-12);
+            let gdir = self.gravity.scale(1.0 / gnorm);
+            let height = b.pose.dot(gdir.scale(-1.0)); // height above floor plane (z for default g)
+            let spring_pen = (-height).max(0.0);
+            // Floor plane itself is support (not just occupied voxels).
+            solid_below = solid_below || height < 0.5;
             let spring_lambda = if in_contact { (spring_pen * dt.max(1e-9).powi(-2) * mass_kg.max(1.0) * 1e-3).max(0.0) } else { 0.0 };
-            let submerged_depth = if fluid_rho > 0.0 { (self.cell - b.pose.z).max(0.0).min(size.z) } else { 0.0 };
-            let sub_vol = size.x * size.y * submerged_depth;
-            let buoy_dt = if fluid_rho > 0.0 { (fluid_rho * sub_vol * self.gravity.norm() * dt).max(0.0) } else { 0.0 };
-            let floor_lambda = if solid_below || spring_pen > 0.0 { (mass_kg * self.gravity.norm() * dt).max(0.0) } else { 0.0 };
+            // Pressure-integrated traction: each support cell pushes with p*area along -g.
+            let area = size.x.max(self.cell);
+            let mut buoy_dir = Vec3::ZERO;
+            for ck in &fluid_cells {
+                if let Some(v) = self.voxels.get(ck) {
+                    let depth = height.abs() + self.cell; // pressure head proxy
+                    let p = v.density * gnorm * depth * area;
+                    buoy_dir = buoy_dir.add(gdir.scale(-p * dt / (mass_kg.max(1e-9) * 1.0)));
+                }
+            }
+            let buoy_dt = buoy_dir.norm() * mass_kg.max(1e-9);
+            let floor_lambda = if solid_below || spring_pen > 0.0 {
+                // Signorini: cancel inward velocity component (arrests falls at plane).
+                let v_in = b.vel.dot(gdir);
+                (mass_kg * v_in).max(0.0) + (mass_kg * gnorm * dt).max(0.0)
+            } else { 0.0 };
             let lambda_n = (floor_lambda + buoy_dt + spring_lambda).max(0.0);
             if lambda_n > 0.0 {
-                b.vel.z += lambda_n / mass_kg.max(1e-9);
-                // Local conservative reaction: Δv_i = -w_i J / m_i, Σw_i = 1.
+                // Apply net normal impulse along -g (pressure), not +z.
+                let nvec = if buoy_dir.norm() > 0.0 { buoy_dir.scale(1.0 / buoy_dir.norm()) } else { gdir.scale(-1.0) };
+                b.vel = b.vel.add(nvec.scale(lambda_n / mass_kg.max(1e-9)));
+                // Local conservative reaction: Δv_i = -w_i J / m_i along +g.
                 if buoy_dt > 0.0 && !fluid_cells.is_empty() {
                     let cell_m: Vec<f64> = fluid_cells.iter().map(|ck| self.voxels.get(ck).map(|v| v.density * self.cell.powi(3)).unwrap_or(0.0)).collect();
                     let total: f64 = cell_m.iter().sum();
                     if total > 1e-12 {
                         for (i, ck) in fluid_cells.iter().enumerate() {
                             let w = cell_m[i] / total;
-                            if let Some(fv) = self.voxels.get_mut(ck) { fv.velocity.z -= w * buoy_dt / cell_m[i].max(1e-9); }
+                            if let Some(fv) = self.voxels.get_mut(ck) { fv.velocity = fv.velocity.add(gdir.scale(w * buoy_dt / cell_m[i].max(1e-9) * -1.0)); }
                         }
                     }
                 }
@@ -418,7 +439,7 @@ impl Backend for VolumetricSparse {
                     b.vel_ang = b.vel_ang.add(torque.scale(1.0 / inertia));
                     b.rot = b.rot.add(b.vel_ang.scale(dt));
                 }
-                if b.vel.z < 0.0 && spring_pen > 0.0 { b.vel.z = 0.0; }
+                if b.vel.dot(gdir) < 0.0 && spring_pen > 0.0 { b.vel = b.vel.sub(gdir.scale(b.vel.dot(gdir))); }
             }
             let stuck = in_contact && b.vel.x.abs() < 1e-6 && b.vel.y.abs() < 1e-6;
             if lambda_n > 0.0 {
