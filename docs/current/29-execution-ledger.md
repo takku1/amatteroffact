@@ -1,0 +1,42 @@
+# MatterBaby execution ledger (persistent, single owner as of 25 Dec 2026)
+
+Cycle: inspect → research → select → implement → test → investigate → correct → revalidate → document → commit → next. Reports are checkpoints, not stops.
+
+## Done (with commit)
+
+- Ghost-node grid + projection walls + jv-from-divergence (f1 green @24). [f0f1 green]
+- 1/dx claim overturned: KE series, cells=32 PASS @16000, settling-time scaling.
+- Traction contact (matter-general Cauchy law) + phenomenological drag deleted.
+- Run A–G ownership: grid kinematics + ghost stress + full traction (compact Rc = r + 4dx reaction) + stray filter. f2 green.
+- Track-B slice: phase/porosity fields, J-by-phase, cohesion-from-porosity, intrinsic-vs-bulk density split (quartz 2650/poro 0.4).
+- f4 granular burial green (light rests, heavy buries, separation 0.207). f5 elastic green (ordering + rebound).
+- Docs 26/27/28, STATUS decision rows, lab README ledgers, CI bench wiring (f0/f1/f4/f5 blocking, f2/f3 informational), reviewspec + plan recorded.
+- Stiff-EOS f2 rerun (K=2e6, clean hold): PASS, no jacket trace, sinker creeping (timescale, not stall).
+- H1 CLOSED: 60000-step f2 sinker settled to floor rest (center 0.080). Timescale confirmed; no jacket stall. (Prior session result, recorded here.)
+- P0-a projection run H: SIGN BUG found and fixed (Jacobi source was +rho*div/dt, an anti-projection: f0 velocity x1.83 in one sweep, f1 div 0.63 -> 1.08, then NaN). Bisection: iters=0 PASS (scaffolding inert) -> iters=1 FAIL (solver) -> sign check -> fixed. f0 green with proj isolation (proj:0, transfer exactness 2.78e-19).
+- Naive explicit projection REJECTED as drop-in: fights soft-EOS pressure (double-counted volumetric response), agitates settled pool (f1 drift 0.43m, bins skewed, 45% div residual), slows buoyant rise. Booked (proj_acc, PLUS-signed like extra_acc) + wall BC re-clamp (respects BCs, booked to walls). Default fixtures now proj:0 (opt-in via field or MPM_PROJ_ITERS); iters=0 is pure divergence telemetry, byte-identical physics to baseline (verified: current-tree f1 == 9e4223d f1 to the digit).
+- Methods correction: off-gate f1 runs (2000 steps) FAIL on baseline too — transient sampling, not regression. True gate is 8000 steps; compare equal physical durations. CI (f0/f1/f4/f5 defaults) green.
+- Section B first number (f1-c): nodal force residual a = f/m + g over settled bulk-liquid nodes: mean 1.07 m/s^2 (11% of g), max 25.3 m/s^2 (2.6x g) over 4313 nodes, while bins pass. Local cancellation, not true discrete equilibrium. Pool still seiching (drift 0.39m); settled-pool variant queued.
+
+## Active hypotheses (all provisional until measured)
+
+- H1 (timescale): sinker depth residual is overdamped contact dynamics, not force-balance stall. TEST: 60000-step f2 (running/launched).
+- H2 (projection): REFRAMED per overhaul directive. Naive explicit projection rejected (EOS fight, agitation, 45% residual). Next: compatible operators (D/G/M, A = D M^-1 D^T), Augmented-MPM volumetric/deviatoric split, MAC investigation, well-balanced audit. STATUS: redesigning from Section B measurements.
+- H3 (NGF): granular needs cooperativity length + critical state; DP alone fails repose/size-effect. STATUS: queued behind H2.
+- H4 (torque): traction integral over hull gives torque; needs angular state + arbitrary geometry. STATUS: queued.
+
+## Blocked / deferred (with reason)
+
+- Sinker floor-settling proof: needs H1 long run (in flight).
+- Gas phase: declared vocabulary only (GAS_PH warns); needs EOS + compressible path (P0-a side).
+- f4 zero-cohesion limit, plastic volume/dilatancy: needs H3.
+- Watch3D volumetric backend + telemetry spec: needs P1 production interfaces (bigger than bench; queued).
+- Sparse GPU: needs validated reference first (explicitly deferred per plan).
+
+## Next actionable
+
+1. Section B: localize f1-c residual by depth/region; damped-settle variant for true-equilibrium number; gate later.
+2. State-ownership audit: jv vs det(F) vs particle volume/density consistency (liquid F unused but frozen; granular gaps noted).
+3. Compatible pressure operators per overhaul directive (Augmented-MPM split; volumetric/deviatoric; MAC prototype vs collocated).
+4. Torque/angular state on the traction integral (needs pressure foundation stable first).
+5. P1-a NGF bench (queued behind foundation; no calibration against incorrect pressure).

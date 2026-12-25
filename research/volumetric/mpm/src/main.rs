@@ -86,6 +86,7 @@ struct Node {
     m: f64,
     v: V3,
     f: V3,
+    liq: f64, // liquid mass in this node (P0-a: projection mask)
 }
 
 struct Grid {
@@ -102,10 +103,10 @@ const GO: i32 = 2;
 impl Grid {
     fn new(cells: usize, dx: f64) -> Self {
         let n = cells + 1 + 4;
-        Self { n, dx, nodes: vec![Node { m: 0.0, v: [0.0; 3], f: [0.0; 3] }; n * n * n] }
+        Self { n, dx, nodes: vec![Node { m: 0.0, v: [0.0; 3], f: [0.0; 3], liq: 0.0 }; n * n * n] }
     }
     fn clear(&mut self) {
-        for nd in self.nodes.iter_mut() { *nd = Node { m: 0.0, v: [0.0; 3], f: [0.0; 3] }; }
+        for nd in self.nodes.iter_mut() { *nd = Node { m: 0.0, v: [0.0; 3], f: [0.0; 3], liq: 0.0 }; }
     }
     #[inline]
     fn idx(&self, i: i32, j: i32, k: i32) -> usize {
@@ -213,6 +214,106 @@ fn kirchhoff(p: &Particle) -> (M3, M3) {
     }
 }
 
+/// Chorin-style pressure projection (P0-a prototype, run H): Jacobi solve
+/// for pressure on liquid-majority nodes (liq >= 0.5*m), Dirichlet p = 0 at
+/// non-fluid neighbors (free surface / material interface), Neumann
+/// zero-gradient at domain walls via clamped indexing. Correction
+/// v -= dt/rho0 * grad p with UNIFORM reference density rho0 = 1000
+/// (prototype validity limit: uniform-density water; stratified densities
+/// need the variable-coefficient operator). Granular/elastic (SOLID phase)
+/// nodes skip projection and keep their compressible EOS path.
+///
+/// DOCUMENTED GAP (not hidden): the 7-point Laplacian here is NOT the exact
+/// negative adjoint of the APIC transfer gradient, so compatibility is
+/// approximate. The measured div-before/after residual IS the validity
+/// metric (target: residual < 10% of pre-projection divergence). Failure
+/// means the operators need the subdivision-stabilized mixed-MPM treatment
+/// (doc 28 section 3).
+fn pressure_project(grid: &mut Grid, dt: f64, iters: usize) -> (f64, f64, V3, V3) {
+    let nn = grid.n;
+    let n = nn as i32;
+    let dx = grid.dx;
+    let rho0 = 1000.0;
+    let mut fluid = vec![false; nn * nn * nn];
+    let mut div = vec![0.0f64; nn * nn * nn];
+    let mut d0 = 0.0f64;
+    let mut cnt = 0usize;
+    let ci = |a: i32| a.clamp(0, n - 1);
+    for i in 0..n { for j in 0..n { for k in 0..n {
+        let ii = ((i * nn as i32 + j) * nn as i32 + k) as usize;
+        let nd = grid.nodes[ii];
+        if nd.m <= 0.0 || nd.liq < 0.5 * nd.m { continue; }
+        let ax = |a: i32, b: i32, c: i32| ((ci(a) * nn as i32 + ci(b)) * nn as i32 + ci(c)) as usize;
+        let d = (grid.nodes[ax(i + 1, j, k)].v[0] - grid.nodes[ax(i - 1, j, k)].v[0]
+               + grid.nodes[ax(i, j + 1, k)].v[1] - grid.nodes[ax(i, j - 1, k)].v[1]
+               + grid.nodes[ax(i, j, k + 1)].v[2] - grid.nodes[ax(i, j, k - 1)].v[2]) / (2.0 * dx);
+        fluid[ii] = true; div[ii] = d; d0 += d.abs(); cnt += 1;
+    }}}
+    if cnt == 0 { return (0.0, 0.0, [0.0; 3], [0.0; 3]); }
+    let d0m = d0 / cnt as f64;
+    // iters == 0: pure divergence telemetry (default gate config; projection
+    // is opt-in until the operator-split redesign). No solve, no correction,
+    // NO wall re-clamp, so d1 == d0 by construction and gate physics is
+    // byte-identical to the no-projection solver.
+    if iters == 0 { return (d0m, d0m, [0.0; 3], [0.0; 3]); }
+    let mut p = vec![0.0f64; nn * nn * nn];
+    let mut pn = vec![0.0f64; nn * nn * nn];
+    for _ in 0..iters {
+        for i in 0..n { for j in 0..n { for k in 0..n {
+            let ii = ((i * nn as i32 + j) * nn as i32 + k) as usize;
+            if !fluid[ii] { continue; }
+            let ax = |a: i32, b: i32, c: i32| ((ci(a) * nn as i32 + ci(b)) * nn as i32 + ci(c)) as usize;
+            // Non-fluid neighbors hold p = 0 (Dirichlet); clamped walls give
+            // zero-gradient (Neumann) by reuse of the interior value.
+            // NOTE (run-H fix): the source term is MINUS dx^2*rho*div/dt.
+            // (sum-6p)/dx^2 = +rho*div/dt  =>  p = (sum - dx^2*rho*div/dt)/6.
+            // A plus sign here solves the ANTI-projection (adds divergence:
+            // f0 velocity x1.83 in one sweep, f1 div 0.63 -> 1.08, then NaN).
+            pn[ii] = (p[ax(i + 1, j, k)] + p[ax(i - 1, j, k)] + p[ax(i, j + 1, k)]
+                    + p[ax(i, j - 1, k)] + p[ax(i, j, k + 1)] + p[ax(i, j, k - 1)]
+                    - dx * dx * rho0 * div[ii] / dt) / 6.0;
+        }}}
+        std::mem::swap(&mut p, &mut pn);
+    }
+    // Booked impulses: pimp = free-field correction (numerical, PLUS-signed
+    // like extra_acc); pwimp = wall re-clamp removals (physical wall
+    // counterparty, merges into wall_acc at the call site).
+    let mut d1 = 0.0f64;
+    let (mut pimp, mut pwimp) = ([0.0; 3], [0.0; 3]);
+    let (lo, hi) = (dx, 1.0 - dx);
+    for i in 0..n { for j in 0..n { for k in 0..n {
+        let ii = ((i * nn as i32 + j) * nn as i32 + k) as usize;
+        if !fluid[ii] { continue; }
+        let ax = |a: i32, b: i32, c: i32| ((ci(a) * nn as i32 + ci(b)) * nn as i32 + ci(c)) as usize;
+        let gx = (p[ax(i + 1, j, k)] - p[ax(i - 1, j, k)]) / (2.0 * dx);
+        let gy = (p[ax(i, j + 1, k)] - p[ax(i, j - 1, k)]) / (2.0 * dx);
+        let gz = (p[ax(i, j, k + 1)] - p[ax(i, j, k - 1)]) / (2.0 * dx);
+        let dv = [-dt / rho0 * gx, -dt / rho0 * gy, -dt / rho0 * gz];
+        let nd = &mut grid.nodes[ii];
+        pimp = add(pimp, mul(dv, nd.m));
+        nd.v = add(nd.v, dv);
+        // Wall BC re-clamp (same mapping/conditions as grid_update): the
+        // correction may push fluid back into a wall; that component is
+        // removed and booked as wall impulse, not left to jitter.
+        let x = (i - 2) as f64 * dx;
+        let y = (j - 2) as f64 * dx;
+        let z = (k - 2) as f64 * dx;
+        if (x <= lo && nd.v[0] < 0.0) || (x >= hi && nd.v[0] > 0.0) { pwimp[0] += nd.m * nd.v[0]; nd.v[0] = 0.0; }
+        if (y <= lo && nd.v[1] < 0.0) || (y >= hi && nd.v[1] > 0.0) { pwimp[1] += nd.m * nd.v[1]; nd.v[1] = 0.0; }
+        if (z <= lo && nd.v[2] < 0.0) || (z >= hi && nd.v[2] > 0.0) { pwimp[2] += nd.m * nd.v[2]; nd.v[2] = 0.0; }
+    }}}
+    // Re-measure on corrected velocities (read pass).
+    for i in 0..n { for j in 0..n { for k in 0..n {
+        let ii = ((i * nn as i32 + j) * nn as i32 + k) as usize;
+        if !fluid[ii] { continue; }
+        let ax = |a: i32, b: i32, c: i32| ((ci(a) * nn as i32 + ci(b)) * nn as i32 + ci(c)) as usize;
+        let d = (grid.nodes[ax(i + 1, j, k)].v[0] - grid.nodes[ax(i - 1, j, k)].v[0]
+               + grid.nodes[ax(i, j + 1, k)].v[1] - grid.nodes[ax(i, j - 1, k)].v[1]
+               + grid.nodes[ax(i, j, k + 1)].v[2] - grid.nodes[ax(i, j, k - 1)].v[2]) / (2.0 * dx);
+        d1 += d.abs();
+    }}}
+    (d0 / cnt as f64, d1 / cnt as f64, pimp, pwimp)
+}
 /// P2G: scatter mass, momentum (APIC) and internal force to the grid.
 /// Stencils address ghost nodes directly (bx+i+GO); no clamping, so the
 /// discrete gradient keeps linear reproduction up to the wall.
@@ -255,6 +356,8 @@ fn p2g(parts: &[Particle], grid: &mut Grid) {
             let ii = grid.idx(bx + i as i32 + GO, by + j as i32 + GO, bz + k as i32 + GO);
             let nd = &mut grid.nodes[ii];
             nd.m += w * p.m;
+            // P0-a: liquid mass fraction per node gates the projection.
+            if p.phase == LIQUID_PH { nd.liq += w * p.m; }
             nd.v[0] += w * p.m * (p.v[0] + cv[0]);
             nd.v[1] += w * p.m * (p.v[1] + cv[1]);
             nd.v[2] += w * p.m * (p.v[2] + cv[2]);
@@ -521,6 +624,9 @@ struct Sim {
     grav_acc: V3, // accumulated gravity impulse on matter+body (for ledgers)
     extra_acc: V3, // accumulated halo-extrapolation impulse (numerical, booked apart)
     body_acc: V3, // grid<->body contact exchange (telemetry; the ledger closes via body momentum in `now`)
+    div0: f64, div1: f64, ndiv: usize, // P0-a projection telemetry: mean|div| before/after per step
+    proj: usize, // P0-a: Jacobi sweeps per step (0 = skip; f0 isolates transfer)
+    proj_acc: V3, // P0-a: booked projection-correction impulse (numerical, PLUS-signed like extra_acc)
 }
 
 impl Sim {
@@ -561,6 +667,15 @@ impl Sim {
         let pm: f64 = self.parts.iter().map(|p| p.m).sum();
         self.grav_acc = add(self.grav_acc, mul(self.g, pm * self.dt));
         self.body_contact(mcut);
+        // P0-a (run H): project AFTER contact, right before G2P, so the
+        // divergence metric reflects what advection sees.
+        // MPM_PROJ_ITERS env gate (default 60; 0 = skip solve, metric only)
+        // for bisection and tuning without forking fixtures.
+        let iters: usize = std::env::var("MPM_PROJ_ITERS").ok().and_then(|s| s.parse().ok()).unwrap_or(self.proj);
+        let (d0, d1, pimp, pwimp) = pressure_project(&mut self.grid, self.dt, iters);
+        self.proj_acc = add(self.proj_acc, pimp);
+        self.wall_acc = add(self.wall_acc, pwimp);
+        self.div0 += d0; self.div1 += d1; self.ndiv += 1;
         g2p(&mut self.parts, &self.grid, self.dt);
         // Run (b) of the ownership ablation: traction back ON with ordered
         // ghost-fill. Run (a) booked only ~5 N per body: velocity projection
@@ -806,7 +921,7 @@ fn f1() -> bool {
         parts: Vec::new(), grid: Grid::new(cells, dx), dt: 5e-4,
         g: [0.0, -9.81, 0.0],
         body: Body { x: [0.5, 2.0, 0.5], v: [0.0; 3], m: 1.0, r: 0.01, dynamic: false },
-        wall_acc: [0.0; 3], grav_acc: [0.0; 3], extra_acc: [0.0; 3], body_acc: [0.0; 3],
+        wall_acc: [0.0; 3], grav_acc: [0.0; 3], extra_acc: [0.0; 3], body_acc: [0.0; 3], div0: 0.0, div1: 0.0, ndiv: 0, proj: 0, proj_acc: [0.0; 3],
     };
     // Liquid: bulk 2e5 Pa, viscosity 2.0 Pa s (damps to rest fast; statics unaffected).
     // Seeded resting near the floor (box bottom half a cell up): the old 0.05 bottom gap made
@@ -908,6 +1023,35 @@ fn f1() -> bool {
         .map(|(p, x)| dot(sub(p.x, *x), sub(p.x, *x)).sqrt())
         .fold(0.0f64, f64::max);
     println!("f1 max speed {vmax:.4} m/s, max drift {drift:.5} m, mass err 0 (exact)");
+    // Section B diagnostic (f1-c, first cut): discrete hydrostatic force
+    // balance. Depth bins can hide local imbalance, so measure the nodal
+    // residual a = f/m + g over settled bulk-liquid nodes (mean/max).
+    // A well-balanced discretization drives this to ~0 node-wise; a large
+    // max with passing bins means cancellation of local errors, not true
+    // equilibrium. Wall-adjacent nodes excluded (their residual leaves as
+    // booked wall impulse). Diagnostic only — not yet a gate.
+    {
+        let n = sim.grid.n as i32;
+        let dx = sim.grid.dx;
+        let mcut = sim.matter_m() / sim.parts.len() as f64;
+        let (mut rsum, mut rmax, mut rn) = (0.0f64, 0.0f64, 0usize);
+        for i in 0..n { for j in 0..n { for k in 0..n {
+            let x = (i - 2) as f64 * dx;
+            let y = (j - 2) as f64 * dx;
+            let z = (k - 2) as f64 * dx;
+            if x < 2.0 * dx || x > 1.0 - 2.0 * dx || y < 2.0 * dx || y > 1.0 - 2.0 * dx || z < 2.0 * dx || z > 1.0 - 2.0 * dx { continue; }
+            let nd = &sim.grid.nodes[((i * n + j) * n + k) as usize];
+            if nd.m < mcut || nd.liq < 0.5 * nd.m { continue; }
+            let ax = nd.f[0] / nd.m;
+            let ay = nd.f[1] / nd.m - 9.81;
+            let az = nd.f[2] / nd.m;
+            let r = (ax * ax + ay * ay + az * az).sqrt();
+            rsum += r; rn += 1; rmax = rmax.max(r);
+        }}}
+        println!("  force residual: mean {x:.3e} m/s^2, max {y:.3e} m/s^2 over {rn} bulk nodes (well-balanced target ~0)",
+            x = rsum / rn.max(1) as f64, y = rmax);
+    }
+    println!("  projection: mean|div| before {:.3e} after {:.3e} over {} steps", sim.div0 / sim.ndiv as f64, sim.div1 / sim.ndiv as f64, sim.ndiv);
     if vmax > 0.15 { ok = false; }
     println!("f1 {}", if ok { "PASS" } else { "FAIL" });
     ok
@@ -916,6 +1060,9 @@ fn f1() -> bool {
 /// f2: buoyancy sweep. Spheres of 500 and 1500 kg/m3 released at mid-depth.
 fn f2() -> bool {
     let cells = 24usize;
+    // Optional argv: release steps (default 15000). Long runs test the
+    // timescale hypothesis H1 (sinker creep vs jacket stall).
+    let nrel: usize = std::env::args().nth(2).and_then(|s| s.parse().ok()).unwrap_or(15000);
     let dx = 1.0 / cells as f64;
     let mut ok = true;
     for rho_b in [500.0, 1500.0] {
@@ -923,7 +1070,7 @@ fn f2() -> bool {
             parts: Vec::new(), grid: Grid::new(cells, dx), dt: 2e-4,
             g: [0.0, -9.81, 0.0],
             body: Body { x: [0.5, 0.3, 0.5], v: [0.0; 3], m: 1.0, r: 0.08, dynamic: true },
-            wall_acc: [0.0; 3], grav_acc: [0.0; 3], extra_acc: [0.0; 3], body_acc: [0.0; 3],
+            wall_acc: [0.0; 3], grav_acc: [0.0; 3], extra_acc: [0.0; 3], body_acc: [0.0; 3], div0: 0.0, div1: 0.0, ndiv: 0, proj: 0, proj_acc: [0.0; 3],
         };
         sim.body.m = rho_b * 4.0 / 3.0 * std::f64::consts::PI * 0.08f64.powi(3);
         let lo = 0.5 / cells as f64;
@@ -959,7 +1106,7 @@ fn f2() -> bool {
         // distinguishes slow viscous/squeeze-film creep (still moving) from
         // a jammed shell arch (stuck). Print every 1500 steps (0.3 s).
         println!("  traj (step height vy):");
-        for s in 0..15000 {
+        for s in 0..nrel {
             sim.step();
             if s % 1500 == 0 { println!("  {s} {:.3} {:+.3}", sim.body.x[1], sim.body.v[1]); }
         }
@@ -983,7 +1130,7 @@ fn f2() -> bool {
                 }
                 if dist < r { jin += 1.0; }
             }
-            println!("  contact impulse y: {:.3} N s (over {} steps), surface {:.3} m", sim.body_acc[1], 3000 + 15000, sim.surface());
+            println!("  contact impulse y: {:.3} N s (over {} steps), surface {:.3} m", sim.body_acc[1], 3000 + nrel, sim.surface());
             println!("  shell: n={nsh} mean_jv={:.4} inside={jin:.0} bulk_mean_jv={:.4}",
                 if nsh > 0 { jsh / nsh as f64 } else { f64::NAN }, jall / nall as f64);
         }
@@ -1012,7 +1159,7 @@ fn f3() -> bool {
         parts: Vec::new(), grid: Grid::new(cells, dx), dt: 2e-4,
         g: [0.0, -9.81, 0.0],
         body: Body { x: [0.5, 0.65, 0.5], v: [0.0, 0.0, 0.0], m: 1.0, r: 0.08, dynamic: true },
-        wall_acc: [0.0; 3], grav_acc: [0.0; 3], extra_acc: [0.0; 3], body_acc: [0.0; 3],
+        wall_acc: [0.0; 3], grav_acc: [0.0; 3], extra_acc: [0.0; 3], body_acc: [0.0; 3], div0: 0.0, div1: 0.0, ndiv: 0, proj: 0, proj_acc: [0.0; 3],
     };
     sim.body.m = 2000.0 * 4.0 / 3.0 * std::f64::consts::PI * 0.08f64.powi(3);
     let lo = 0.5 / cells as f64;
@@ -1032,7 +1179,7 @@ fn f3() -> bool {
     // Fresh books at release: the hold phase accumulated wall/gravity/
     // extrapolation impulses that predate the experiment (this once faked
     // a step-0 residual of ~90 by counting 3000 hold steps as error).
-    sim.wall_acc = [0.0; 3]; sim.grav_acc = [0.0; 3]; sim.extra_acc = [0.0; 3]; sim.body_acc = [0.0; 3];
+    sim.wall_acc = [0.0; 3]; sim.grav_acc = [0.0; 3]; sim.extra_acc = [0.0; 3]; sim.body_acc = [0.0; 3]; sim.div0 = 0.0; sim.div1 = 0.0; sim.ndiv = 0; sim.proj_acc = [0.0; 3];
     // Pre-drop compression baseline: the displacement check must count only
     // drop-induced compression, not the pre-existing hydrostatic kind.
     let j0 = sim.parts.iter().map(|p| p.jv).sum::<f64>() / sim.parts.len() as f64;
@@ -1070,7 +1217,10 @@ fn f3() -> bool {
         // (A minus here once doubled its contribution.) It is still
         // reported apart: the ledger verifies PHYSICAL exchanges, and the
         // non-physical share is quoted on its own line below.
-        let expect = add(p_init, sub(add(sim.grav_acc, sim.extra_acc), sim.wall_acc));
+        // proj_acc enters PLUS-signed: the correction adds grid momentum with
+        // no physical counterparty (same class as extra_acc); wall re-clamp
+        // removals ride inside wall_acc with its MINUS sign (see step()).
+        let expect = add(p_init, sub(add(add(sim.grav_acc, sim.extra_acc), sim.proj_acc), sim.wall_acc));
         let err = sub(now, expect);
         let dw = sub(sim.wall_acc, pw); let dg = sub(sim.grav_acc, pg);
         path += dot(dw, dw).sqrt() + dot(dg, dg).sqrt();
@@ -1080,12 +1230,13 @@ fn f3() -> bool {
         if s + 2000 >= nsteps && r > worst_set { worst_set = r; }
         if s == 0 || s % 2000 == 1999 {
             let evec = sub(now, expect);
-            println!("  step {}: residual {r:.2e} (path {:.0}) err=({:+.2},{:+.2},{:+.2}) now_y={:+.2} grav_y={:+.2} wall_y={:+.2} extra_y={:+.2}",
-                s + 1, path, evec[0], evec[1], evec[2], now[1], sim.grav_acc[1], sim.wall_acc[1], sim.extra_acc[1]);
+            println!("  step {}: residual {r:.2e} (path {:.0}) err=({:+.2},{:+.2},{:+.2}) now_y={:+.2} grav_y={:+.2} wall_y={:+.2} extra_y={:+.2} proj_y={:+.2}",
+                s + 1, path, evec[0], evec[1], evec[2], now[1], sim.grav_acc[1], sim.wall_acc[1], sim.extra_acc[1], sim.proj_acc[1]);
         }
     }
     let extra_share = dot(sim.extra_acc, sim.extra_acc).sqrt() / path.max(1.0);
-    println!("f3 ledger worst {worst:.2e} at step {wstep}, settled-window worst {worst_set:.2e} (extrapolation share {extra_share:.2e})");
+    let proj_share = dot(sim.proj_acc, sim.proj_acc).sqrt() / path.max(1.0);
+    println!("f3 ledger worst {worst:.2e} at step {wstep}, settled-window worst {worst_set:.2e} (extrapolation share {extra_share:.2e}, projection share {proj_share:.2e})");
     // Phase 2 — damped settle, then STATIC displacement measurement. The
     // drop leaves an undamped seiche (~0.6-1 s period) that no affordable
     // time window averages out; measuring volume on a sloshing pool
@@ -1151,7 +1302,7 @@ fn f4() -> bool {
             parts: Vec::new(), grid: Grid::new(cells, dx), dt: 2e-4,
             g: [0.0, -9.81, 0.0],
             body: Body { x: [0.5, y0, 0.5], v: [0.0; 3], m: 1.0, r: 0.08, dynamic: true },
-            wall_acc: [0.0; 3], grav_acc: [0.0; 3], extra_acc: [0.0; 3], body_acc: [0.0; 3],
+            wall_acc: [0.0; 3], grav_acc: [0.0; 3], extra_acc: [0.0; 3], body_acc: [0.0; 3], div0: 0.0, div1: 0.0, ndiv: 0, proj: 0, proj_acc: [0.0; 3],
         };
         sim.body.m = rho_b * 4.0 / 3.0 * std::f64::consts::PI * 0.08f64.powi(3);
         // Sand bed: rho 1600, shear stiffness 2e5 (mu = 1e5 >> lithostatic
@@ -1201,7 +1352,7 @@ fn f5() -> bool {
             // Rigid body parked far away: f5 tests grid walls + the elastic
             // law only (ghost/exclude/traction all no-op out of range).
             body: Body { x: [0.5, 2.0, 0.5], v: [0.0; 3], m: 1.0, r: 0.01, dynamic: false },
-            wall_acc: [0.0; 3], grav_acc: [0.0; 3], extra_acc: [0.0; 3], body_acc: [0.0; 3],
+            wall_acc: [0.0; 3], grav_acc: [0.0; 3], extra_acc: [0.0; 3], body_acc: [0.0; 3], div0: 0.0, div1: 0.0, ndiv: 0, proj: 0, proj_acc: [0.0; 3],
         };
         // Soft ball r=0.08 at (0.5, 0.35, 0.5): carve a filled box to a sphere.
         fill(&mut sim.parts, cells, [0.42, 0.27, 0.42], [0.58, 0.43, 0.58], ELASTIC, 1000.0, *e, 0.3, 2);
@@ -1235,7 +1386,7 @@ fn f0() -> bool {
         parts: Vec::new(), grid: Grid::new(cells, dx), dt: 1e-4,
         g: [0.0, 0.0, 0.0],
         body: Body { x: [0.5, 5.0, 0.5], v: [0.0; 3], m: 1.0, r: 0.01, dynamic: false },
-        wall_acc: [0.0; 3], grav_acc: [0.0; 3], extra_acc: [0.0; 3], body_acc: [0.0; 3],
+        wall_acc: [0.0; 3], grav_acc: [0.0; 3], extra_acc: [0.0; 3], body_acc: [0.0; 3], div0: 0.0, div1: 0.0, ndiv: 0, proj: 0, proj_acc: [0.0; 3],
     };
     let v0 = dx * dx * dx;
     sim.parts.push(Particle {
@@ -1267,4 +1418,6 @@ fn main() {
     if which == "all" || which == "f5" { ok &= f5(); }
     if !ok { std::process::exit(1); }
 }
+
+
 
