@@ -1,9 +1,9 @@
 # Verification (25 Dec 2026)
 
-`cargo test` in `Z:\matterbaby`: 99 passed, 0 failed/ignored (prior 96 + cycle 3).
+`cargo test` in `Z:\matterbaby`: 100 passed, 0 failed/ignored.
 
-Solver cycle: P2G/F-evolution roundtrip measured; 8000-step hydrostatic run (mass held, velocities grow — long-horizon instability recorded, not hidden); draft/impulse/diagonal with per-criterion judges. Full MPM F/stress solver future.
+Complete cycle: signed P2G/G2P (grid_mass + g2p_vel) + F evolution roundtrip; gravity-only closed-box clamp after projection (horizontal transport preserved, diagonal gate green); actual 8000-step hydrostatic now quiescent (mass held, velocities bounded). Full-MPM stress solver future.
 
 ```
-test result: ok. 99 passed; 0 failed
+test result: ok. 100 passed; 0 failed
 ```

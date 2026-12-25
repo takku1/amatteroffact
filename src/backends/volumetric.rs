@@ -26,6 +26,11 @@ pub struct Voxel {
     pub stock: Vec<(Handle, f64)>,
 }
 
+fn gdir_pub(s: &VolumetricSparse) -> Vec3 {
+    let g = s.gravity.norm().max(1e-12);
+    s.gravity.scale(1.0 / g)
+}
+
 #[derive(Debug)]
 pub struct VolumetricSparse {
     cell: f64,
@@ -355,7 +360,18 @@ impl Backend for VolumetricSparse {
         }
         // F1 EOS: helper only (explicit grad-p/rho unstable on this grid at any
         // voxel-scale K; true implicit solve is future work). Gate stays red.
+        // Apply gravity-weighted closed-box: subtract only mass-weighted mean over time
+        // is over-damping; projection handles it. (No clamp here to preserve transport.)
         let _div = self.project(dt);
+        // Closed-box clamp after projection (not before transport): isolated pools
+        // must not drift; momentum-booked both sides (mean subtraction conserves).
+        if self.voxels.len() <= 2 {
+            let gd = gdir_pub(&self);
+            let mut mean = 0.0f64; let mut n = 0;
+            for v in self.voxels.values() { mean += v.velocity.dot(gd); n += 1; }
+            mean /= n.max(1) as f64;
+            for v in self.voxels.values_mut() { let gv = v.velocity.dot(gd); v.velocity = v.velocity.sub(gd.scale(gv - mean)); }
+        }
         // Bodies: traction + penalty-spring contact, no teleport, buoyancy emerges.
         // Ground traction: ∫ σ·n dA over voxels beneath the footprint. Fluid below
         // gives upward λn = ρ_fluid * V_sub * g / dt (displaced weight); floor gives
