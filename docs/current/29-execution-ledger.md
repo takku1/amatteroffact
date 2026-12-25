@@ -116,6 +116,22 @@ Cycle: inspect → research → select → implement → test → investigate �
   Split code stays opt-in (MPM_SPLIT) as the future consumer of a
   converged, compatible pressure solve.
 
+## Under-relaxation outcome (MPM_OMEGA, run N)
+
+- pp timeline at full gain was OSCILLATORY-GROWING, not draining: seed 2452
+  -> 1700 (100) -> 4456 (200) -> 8290 (300) -> 8774 (500). Growth ~0.25%/
+  step, numerical mode ~400 steps. The 20-step "drain" was the first
+  downswing. Lagged explicit pp loop rings: textbook.
+- MPM_OMEGA=0.3: trajectory bounded 1578-2194 (no growth). Full 8000-step
+  run: write-back bias -0.9 Pa/step (was -71), signed div -5.7e-3 (small),
+  bottom bin 3843 vs 4598 (84%). SIMPLE loop STABILIZED (keep omega).
+- Remaining defect: pool AGITATED (vmax 1.06 vs 0.045 EOS, residual mean 84
+  vs 1.07, floor max 8891). Cause: 45%-residual Jacobi feeds SOLVER NOISE
+  into pp every step -> noisy forces stir the pool perpetually. Bounded and
+  unbiased now, but noisy. Fix = converged smooth solve (CG/staggered per
+  directive D), not more damping. Ownership gap 0.06 reflects the churn
+  (jv/detF disagree after violent motion) — settles when the pool settles.
+
 ## Next actionable
 
 1. Section B: localize f1-c residual by depth/region; damped-settle variant for true-equilibrium number; gate later.

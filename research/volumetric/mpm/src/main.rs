@@ -230,7 +230,7 @@ fn kirchhoff(p: &Particle, split: bool) -> (M3, M3) {
 /// balance holds. pp lags one step by construction; kirchhoff reads it next
 /// step. Deviatoric viscous stress stays in kirchhoff from C (the split).
 /// No-op unless MPM_SPLIT=1 (gate path untouched).
-fn writeback(parts: &mut [Particle], grid: &Grid, wbsum: &mut [f64; 2]) {
+fn writeback(parts: &mut [Particle], grid: &Grid, wbsum: &mut [f64; 2], omega: f64) {
     let dx = grid.dx;
     for p in parts.iter_mut() {
         if p.phase != LIQUID_PH { continue; }
@@ -248,7 +248,11 @@ fn writeback(parts: &mut [Particle], grid: &Grid, wbsum: &mut [f64; 2]) {
             let ii = grid.idx(bx + i as i32 + GO, by + j as i32 + GO, bz + k as i32 + GO);
             pp += w * grid.nodes[ii].pre;
         }}}
-        p.pp += pp; // UPDATE (SIMPLE): grid-p is the correction, not the full pressure
+        // Under-relaxed SIMPLE update (MPM_OMEGA, default 1): the lagged
+        // explicit pp loop rings and grows at full gain (run M: 2452 -> 8774
+        // Pa in 500 steps, numerical mode ~400 steps). omega<1 damps the
+        // feedback; the fixed point (hydrostatic pp) is omega-independent.
+        p.pp += omega * pp;
         // SIGNED sum (bias detector): a corrector with zero mean leaves pp
         // stationary; systematic drain/pump shows here, not in |.|.
         wbsum[0] += pp; wbsum[1] += 1.0;
@@ -742,8 +746,9 @@ impl Sim {
         // grid p -> particle pp for next step's kirchhoff. iters=0 leaves pre
         // zero, so split REQUIRES iters>0 (documented; collapse otherwise).
         if std::env::var("MPM_SPLIT").ok().as_deref() == Some("1") {
+            let omega: f64 = std::env::var("MPM_OMEGA").ok().and_then(|s| s.parse().ok()).unwrap_or(1.0);
             let mut wb = [0.0; 2];
-            writeback(&mut self.parts, &self.grid, &mut wb);
+            writeback(&mut self.parts, &self.grid, &mut wb, omega);
             self.wbsum += wb[0]; self.wbn += wb[1] as usize;
         }
         g2p(&mut self.parts, &self.grid, self.dt);
@@ -1077,6 +1082,14 @@ fn f1() -> bool {
                 ymin = ymin.min(p.x[1]);
             }
             println!("  step {}: ke {ke:.6} vmax top {top:.4} bottom {bot:.4} ymin {ymin:.4}", s + 1);
+        }
+        // Split drain timeline (opt-in only): mean pp every 100 steps shows
+        // WHEN pp drains (early transient crash vs steady drain). Decides
+        // whether the fix is transient startup or the formulation itself.
+        if split_b && s % 100 == 99 {
+            let (mut s1, mut n1) = (0.0f64, 0usize);
+            for p in sim.parts.iter() { if p.phase == LIQUID_PH { s1 += p.pp; n1 += 1; } }
+            println!("  split step {}: mean pp {:.1} Pa", s + 1, s1 / n1.max(1) as f64);
         }
     }
     assert!((sim.matter_m() - m0).abs() < 1e-9 * m0, "mass must be exact");
