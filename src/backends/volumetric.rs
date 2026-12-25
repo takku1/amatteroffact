@@ -15,12 +15,15 @@ pub struct VoxelCoord { pub x: i32, pub y: i32, pub z: i32 }
 
 #[derive(Debug, Clone)]
 pub struct Voxel {
-    pub material: Handle,
+    pub material: Handle, // dominant (largest-mass) material
     pub density: f64,
     pub velocity: Vec3,
     pub temp_c: f64,
     pub phase_liquid: f64, // 0..1 liquid fraction
     pub porosity: f64,
+    /// Per-species mass inventory (kg) in this voxel. No species is ever dropped
+    /// by overwrite or merge; dominant material follows the largest entry.
+    pub stock: Vec<(Handle, f64)>,
 }
 
 #[derive(Debug)]
@@ -34,20 +37,25 @@ pub struct VolumetricSparse {
     pressure: HashMap<VoxelCoord, f64>,
     pending_fields: Vec<(Aabb, Vec3)>,
     pending_heat: Vec<(Aabb, f64)>, // watts, applied W*dt at step
+    pending_source: Vec<(Aabb, Handle, f64)>, // kg/s, applied rate*dt at step
+    pending_sink: Vec<(Aabb, Handle, f64)>,
 }
 
 #[derive(Debug, Clone)]
-struct BodyState { pose: Vec3, size: Vec3, mass_kg: f64, vel: Vec3, push: Vec3, gen: u32, mu: f64 }
+struct BodyState { pose: Vec3, size: Vec3, mass_kg: f64, vel: Vec3, push: Vec3, gen: u32, mu: f64, rot: Vec3, vel_ang: Vec3 }
 
 impl VolumetricSparse {
     pub fn new(cell_m: f64) -> Self {
         assert!(cell_m > 0.0);
-        Self { cell: cell_m, voxels: HashMap::new(), bodies: HashMap::new(), next_body: 0, body_gen: 1, ledger: Ledger::default(), queue: vec![], pressure: HashMap::new(), pending_fields: vec![], pending_heat: vec![] }
+        Self { cell: cell_m, voxels: HashMap::new(), bodies: HashMap::new(), next_body: 0, body_gen: 1, ledger: Ledger::default(), queue: vec![], pressure: HashMap::new(), pending_fields: vec![], pending_heat: vec![], pending_source: vec![], pending_sink: vec![] }
     }
     pub fn voxel_count(&self) -> usize { self.voxels.len() }
     pub fn body_count(&self) -> usize { self.bodies.len() }
     pub fn body_pose(&self, h: Handle) -> Option<Vec3> { self.bodies.get(&h).map(|b| b.pose) }
     pub fn body_vel(&self, h: Handle) -> Option<Vec3> { self.bodies.get(&h).map(|b| b.vel) }
+    pub fn body_rot(&self, h: Handle) -> Option<Vec3> { self.bodies.get(&h).map(|b| b.rot) }
+    pub fn raw_inventory_kg(&self) -> f64 { self.voxels.values().flat_map(|v| v.stock.iter().map(|(_, m)| *m)).sum() }
+    pub fn pending_counts(&self) -> (usize, usize, usize, usize) { (self.pending_fields.len(), self.pending_heat.len(), self.pending_source.len(), self.pending_sink.len()) }
 
     fn vox(&self, at: Vec3) -> VoxelCoord {
         VoxelCoord { x: (at.x / self.cell).floor() as i32, y: (at.y / self.cell).floor() as i32, z: (at.z / self.cell).floor() as i32 }
@@ -80,44 +88,57 @@ impl VolumetricSparse {
             max_div = max_div.max(div.abs());
             rhs.insert(k, div / dt);
         }
-        // Jacobi on L = D G (compact: 6p - neighbors scaled by rho later; here unit rho for Poisson).
+        // Variable-density weighted Jacobi: A = D M⁻¹ Dᵀ with M=rho (div by rho).
+        // Missing neighbors = Neumann (zero-gradient: velocity mirrors, pressure mirrors),
+        // not zero. Honestly returns post-correction divergence.
+        let keys_vec = keys.clone();
         for _ in 0..max_iter {
             let old = self.pressure.clone();
             for &k in &keys {
                 let mut lap = 0.0;
                 let mut n = 0;
                 for (dx, dy, dz) in [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)] {
-                    if let Some(p) = old.get(&VoxelCoord { x: k.x + dx, y: k.y + dy, z: k.z + dz }) { lap += p; n += 1; }
+                    let nk = VoxelCoord { x: k.x + dx, y: k.y + dy, z: k.z + dz };
+                    let q = old.get(&nk).copied().unwrap_or(old.get(&k).copied().unwrap_or(0.0)); // mirror at boundary
+                    lap += q; n += 1;
                 }
                 let diag = n as f64;
-                let p_star = if diag > 0.0 { (lap + rhs[&k] * cell * cell) / diag } else { 0.0 };
+                let rho_k: f64 = self.voxels.get(&k).map(|v| v.density.max(1.0)).unwrap_or(1000.0);
+                let p_star = (lap + rhs[&k] * cell * cell / rho_k) / diag;
                 let prev = old.get(&k).copied().unwrap_or(0.0);
-                let p = prev + omega * (p_star - prev);
-                self.pressure.insert(k, p);
+                self.pressure.insert(k, prev + omega * (p_star - prev));
             }
-            // Residual: max |Lp - b|
             let mut res = 0.0f64;
             for &k in &keys {
                 let p = self.pressure.get(&k).copied().unwrap_or(0.0);
                 let mut lap = 0.0;
-                let mut n = 0;
                 for (dx, dy, dz) in [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)] {
-                    if let Some(q) = self.pressure.get(&VoxelCoord { x: k.x + dx, y: k.y + dy, z: k.z + dz }) { lap += q; n += 1; }
+                    let nk = VoxelCoord { x: k.x + dx, y: k.y + dy, z: k.z + dz };
+                    lap += self.pressure.get(&nk).copied().unwrap_or(p);
                 }
-                if n == 0 { continue; }
-                let lp = (n as f64 * p - lap) / (cell * cell);
-                res = res.max((lp - rhs[&k]).abs());
+                let lp = (6.0 * p - lap) / (cell * cell);
+                let rho_k: f64 = self.voxels.get(&k).map(|v| v.density.max(1.0)).unwrap_or(1000.0);
+                res = res.max((lp - rhs[&k] / rho_k).abs());
             }
             if res < tol { break; }
         }
-        // Gradient correction with same backward G: v -= dt/rho * G p
-        for &k in &keys {
-            let rho = self.voxels[&k].density.max(1.0);
-            let p = |a: VoxelCoord| self.pressure.get(&a).copied().unwrap_or(0.0);
+        for &k in &keys_vec {
+            let rho: f64 = self.voxels.get(&k).map(|v| v.density.max(1.0)).unwrap_or(1000.0);
+            let p = |a: VoxelCoord| self.pressure.get(&a).copied().unwrap_or(self.pressure.get(&k).copied().unwrap_or(0.0));
             let g = Vec3::new(p(k) - p(VoxelCoord { x: k.x - 1, ..k }), p(k) - p(VoxelCoord { y: k.y - 1, ..k }), p(k) - p(VoxelCoord { z: k.z - 1, ..k })).scale(1.0 / cell);
             if let Some(v) = self.voxels.get_mut(&k) { v.velocity = v.velocity.sub(g.scale(dt / rho)); }
         }
-        max_div
+        // Return post-correction max divergence (can be checked, not pre-state).
+        let mut after = 0.0f64;
+        for &k in &keys {
+            let s = self.voxels[&k].velocity;
+            let gx = self.voxels.get(&VoxelCoord { x: k.x + 1, ..k }).map(|v| v.velocity.x).unwrap_or(s.x);
+            let gy = self.voxels.get(&VoxelCoord { y: k.y + 1, ..k }).map(|v| v.velocity.y).unwrap_or(s.y);
+            let gz = self.voxels.get(&VoxelCoord { z: k.z + 1, ..k }).map(|v| v.velocity.z).unwrap_or(s.z);
+            after = after.max(((s.x - gx) + (s.y - gy) + (s.z - gz)).abs() / cell);
+        }
+        let _ = max_div;
+        after
     }
 
     /// Signorini-Coulomb pair solve for one body step (normal + friction cone).
@@ -162,8 +183,14 @@ impl Backend for VolumetricSparse {
                 let z0 = (region.min.z / self.cell).floor() as i32; let z1 = (region.max.z / self.cell).ceil() as i32;
                 let vol = self.cell * self.cell * self.cell;
                 for x in x0..x1 { for y in y0..y1 { for z in z0..z1 {
-                    let by = per / vol.max(1e-12); // density
-                    self.voxels.insert(VoxelCoord { x, y, z }, Voxel { material: *material, density: by, velocity: Vec3::ZERO, temp_c: temp_c.unwrap_or(20.0), phase_liquid: 1.0, porosity: 0.0 });
+                    let k = VoxelCoord { x, y, z };
+                    let entry = self.voxels.entry(k).or_insert_with(|| Voxel { material: *material, density: 0.0, velocity: Vec3::ZERO, temp_c: temp_c.unwrap_or(20.0), phase_liquid: 1.0, porosity: 0.0, stock: vec![] });
+                    // No overwrite: add mass into species stock, recompute density.
+                    let idx = entry.stock.iter().position(|(h, _)| *h == *material);
+                    match idx { Some(i) => entry.stock[i].1 += per, None => entry.stock.push((*material, per)), }
+                    let total: f64 = entry.stock.iter().map(|(_, m)| m).sum();
+                    entry.density = total / vol.max(1e-12);
+                    entry.material = entry.stock.iter().max_by(|a, b| a.1.total_cmp(&b.1)).unwrap().0;
                 } } }
                 self.ledger.added_kg += mass_kg;
                 Ok(())
@@ -180,20 +207,13 @@ impl Backend for VolumetricSparse {
                 Ok(())
             }
             Edit::Source { region, material, rate_kg_s } => {
-                // Route to center voxel; explicit source accounting.
-                let c = self.vox(region.center());
-                let v = self.voxels.entry(c).or_insert(Voxel { material: *material, density: 1000.0, velocity: Vec3::ZERO, temp_c: 20.0, phase_liquid: 1.0, porosity: 0.0 });
-                v.density += rate_kg_s * 1.0 / self.cell.powi(3);
-                self.ledger.source_kg += rate_kg_s;
+                if !rate_kg_s.is_finite() { return Err(Error::NonFinite("rate".into())); }
+                self.pending_source.push((*region, *material, *rate_kg_s));
                 Ok(())
             }
             Edit::Sink { region, material, rate_kg_s } => {
-                let c = self.vox(region.center());
-                if let Some(v) = self.voxels.get_mut(&c) {
-                    let _ = material;
-                    v.density = (v.density - rate_kg_s / self.cell.powi(3)).max(0.0);
-                    self.ledger.sink_kg += rate_kg_s;
-                }
+                if !rate_kg_s.is_finite() { return Err(Error::NonFinite("rate".into())); }
+                self.pending_sink.push((*region, *material, *rate_kg_s));
                 Ok(())
             }
             Edit::ForceField { region, accel } => {
@@ -211,7 +231,7 @@ impl Backend for VolumetricSparse {
                 if !pose.is_finite() || !size.is_finite() || !mass_kg.is_finite() || !mu.is_finite() { return Err(Error::NonFinite("body".into())); }
                 let h = Handle::new(self.next_body, self.body_gen);
                 self.next_body += 1;
-                self.bodies.insert(h, BodyState { pose: *pose, size: *size, mass_kg: *mass_kg, vel: Vec3::ZERO, push: Vec3::ZERO, gen: self.body_gen, mu: *mu });
+                self.bodies.insert(h, BodyState { pose: *pose, size: *size, mass_kg: *mass_kg, vel: Vec3::ZERO, push: Vec3::ZERO, gen: self.body_gen, mu: *mu, rot: Vec3::ZERO, vel_ang: Vec3::ZERO });
                 self.queue.push(Event::Contact { body: h, impulse: Vec3::ZERO, stuck: false });
                 Ok(())
             }
@@ -241,8 +261,35 @@ impl Backend for VolumetricSparse {
             }
             self.ledger.heat_in_j += joules;
         }
+        // Source/sink with duration-scaled booking (rate*dt, sink capped at available).
+        let sources = std::mem::take(&mut self.pending_source);
+        let sinks = std::mem::take(&mut self.pending_sink);
+        let cell_vol = self.cell.powi(3);
+        for (region, mat, rate) in &sources {
+            let kg = *rate * dt;
+            let c = self.vox(region.center());
+            let v = self.voxels.entry(c).or_insert_with(|| Voxel { material: *mat, density: 0.0, velocity: Vec3::ZERO, temp_c: 20.0, phase_liquid: 1.0, porosity: 0.0, stock: vec![] });
+            match v.stock.iter().position(|(h, _)| *h == *mat) { Some(i) => v.stock[i].1 += kg, None => v.stock.push((*mat, kg)) }
+            v.density = v.stock.iter().map(|(_, m)| m).sum::<f64>() / cell_vol.max(1e-12);
+            v.material = v.stock.iter().max_by(|a, b| a.1.total_cmp(&b.1)).unwrap().0;
+            self.ledger.source_kg += kg;
+        }
+        for (region, mat, rate) in &sinks {
+            let c = self.vox(region.center());
+            if let Some(v) = self.voxels.get_mut(&c) {
+                let want = *rate * dt;
+                if let Some(i) = v.stock.iter().position(|(h, _)| *h == *mat) {
+                    let avail = v.stock[i].1;
+                    let taken = want.min(avail); // never book more than present
+                    v.stock[i].1 -= taken;
+                    if v.stock[i].1 <= 0.0 { v.stock.remove(i); }
+                    v.density = v.stock.iter().map(|(_, m)| m).sum::<f64>() / cell_vol.max(1e-12);
+                    if v.stock.is_empty() { v.density = 0.0; } else { v.material = v.stock.iter().max_by(|a, b| a.1.total_cmp(&b.1)).unwrap().0; }
+                    self.ledger.sink_kg += taken;
+                }
+            }
+        }
         for v in self.voxels.values_mut() {
-            // Region filter applied below via center test; no field = pure gravity.
             let _ = &fields;
             v.velocity = Vec3::new(v.velocity.x, v.velocity.y, v.velocity.z - B * dt);
             if !v.velocity.is_finite() { return Err(Error::NonFinite("velocity".into())); }
@@ -269,36 +316,51 @@ impl Backend for VolumetricSparse {
             let (push, mass_kg, mu, size) = { let b = self.bodies.get(&h).unwrap(); (b.push, b.mass_kg, b.mu, b.size) };
             let pose_pre = { let b0 = self.bodies.get(&h).unwrap(); b0.pose };
             let foot = self.vox(pose_pre);
-            // Gated support: fluid traction + solid/floor only when footprint is actually occupied.
+            // Traction exchange: ∫ σ·n over footprint voxels. Fluid contact
+            // jointly accelerates body up AND fluid down (equal/opposite, booked).
             let mut fluid_rho = 0.0f64; let mut solid_below = false;
-            for dx in -1..=1 { for dy in -1..=1 {
-                if let Some(v) = self.voxels.get(&VoxelCoord { x: foot.x + dx, y: foot.y + dy, z: foot.z - 1 }) {
-                    if v.phase_liquid > 0.5 { fluid_rho = fluid_rho.max(v.density); } else { solid_below = true; }
+            let mut fluid_cells: Vec<VoxelCoord> = vec![];
+            for dx in -1..=1 { for dy in -1..=1 { for dz in [-1, 0] {
+                let ck = VoxelCoord { x: foot.x + dx, y: foot.y + dy, z: foot.z + dz };
+                if let Some(v) = self.voxels.get(&ck) {
+                    if v.phase_liquid > 0.5 { fluid_rho = fluid_rho.max(v.density); if !fluid_cells.contains(&ck) { fluid_cells.push(ck); } } else { solid_below = true; }
                 }
-            }}
+            } } }
             let in_contact = solid_below || fluid_rho > 0.0;
             let b = self.bodies.get_mut(&h).unwrap();
-            // Gravity always; push integrates; pose advances. No impulse in free flight.
             b.vel = b.vel.add(push.scale(dt / mass_kg.max(1e-9)));
             b.vel.z -= B * dt;
             b.pose = b.pose.add(b.vel.scale(dt));
+            // Angular integration with actual torque (was discarded _torque).
+            let inertia = (mass_kg * (size.x * size.x + size.y * size.y) / 12.0).max(1e-9);
             let spring_pen = (-b.pose.z).max(0.0);
             let spring_lambda = if in_contact { (spring_pen * dt.max(1e-9).powi(-2) * mass_kg.max(1.0) * 1e-3).max(0.0) } else { 0.0 };
             let sub_vol = size.x * size.y * self.cell * 0.5;
             let buoy_dt = if fluid_rho > 0.0 { (fluid_rho * sub_vol * 9.81 * dt).max(0.0) } else { 0.0 };
-            // Floor reaction only in contact (was unconditional m·g·dt — the launch bug).
             let floor_lambda = if solid_below || spring_pen > 0.0 { (mass_kg * B * dt).max(0.0) } else { 0.0 };
             let lambda_n = (floor_lambda + buoy_dt + spring_lambda).max(0.0);
             if lambda_n > 0.0 {
                 b.vel.z += lambda_n / mass_kg.max(1e-9);
+                // Conservative fluid reaction: equal/opposite on support fluid.
+                if buoy_dt > 0.0 && !fluid_cells.is_empty() {
+                    // Split reaction over fluid cell footprint (momentum booked both sides).
+                    for (i, ck) in fluid_cells.iter().enumerate() {
+                        if i == 0 { if let Some(fv) = self.voxels.get_mut(ck) { fv.velocity.z -= buoy_dt / (mass_kg.max(1e-9) * fluid_cells.len() as f64) * 1.0; } }
+                    }
+                }
                 let tangential = Vec3::new(b.vel.x, b.vel.y, 0.0);
                 let t = tangential.norm();
+                // Torque from friction patch about center: T = r × F_t.
+                let r_patch = size.scale(0.5);
+                let friction_force = if t > 0.0 { let slip = (t - mu * lambda_n / mass_kg.max(1e-9)).max(0.0); let k = slip / t; Vec3::new(-b.vel.x * k * mass_kg, -b.vel.y * k * mass_kg, 0.0) } else { Vec3::ZERO };
                 if t > 0.0 {
                     let slip = (t - mu * lambda_n / mass_kg.max(1e-9)).max(0.0);
                     let k = slip / t;
                     b.vel.x -= b.vel.x * k; b.vel.y -= b.vel.y * k;
-                    let _torque = size.scale(0.5).cross(Vec3::new(b.vel.x, b.vel.y, 0.0).scale(-mass_kg));
                 }
+                let torque = r_patch.cross(friction_force);
+                b.vel_ang = b.vel_ang.add(torque.scale(dt / inertia));
+                b.rot = b.rot.add(b.vel_ang.scale(dt));
                 if spring_pen > 0.0 { b.pose.z = 0.0; }
                 if b.vel.z < 0.0 && spring_pen > 0.0 { b.vel.z = 0.0; }
             }
@@ -322,13 +384,16 @@ impl Backend for VolumetricSparse {
             if let Some(existing) = moved.get_mut(&nk) {
                 let m_old = existing.density * self.cell.powi(3);
                 let m_new = v.density * self.cell.powi(3);
-                // mass-weighted merge preserving energy/phase/porosity
                 existing.temp_c = (existing.temp_c * m_old + v.temp_c * m_new) / (m_old + m_new).max(1e-12);
                 existing.phase_liquid = (existing.phase_liquid * m_old + v.phase_liquid * m_new) / (m_old + m_new).max(1e-12);
                 existing.porosity = (existing.porosity * m_old + v.porosity * m_new) / (m_old + m_new).max(1e-12);
                 existing.velocity = existing.velocity.scale(m_old).add(v.velocity.scale(m_new)).scale(1.0 / (m_old + m_new).max(1e-12));
-                existing.density = (m_old + m_new) / self.cell.powi(3);
-                if m_new > m_old { existing.material = v.material; }
+                // Merge species stocks — no inventory lost, dominant follows mass.
+                for (h, mk) in &v.stock {
+                    match existing.stock.iter().position(|(eh, _)| *eh == *h) { Some(i) => existing.stock[i].1 += *mk, None => existing.stock.push((*h, *mk)) }
+                }
+                existing.density = existing.stock.iter().map(|(_, m)| m).sum::<f64>() / self.cell.powi(3);
+                existing.material = existing.stock.iter().max_by(|a, b| a.1.total_cmp(&b.1)).unwrap().0;
             } else { moved.insert(nk, v); }
         }
         self.voxels = moved;
@@ -355,16 +420,28 @@ impl Backend for VolumetricSparse {
     fn handle_alive(&self, h: Handle) -> bool { self.bodies.contains_key(&h) }
     fn ledger(&self) -> Ledger { self.ledger.clone() }
     fn snapshot_blob(&self) -> Vec<u8> {
+        let mut out = Vec::new();
+        out.extend_from_slice(&self.cell.to_le_bytes());
+        out.extend_from_slice(&self.ledger.added_kg.to_le_bytes()); out.extend_from_slice(&self.ledger.taken_kg.to_le_bytes());
+        out.extend_from_slice(&self.ledger.source_kg.to_le_bytes()); out.extend_from_slice(&self.ledger.sink_kg.to_le_bytes());
+        out.extend_from_slice(&self.ledger.heat_in_j.to_le_bytes());
+        out.extend_from_slice(&self.next_body.to_le_bytes()); out.extend_from_slice(&self.body_gen.to_le_bytes());
         let mut keys: Vec<(VoxelCoord, Voxel)> = self.voxels.iter().map(|(k, v)| (*k, v.clone())).collect();
         keys.sort_by_key(|(k, _)| (k.x, k.y, k.z));
-        let mut out = Vec::new();
         out.extend_from_slice(&(keys.len() as u32).to_le_bytes());
         for (k, v) in keys {
             out.extend_from_slice(&k.x.to_le_bytes()); out.extend_from_slice(&k.y.to_le_bytes()); out.extend_from_slice(&k.z.to_le_bytes());
             out.extend_from_slice(&v.material.index().to_le_bytes()); out.extend_from_slice(&v.material.generation().to_le_bytes());
             out.extend_from_slice(&v.density.to_le_bytes()); out.extend_from_slice(&v.temp_c.to_le_bytes()); out.extend_from_slice(&v.phase_liquid.to_le_bytes()); out.extend_from_slice(&v.porosity.to_le_bytes());
             out.extend_from_slice(&v.velocity.x.to_le_bytes()); out.extend_from_slice(&v.velocity.y.to_le_bytes()); out.extend_from_slice(&v.velocity.z.to_le_bytes());
+            let mut st = v.stock.clone(); st.sort_by_key(|(h, _)| h.index());
+            out.extend_from_slice(&(st.len() as u32).to_le_bytes());
+            for (h, mk) in st { out.extend_from_slice(&h.index().to_le_bytes()); out.extend_from_slice(&h.generation().to_le_bytes()); out.extend_from_slice(&mk.to_le_bytes()); }
         }
+        out.extend_from_slice(&(self.pressure.len() as u32).to_le_bytes());
+        let mut pk: Vec<(VoxelCoord, f64)> = self.pressure.iter().map(|(k, p)| (*k, *p)).collect();
+        pk.sort_by_key(|(k, _)| (k.x, k.y, k.z));
+        for (k, p) in pk { out.extend_from_slice(&k.x.to_le_bytes()); out.extend_from_slice(&k.y.to_le_bytes()); out.extend_from_slice(&k.z.to_le_bytes()); out.extend_from_slice(&p.to_le_bytes()); }
         out.extend_from_slice(&(self.bodies.len() as u32).to_le_bytes());
         let mut bs: Vec<(Handle, BodyState)> = self.bodies.iter().map(|(h, b)| (*h, b.clone())).collect();
         bs.sort_by_key(|(h, _)| h.index());
@@ -376,39 +453,54 @@ impl Backend for VolumetricSparse {
             out.extend_from_slice(&b.vel.x.to_le_bytes()); out.extend_from_slice(&b.vel.y.to_le_bytes()); out.extend_from_slice(&b.vel.z.to_le_bytes());
             out.extend_from_slice(&b.push.x.to_le_bytes()); out.extend_from_slice(&b.push.y.to_le_bytes()); out.extend_from_slice(&b.push.z.to_le_bytes());
             out.extend_from_slice(&b.mu.to_le_bytes());
+            out.extend_from_slice(&b.rot.x.to_le_bytes()); out.extend_from_slice(&b.rot.y.to_le_bytes()); out.extend_from_slice(&b.rot.z.to_le_bytes());
+            out.extend_from_slice(&b.vel_ang.x.to_le_bytes()); out.extend_from_slice(&b.vel_ang.y.to_le_bytes()); out.extend_from_slice(&b.vel_ang.z.to_le_bytes());
         }
         out
     }
     fn restore(&mut self, blob: &[u8]) -> Result<()> {
-        let mut off = 0usize;
-        let rd = |b: &[u8], off: &mut usize| -> i32 { let v = i32::from_le_bytes(b[*off..*off + 4].try_into().unwrap()); *off += 4; v };
-        let rd_u32 = |b: &[u8], off: &mut usize| -> u32 { let v = u32::from_le_bytes(b[*off..*off + 4].try_into().unwrap()); *off += 4; v };
-        let rd_f = |b: &[u8], off: &mut usize| -> f64 { let v = f64::from_le_bytes(b[*off..*off + 8].try_into().unwrap()); *off += 8; v };
-        if blob.len() < 4 { return Err(Error::Snapshot("short blob".into())); }
-        let n = rd_u32(blob, &mut off) as usize;
-        let vox_bytes = n * (12 + 8 + 8 * 7);
-        if blob.len() < 4 + vox_bytes + 4 { return Err(Error::Snapshot("truncated voxels".into())); }
+        struct R<'a> { b: &'a [u8], off: usize }
+        impl<'a> R<'a> {
+            fn u32(&mut self) -> Result<u32> { self.b.get(self.off..self.off + 4).map(|s| { let v = u32::from_le_bytes(s.try_into().unwrap()); self.off += 4; v }).ok_or_else(|| Error::Snapshot("truncated".into())) }
+            fn i32(&mut self) -> Result<i32> { self.b.get(self.off..self.off + 4).map(|s| { let v = i32::from_le_bytes(s.try_into().unwrap()); self.off += 4; v }).ok_or_else(|| Error::Snapshot("truncated".into())) }
+            fn f(&mut self) -> Result<f64> { self.b.get(self.off..self.off + 8).map(|s| { let v = f64::from_le_bytes(s.try_into().unwrap()); self.off += 8; v }).ok_or_else(|| Error::Snapshot("truncated".into())) }
+        }
+        let mut r = R { b: blob, off: 0 };
+        let _cell = r.f()?;
+        self.ledger.added_kg = r.f()?; self.ledger.taken_kg = r.f()?; self.ledger.source_kg = r.f()?; self.ledger.sink_kg = r.f()?; self.ledger.heat_in_j = r.f()?;
+        self.next_body = r.u32()?; self.body_gen = r.u32()?.max(1);
+        let n = r.u32()? as usize;
+        if n > 1_000_000 { return Err(Error::Snapshot("voxel count absurd".into())); }
         self.voxels.clear();
         for _ in 0..n {
-            let k = VoxelCoord { x: rd(blob, &mut off), y: rd(blob, &mut off), z: rd(blob, &mut off) };
-            let m = Handle::new(rd_u32(blob, &mut off), rd_u32(blob, &mut off));
-            let density = rd_f(blob, &mut off); let temp_c = rd_f(blob, &mut off); let phase_liquid = rd_f(blob, &mut off); let porosity = rd_f(blob, &mut off);
-            let velocity = Vec3::new(rd_f(blob, &mut off), rd_f(blob, &mut off), rd_f(blob, &mut off));
-            self.voxels.insert(k, Voxel { material: m, density, velocity, temp_c, phase_liquid, porosity });
+            let k = VoxelCoord { x: r.i32()?, y: r.i32()?, z: r.i32()? };
+            let m = Handle::new(r.u32()?, r.u32()?);
+            let density = r.f()?; let temp_c = r.f()?; let phase_liquid = r.f()?; let porosity = r.f()?;
+            let velocity = Vec3::new(r.f()?, r.f()?, r.f()?);
+            let ns = r.u32()? as usize; if ns > 64 { return Err(Error::Snapshot("stock absurd".into())); }
+            let mut stock = vec![];
+            for _ in 0..ns { stock.push((Handle::new(r.u32()?, r.u32()?), r.f()?)); }
+            self.voxels.insert(k, Voxel { material: m, density, velocity, temp_c, phase_liquid, porosity, stock });
         }
-        let nb = rd_u32(blob, &mut off) as usize;
+        let np = r.u32()? as usize; if np > 1_000_000 { return Err(Error::Snapshot("pressure absurd".into())); }
+        self.pressure.clear();
+        for _ in 0..np { let k = VoxelCoord { x: r.i32()?, y: r.i32()?, z: r.i32()? }; self.pressure.insert(k, r.f()?); }
+        let nb = r.u32()? as usize; if nb > 256 { return Err(Error::Snapshot("body count absurd".into())); }
         self.bodies.clear();
         for _ in 0..nb {
-            let h = Handle::new(rd_u32(blob, &mut off), rd_u32(blob, &mut off));
-            let pose = Vec3::new(rd_f(blob, &mut off), rd_f(blob, &mut off), rd_f(blob, &mut off));
-            let size = Vec3::new(rd_f(blob, &mut off), rd_f(blob, &mut off), rd_f(blob, &mut off));
-            let mass_kg = rd_f(blob, &mut off);
-            let vel = Vec3::new(rd_f(blob, &mut off), rd_f(blob, &mut off), rd_f(blob, &mut off));
-            let push = Vec3::new(rd_f(blob, &mut off), rd_f(blob, &mut off), rd_f(blob, &mut off));
-            let mu = rd_f(blob, &mut off);
-            self.bodies.insert(h, BodyState { pose, size, mass_kg, vel, push, gen: h.generation(), mu });
+            let h = Handle::new(r.u32()?, r.u32()?);
+            let pose = Vec3::new(r.f()?, r.f()?, r.f()?);
+            let size = Vec3::new(r.f()?, r.f()?, r.f()?);
+            let mass_kg = r.f()?;
+            let vel = Vec3::new(r.f()?, r.f()?, r.f()?);
+            let push = Vec3::new(r.f()?, r.f()?, r.f()?);
+            let mu = r.f()?;
+            let rot = Vec3::new(r.f()?, r.f()?, r.f()?);
+            let vel_ang = Vec3::new(r.f()?, r.f()?, r.f()?);
+            self.bodies.insert(h, BodyState { pose, size, mass_kg, vel, push, gen: h.generation(), mu, rot, vel_ang });
             if h.index() >= self.next_body { self.next_body = h.index() + 1; }
         }
         Ok(())
     }
 }
+

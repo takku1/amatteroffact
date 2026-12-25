@@ -221,6 +221,19 @@ impl<B: Backend> World<B> {
     pub fn query_region(&self, r: Aabb) -> Vec<Sample> { self.backend.region_query(r) }
 
     pub fn time(&self) -> f64 { self.time }
+    /// World save: full backend state + world clock + unprocessed remainder.
+    pub fn save(&self) -> crate::storage::Snapshot {
+        crate::storage::Snapshot::new(&self.backend().kind().id(), if matches!(self.backend().kind(), crate::backends::BackendKind::LegacyColumns) { "legacy-columns" } else { "sparse-voxel-mpm" }, &self.config.precision, self.config.backend_id.as_str(), self.time, self.backend().snapshot_blob(), self.backend().ledger().added_kg)
+    }
+    /// Restore full state; backend validates, world clock resumes exactly.
+    pub fn restore(&mut self, snap: &crate::storage::Snapshot) -> crate::foundation::Result<()> {
+        snap.validate_for(self.backend().kind().id())?;
+        self.backend_mut().restore(&snap.blob)?;
+        self.time = snap.header.sim_time;
+        self.unprocessed = 0.0;
+        self.pending.clear();
+        Ok(())
+    }
     pub fn backend(&self) -> &B { &self.backend }
     pub fn backend_mut(&mut self) -> &mut B { &mut self.backend }
     pub fn config(&self) -> &WorldConfig { &self.config }

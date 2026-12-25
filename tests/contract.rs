@@ -82,7 +82,9 @@ fn legacy_oracle_conserves_mass() {
     w.stage(Edit::Sink { region: Aabb::new(Vec3::new(4.0, 4.0, 0.0), Vec3::new(5.0, 5.0, 1.0)), material: m, rate_kg_s: 10.0 });
     w.advance(Advance { requested: 1.0 / 120.0 });
     let l2 = w.backend().ledger();
-    assert!((l2.source_kg - 10.0).abs() < 1e-9 && (l2.sink_kg - 10.0).abs() < 1e-9);
+    // Duration-scaled: 10 kg/s * (1/120 s) = 0.0833 kg, not 10 kg.
+    let expect = 10.0 / 120.0;
+    assert!((l2.source_kg - expect).abs() < 1e-9 && (l2.sink_kg - expect).abs() < 1e-9, "source {} sink {}", l2.source_kg, l2.sink_kg);
 }
 
 #[test]
