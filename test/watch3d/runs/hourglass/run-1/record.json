@@ -1,0 +1,10 @@
+{
+  "scene": "hourglass",
+  "blurb": "sand through a rock neck",
+  "world": "N=64 DX=0.5",
+  "steps": 1920,
+  "mass_start": 43728362323200,
+  "mass_end": 43728362323200,
+  "refused_edits": 0,
+  "engine": "matter::World only"
+}

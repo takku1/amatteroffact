@@ -9,6 +9,9 @@
 
 use matter::*;
 use std::sync::Arc;
+
+mod catalog;
+use catalog::{COLUMN_CAPS, SPECS};
 use winit::event::{ElementState, Event, KeyEvent, WindowEvent};
 use winit::event_loop::ControlFlow;
 use winit::keyboard::{KeyCode, PhysicalKey};
@@ -20,52 +23,82 @@ const STEPS_PER_FRAME: u32 = 4;
 const LOOP_SECS: f32 = 24.0; // short loop, then rebuild
 const LOOP_STEPS: u32 = (LOOP_SECS / STEP) as u32 / STEPS_PER_FRAME * STEPS_PER_FRAME;
 
+/// Every live-loop scene. The first ten have digit keys; the rest are
+/// reached with `N`, `--scene <id>`, or `--video <id>`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Scene {
-    Dam,
-    Heap,
-    Seiche,
-    Lava,
-    Rain,
+    Dam, Heap, Seiche, Lava, Rain,
+    Tsunami, Waterfall, Hourglass, DensitySweep, ZeroG,
+    DrainVortex, UnderwaterJet, HydraulicJump, Sandcastle, BuriedExtract,
+    CliffCollapse, Landslide, Sinkhole, SinkingShip, RollingBoulder,
+    MuddyRiver, FreezingLake, MeltingIce, Meander, Coastal,
+    WetSandDrying, ThinFilm, LunarG, BigDam,
 }
 
 impl Scene {
-    fn all() -> [Scene; 5] {
-        [Scene::Dam, Scene::Heap, Scene::Seiche, Scene::Lava, Scene::Rain]
+    fn all() -> [Scene; 29] {
+        [Scene::Dam, Scene::Heap, Scene::Seiche, Scene::Lava, Scene::Rain,
+         Scene::Tsunami, Scene::Waterfall, Scene::Hourglass, Scene::DensitySweep, Scene::ZeroG,
+         Scene::DrainVortex, Scene::UnderwaterJet, Scene::HydraulicJump, Scene::Sandcastle, Scene::BuriedExtract,
+         Scene::CliffCollapse, Scene::Landslide, Scene::Sinkhole, Scene::SinkingShip, Scene::RollingBoulder,
+         Scene::MuddyRiver, Scene::FreezingLake, Scene::MeltingIce, Scene::Meander, Scene::Coastal,
+         Scene::WetSandDrying, Scene::ThinFilm, Scene::LunarG, Scene::BigDam]
     }
     fn name(&self) -> &'static str {
         match self {
-            Scene::Dam => "dam",
-            Scene::Heap => "heap",
-            Scene::Seiche => "seiche",
-            Scene::Lava => "lava",
-            Scene::Rain => "rain",
+            Scene::Dam => "dam", Scene::Heap => "heap", Scene::Seiche => "seiche",
+            Scene::Lava => "lava", Scene::Rain => "rain",
+            Scene::Tsunami => "tsunami", Scene::Waterfall => "waterfall",
+            Scene::Hourglass => "hourglass", Scene::DensitySweep => "density-sweep",
+            Scene::ZeroG => "zero-g", Scene::DrainVortex => "drain-vortex",
+            Scene::UnderwaterJet => "underwater-jet", Scene::HydraulicJump => "hydraulic-jump",
+            Scene::Sandcastle => "sandcastle", Scene::BuriedExtract => "buried-extract",
+            Scene::CliffCollapse => "cliff-collapse", Scene::Landslide => "landslide",
+            Scene::Sinkhole => "sinkhole", Scene::SinkingShip => "sinking-ship",
+            Scene::RollingBoulder => "rolling-boulder", Scene::MuddyRiver => "muddy-river",
+            Scene::FreezingLake => "freezing-lake", Scene::MeltingIce => "melting-ice",
+            Scene::Meander => "meander", Scene::Coastal => "coastal",
+            Scene::WetSandDrying => "wet-sand-drying", Scene::ThinFilm => "thin-film",
+            Scene::LunarG => "lunar-g", Scene::BigDam => "big-dam",
         }
     }
-    fn key(&self) -> KeyCode {
+    fn by_id(id: &str) -> Option<Scene> {
+        Scene::all().iter().find(|s| s.name() == id).copied()
+    }
+    fn key(&self) -> Option<KeyCode> {
         match self {
-            Scene::Dam => KeyCode::Digit1,
-            Scene::Heap => KeyCode::Digit2,
-            Scene::Seiche => KeyCode::Digit3,
-            Scene::Lava => KeyCode::Digit4,
-            Scene::Rain => KeyCode::Digit5,
+            Scene::Dam => Some(KeyCode::Digit1), Scene::Heap => Some(KeyCode::Digit2),
+            Scene::Seiche => Some(KeyCode::Digit3), Scene::Lava => Some(KeyCode::Digit4),
+            Scene::Rain => Some(KeyCode::Digit5), Scene::Tsunami => Some(KeyCode::Digit6),
+            Scene::Waterfall => Some(KeyCode::Digit7), Scene::Hourglass => Some(KeyCode::Digit8),
+            Scene::DensitySweep => Some(KeyCode::Digit9), Scene::ZeroG => Some(KeyCode::Digit0),
+            _ => None,
         }
     }
 }
 
 /// What a builder returns: params, columns, floors, things placed once,
-/// and an optional per-step feed (rain, lava vent) applied every step.
+/// an optional one-shot edit list applied before step 0 (bonding, dig-out,
+/// pre-chill), and an optional per-step feed (rain, lava vent).
+/// `n`/`dx` are this scene's world size: most use N/DX, stress scenes more.
 struct Built {
     params: Params,
     cols: Vec<Column>,
     floors: Vec<i32>,
     things: Vec<Thing>,
+    once: Option<Vec<Edit>>,
     feed_each_step: Option<Vec<Edit>>,
     blurb: &'static str,
+    n: u32,
+    dx: f64,
 }
 
 fn floors(n: u32) -> Vec<i32> {
     vec![0; (n / SIDE) as usize * (n / SIDE) as usize]
+}
+
+fn idxn(n: u32, x: u32, y: u32) -> usize {
+    (y * n + x) as usize
 }
 
 fn idx(x: u32, y: u32) -> usize {
@@ -100,7 +133,7 @@ fn build_dam() -> Built {
     }
     // The ridge is the dam: 4 m of water behind 2 m of sand. The solver
     // overtops and washes it out; nothing removes it by hand.
-    Built { params: p, cols, floors: floors(N), things: vec![], feed_each_step: None, blurb: "dam break over sand" }
+    Built { params: p, cols, floors: floors(N), things: vec![], once: None, feed_each_step: None, blurb: "dam break over sand", n: N, dx: DX }
 }
 
 fn build_heap() -> Built {
@@ -116,7 +149,7 @@ fn build_heap() -> Built {
             cols.push(Column { rock: units(0.5), h: [units(h), 0, 0, 0, 0, 0], kind: 0 });
         }
     }
-    Built { params: p, cols, floors: floors(N), things: vec![], feed_each_step: None, blurb: "sand heap slumps to rest" }
+    Built { params: p, cols, floors: floors(N), things: vec![], once: None, feed_each_step: None, blurb: "sand heap slumps to rest", n: N, dx: DX }
 }
 
 fn build_seiche() -> Built {
@@ -136,7 +169,7 @@ fn build_seiche() -> Built {
     // 40 kg crate, 0.6 m tall box: floats on contact alone, never pushed.
     let at = [N as f32 * DX as f32 / 2.0, N as f32 * DX as f32 / 2.0];
     let t = Thing::new(at, 1.6, [0.5, 0.5], 40.0).tall(0.6);
-    Built { params: p, cols, floors: floors(N), things: vec![t], feed_each_step: None, blurb: "seiche + floating crate" }
+    Built { params: p, cols, floors: floors(N), things: vec![t], once: None, feed_each_step: None, blurb: "seiche + floating crate", n: N, dx: DX }
 }
 
 fn build_lava() -> Built {
@@ -165,7 +198,7 @@ fn build_lava() -> Built {
     let mut feed = vec![];
     let (vx, vy) = (N / 2 + 6, N / 2);
     feed.push(Edit::new(idx(vx, vy) as u32).with(LAVA, 0.0005));
-    Built { params: p, cols, floors: floors(N), things: vec![], feed_each_step: Some(feed), blurb: "lava tongue into water" }
+    Built { params: p, cols, floors: floors(N), things: vec![], once: None, feed_each_step: Some(feed), blurb: "lava tongue into water", n: N, dx: DX }
 }
 
 fn build_rain() -> Built {
@@ -189,7 +222,442 @@ fn build_rain() -> Built {
             rain.push(Edit::new(idx(x, y) as u32).with(WATER, 0.0004));
         }
     }
-    Built { params: p, cols, floors: floors(N), things: vec![], feed_each_step: Some(rain), blurb: "rain soaks a slope" }
+    Built { params: p, cols, floors: floors(N), things: vec![], once: None, feed_each_step: Some(rain), blurb: "rain soaks a slope", n: N, dx: DX }
+}
+
+fn build_tsunami() -> Built {
+    let p = Params::new(N, N, DX as f32);
+    let mut cols = Vec::with_capacity((N * N) as usize);
+    for y in 0..N {
+        for x in 0..N {
+            let wx = x as f64 * DX;
+            let mut water = 3.0;
+            if wx < 8.0 {
+                water += 2.0; // displaced mound: the wave that follows is the solver's
+            }
+            cols.push(Column { rock: units(0.0), h: [0, 0, 0, 0, units(water), 0], kind: 0 });
+        }
+        let _ = y;
+    }
+    Built { params: p, cols, floors: floors(N), things: vec![], once: None, feed_each_step: None, blurb: "long wave from a mound", n: N, dx: DX }
+}
+
+fn build_waterfall() -> Built {
+    let p = Params::new(N, N, DX as f32);
+    let c = N as f64 * DX / 2.0;
+    let mut cols = Vec::with_capacity((N * N) as usize);
+    for y in 0..N {
+        for x in 0..N {
+            let wx = x as f64 * DX;
+            let (rock, water) = if wx >= c { (4.0, 0.0) } else { (0.0, 1.5) };
+            let _ = y;
+            cols.push(Column { rock: units(rock), h: [0, 0, 0, 0, units(water), 0], kind: 0 });
+        }
+    }
+    // Pour onto the plateau lip; the fall and plunge pool are the engine's.
+    let mut feed = vec![];
+    for y in 0..N {
+        for x in 0..N {
+            let wx = x as f64 * DX;
+            if (c..c + 2.0).contains(&wx) {
+                feed.push(Edit::new(idx(x, y) as u32).with(WATER, 0.001));
+            }
+        }
+    }
+    Built { params: p, cols, floors: floors(N), things: vec![], once: None, feed_each_step: Some(feed), blurb: "poured lip, falling sheet", n: N, dx: DX }
+}
+
+fn build_drain_vortex() -> Built {
+    let p = Params::new(N, N, DX as f32);
+    let cols: Vec<Column> = (0..N * N)
+        .map(|_| Column { rock: units(0.0), h: [0, 0, 0, 0, units(2.5), 0], kind: 0 })
+        .collect();
+    // Bottom outlet: prescribed drain, response is the engine's.
+    let mut feed = vec![];
+    for dy in -1..=1i32 {
+        for dx in -1..=1i32 {
+            let (cx, cy) = ((N as i32 / 2 + dx) as u32, (N as i32 / 2 + dy) as u32);
+            let mut e = Edit::new(idxn(N, cx, cy) as u32);
+            // Hard drain: outruns gentle refill, so the crater (or the
+            // refusal count) shows who wins the race.
+            e.h[WATER] = -units(0.1);
+            feed.push(e);
+        }
+    }
+    Built { params: p, cols, floors: floors(N), things: vec![], once: None, feed_each_step: Some(feed), blurb: "pool draining out the middle", n: N, dx: DX }
+}
+
+fn build_underwater_jet() -> Built {
+    let p = Params::new(N, N, DX as f32);
+    let cols: Vec<Column> = (0..N * N)
+        .map(|_| Column { rock: units(0.0), h: [0, 0, 0, 0, units(2.0), 0], kind: 0 })
+        .collect();
+    // Submerged source: prescribed inflow, plume is the engine's.
+    let mut feed = vec![];
+    for dy in 0..2 {
+        for dx in 0..2 {
+            feed.push(Edit::new(idxn(N, N / 2 + dx, N / 2 + dy) as u32).with(WATER, 0.003));
+        }
+    }
+    Built { params: p, cols, floors: floors(N), things: vec![], once: None, feed_each_step: Some(feed), blurb: "jet into still water", n: N, dx: DX }
+}
+
+fn build_hydraulic_jump() -> Built {
+    let p = Params::new(N, N, DX as f32);
+    let w = N as f64 * DX;
+    let mut cols = Vec::with_capacity((N * N) as usize);
+    for y in 0..N {
+        for x in 0..N {
+            let wx = x as f64 * DX;
+            let rock = 3.0 * (1.0 - wx / w);
+            let water = if wx > w - 8.0 { 1.2 } else { 0.0 };
+            let _ = y;
+            cols.push(Column { rock: units(rock.max(0.0)), h: [0, 0, 0, 0, units(water), 0], kind: 0 });
+        }
+    }
+    // Thin fast feed at the flume head.
+    let mut feed = vec![];
+    for y in 0..N {
+        for x in 0..4 {
+            feed.push(Edit::new(idx(x, y) as u32).with(WATER, 0.002));
+        }
+    }
+    Built { params: p, cols, floors: floors(N), things: vec![], once: None, feed_each_step: Some(feed), blurb: "flume into a pool", n: N, dx: DX }
+}
+
+fn build_hourglass() -> Built {
+    let p = Params::new(N, N, DX as f32);
+    let c = N as f64 * DX / 2.0;
+    let mut cols = Vec::with_capacity((N * N) as usize);
+    for y in 0..N {
+        for x in 0..N {
+            let (wx, wy) = (x as f64 * DX, y as f64 * DX);
+            let r = (wx - c).hypot(wy - c);
+            let rock = if r <= 2.0 { 0.5 } else { (0.5 + (r - 2.0) * 0.8).min(4.0) };
+            let sand = if (2.0..6.0).contains(&r) { 2.5 } else { 0.0 };
+            cols.push(Column { rock: units(rock), h: [units(sand), 0, 0, 0, 0, 0], kind: 0 });
+        }
+    }
+    Built { params: p, cols, floors: floors(N), things: vec![], once: None, feed_each_step: None, blurb: "sand through a rock neck", n: N, dx: DX }
+}
+
+fn build_sandcastle() -> Built {
+    let p = Params::new(N, N, DX as f32);
+    let (cx, cy) = (N / 2, N / 2);
+    let mut cols = Vec::with_capacity((N * N) as usize);
+    for y in 0..N {
+        for x in 0..N {
+            let in_tower = x.abs_diff(cx) <= 2 && y.abs_diff(cy) <= 2;
+            let sand = if in_tower { 2.0 } else if (x as f64 * DX) < 6.0 { 0.3 } else { 0.0 };
+            let water = if (x as f64 * DX) < 6.0 { 0.4 } else { 0.0 };
+            cols.push(Column { rock: units(0.5), h: [units(sand), 0, 0, 0, units(water), 0], kind: 0 });
+        }
+    }
+    // Bond the tower once; wash at its base every step. Hold or fall: engine's call.
+    let mut once = vec![];
+    for y in cy - 2..=cy + 2 {
+        for x in cx - 2..=cx + 2 {
+            let mut e = Edit::new(idx(x, y) as u32);
+            e.bond = bonded(200);
+            once.push(e);
+        }
+    }
+    let mut feed = vec![];
+    for y in cy - 4..=cy + 4 {
+        for x in [cx - 4, cx + 4] {
+            feed.push(Edit::new(idx(x, y) as u32).with(WATER, 0.0006));
+        }
+    }
+    Built { params: p, cols, floors: floors(N), things: vec![], once: Some(once), feed_each_step: Some(feed), blurb: "bonded tower, washed base", n: N, dx: DX }
+}
+
+fn build_buried_extract() -> Built {
+    let p = Params::new(N, N, DX as f32);
+    let cols: Vec<Column> = (0..N * N)
+        .map(|_| Column { rock: units(0.5), h: [units(1.5), 0, 0, 0, 0, 0], kind: 0 })
+        .collect();
+    // Crate buried a metre down, pulled up with a steady prescribed force.
+    let at = [N as f32 * DX as f32 / 2.0, N as f32 * DX as f32 / 2.0];
+    let t = Thing::new(at, 1.0, [0.5, 0.5], 40.0).tall(0.6);
+    let t = Thing { push: [0.0, 0.0, 800.0], ..t };
+    Built { params: p, cols, floors: floors(N), things: vec![t], once: None, feed_each_step: None, blurb: "buried crate pulled out", n: N, dx: DX }
+}
+
+fn build_cliff_collapse() -> Built {
+    let p = Params::new(N, N, DX as f32);
+    let c = N as f64 * DX / 2.0;
+    let mut cols = Vec::with_capacity((N * N) as usize);
+    for y in 0..N {
+        for x in 0..N {
+            let wx = x as f64 * DX;
+            // Vertical 5 m mud face on a 1 m rock base, sand cap: slump or stand.
+            let (rock, mud, sand) = if wx >= c { (1.0, 5.0, 0.5) } else { (1.0, 0.0, 0.0) };
+            let _ = y;
+            cols.push(Column { rock: units(rock), h: [units(sand), units(mud), 0, 0, 0, 0], kind: 0 });
+        }
+    }
+    Built { params: p, cols, floors: floors(N), things: vec![], once: None, feed_each_step: None, blurb: "over-steepened face", n: N, dx: DX }
+}
+
+fn build_landslide() -> Built {
+    let mut p = Params::new(N, N, DX as f32);
+    p.air_c = 18.0;
+    let mut cols = Vec::with_capacity((N * N) as usize);
+    for y in 0..N {
+        for _x in 0..N {
+            let wy = y as f64 * DX;
+            // Steeper than rain: mud over sand on a 0.8 grade.
+            let rock = 1.0 + wy * 0.8;
+            cols.push(Column { rock: units(rock), h: [units(0.5), units(0.8), 0, 0, 0, 0], kind: 0 });
+        }
+    }
+    let mut rain = vec![];
+    for y in 0..N {
+        for x in 0..N / 2 {
+            rain.push(Edit::new(idx(x, y) as u32).with(WATER, 0.001));
+        }
+    }
+    Built { params: p, cols, floors: floors(N), things: vec![], once: None, feed_each_step: Some(rain), blurb: "steep mud slope in storm", n: N, dx: DX }
+}
+
+fn build_sinkhole() -> Built {
+    let p = Params::new(N, N, DX as f32);
+    let (cx, cy) = (N / 2, N / 2);
+    let cols: Vec<Column> = (0..N * N)
+        .map(|_| Column { rock: units(2.0), h: [units(0.8), units(0.4), 0, 0, 0, 0], kind: 0 })
+        .collect();
+    // Prescribed dig-out at depth; whether the soil roof holds is the engine's.
+    let mut once = vec![];
+    for y in cy - 3..=cy + 3 {
+        for x in cx - 3..=cx + 3 {
+            let mut e = Edit::new(idx(x, y) as u32);
+            e.rock = -units(1.5);
+            once.push(e);
+        }
+    }
+    Built { params: p, cols, floors: floors(N), things: vec![], once: Some(once), feed_each_step: None, blurb: "roof over a dug void", n: N, dx: DX }
+}
+
+fn build_density_sweep() -> Built {
+    let p = Params::new(N, N, DX as f32);
+    let cols: Vec<Column> = (0..N * N)
+        .map(|_| Column { rock: units(0.0), h: [0, 0, 0, 0, units(2.5), 0], kind: 0 })
+        .collect();
+    // Same box, five densities: 10/60/120/145/400 kg on 0.25 m2 displacing 0.15 m3.
+    let masses = [10.0, 60.0, 120.0, 145.0, 400.0];
+    let things: Vec<Thing> = masses
+        .iter()
+        .enumerate()
+        .map(|(i, m)| {
+            let x = 8.0 + i as f32 * 4.0;
+            Thing::new([x, 16.0], 2.0, [0.5, 0.5], *m).tall(0.6)
+        })
+        .collect();
+    Built { params: p, cols, floors: floors(N), things, once: None, feed_each_step: None, blurb: "five crates, five fates", n: N, dx: DX }
+}
+
+fn build_sinking_ship() -> Built {
+    let p = Params::new(N, N, DX as f32);
+    let cols: Vec<Column> = (0..N * N)
+        .map(|_| Column { rock: units(0.0), h: [0, 0, 0, 0, units(3.0), 0], kind: 0 })
+        .collect();
+    // 1 m3 box at 1500 kg: denser than water, goes down by the engine's books.
+    let at = [N as f32 * DX as f32 / 2.0, N as f32 * DX as f32 / 2.0];
+    let t = Thing::new(at, 2.2, [1.0, 1.0], 1500.0).tall(1.0);
+    Built { params: p, cols, floors: floors(N), things: vec![t], once: None, feed_each_step: None, blurb: "overloaded hull goes down", n: N, dx: DX }
+}
+
+fn build_rolling_boulder() -> Built {
+    let p = Params::new(N, N, DX as f32);
+    let w = N as f64 * DX;
+    let mut cols = Vec::with_capacity((N * N) as usize);
+    for y in 0..N {
+        for x in 0..N {
+            let wx = x as f64 * DX;
+            let rock = 1.0 + wx * 0.35;
+            let _ = y;
+            cols.push(Column { rock: units(rock), h: [0, 0, 0, 0, 0, 0], kind: 0 });
+        }
+    }
+    // Dense crate high on the slope with a hard downhill shove: grip, slide
+    // or tumble is the ground's answer, not the push's.
+    let wtop = 1.0 + (w - 6.0) * 0.35;
+    let t = Thing::new([(w - 6.0) as f32, 16.0], wtop, [0.6, 0.6], 300.0).tall(0.6);
+    let t = Thing { push: [-2500.0, 0.0, 0.0], ..t };
+    Built { params: p, cols, floors: floors(N), things: vec![t], once: None, feed_each_step: None, blurb: "dense crate down a slope", n: N, dx: DX }
+}
+
+fn build_muddy_river() -> Built {
+    let p = Params::new(N, N, DX as f32);
+    let w = N as f64 * DX;
+    let mut cols = Vec::with_capacity((N * N) as usize);
+    for y in 0..N {
+        for x in 0..N {
+            let wx = x as f64 * DX;
+            let rock = 2.0 * (1.0 - wx / w);
+            let sand = if wx < w - 6.0 { 0.3 } else { 0.0 };
+            let water = if wx > w - 6.0 { 1.0 } else { 0.0 };
+            let _ = y;
+            cols.push(Column { rock: units(rock.max(0.0)), h: [units(sand), 0, 0, 0, units(water), 0], kind: 0 });
+        }
+    }
+    // Laden headwaters; the fan at the flat is deposition, not staging.
+    let mut feed = vec![];
+    for y in 0..N {
+        for x in 0..4 {
+            feed.push(Edit::new(idx(x, y) as u32).with(WATER, 0.001));
+        }
+    }
+    Built { params: p, cols, floors: floors(N), things: vec![], once: None, feed_each_step: Some(feed), blurb: "laden inflow builds a fan", n: N, dx: DX }
+}
+
+fn build_freezing_lake() -> Built {
+    let mut p = Params::new(N, N, DX as f32);
+    p.air_c = -15.0;
+    p.sun_w = 0.0;
+    let cols: Vec<Column> = (0..N * N)
+        .map(|_| Column { rock: units(0.0), h: [0, 0, 0, 0, units(2.0), 0], kind: 0 })
+        .collect();
+    Built { params: p, cols, floors: floors(N), things: vec![], once: None, feed_each_step: None, blurb: "lake under a cold snap", n: N, dx: DX }
+}
+
+fn build_melting_ice() -> Built {
+    let mut p = Params::new(N, N, DX as f32);
+    p.air_c = 25.0;
+    p.sun_w = 300.0;
+    let cols: Vec<Column> = (0..N * N)
+        .map(|_| Column { rock: units(0.0), h: [0, 0, 0, 0, units(2.0), 0], kind: 0 })
+        .collect();
+    // Pre-chill the whole lake hard below freezing in heat units, then let
+    // warm air at it. Whatever melts (or doesn't) is the heat law's answer.
+    let mut once = vec![];
+    for i in 0..N * N {
+        let mut e = Edit::new(i);
+        e.warm = -7_500_000;
+        once.push(e);
+    }
+    Built { params: p, cols, floors: floors(N), things: vec![], once: Some(once), feed_each_step: None, blurb: "ice cover under warm air", n: N, dx: DX }
+}
+
+fn build_meander() -> Built {
+    let p = Params::new(N, N, DX as f32);
+    let mut cols = Vec::with_capacity((N * N) as usize);
+    for y in 0..N {
+        for _x in 0..N {
+            let wy = y as f64 * DX;
+            let rock = wy * 0.15;
+            cols.push(Column { rock: units(rock), h: [units(0.4), 0, 0, 0, 0, 0], kind: 0 });
+        }
+    }
+    // Rain only on the north half; the channels it finds are the engine's.
+    let mut rain = vec![];
+    for y in 0..N / 2 {
+        for x in 0..N {
+            rain.push(Edit::new(idx(x, y) as u32).with(WATER, 0.0006));
+        }
+    }
+    Built { params: p, cols, floors: floors(N), things: vec![], once: None, feed_each_step: Some(rain), blurb: "rain finds its channels", n: N, dx: DX }
+}
+
+fn build_coastal() -> Built {
+    let p = Params::new(N, N, DX as f32);
+    let mut cols = Vec::with_capacity((N * N) as usize);
+    for y in 0..N {
+        for x in 0..N {
+            let wx = x as f64 * DX;
+            let (rock, sand, water) = if wx < 16.0 {
+                ((2.0 - wx * 0.15).max(0.0), 0.5, 0.0)
+            } else {
+                (0.0, 0.0, if wx > 24.0 { 3.3 } else { 3.0 })
+            };
+            let _ = y;
+            cols.push(Column { rock: units(rock), h: [units(sand), 0, 0, 0, units(water), 0], kind: 0 });
+        }
+    }
+    Built { params: p, cols, floors: floors(N), things: vec![], once: None, feed_each_step: None, blurb: "slosh against a sand beach", n: N, dx: DX }
+}
+
+fn build_wet_sand_drying() -> Built {
+    let mut p = Params::new(N, N, DX as f32);
+    p.air_c = 30.0;
+    p.sun_w = 800.0;
+    let cols: Vec<Column> = (0..N * N)
+        .map(|_| Column { rock: units(0.5), h: [units(0.5), 0, 0, 0, units(0.15), 0], kind: 0 })
+        .collect();
+    Built { params: p, cols, floors: floors(N), things: vec![], once: None, feed_each_step: None, blurb: "soaked sand under hard sun", n: N, dx: DX }
+}
+
+fn build_thin_film() -> Built {
+    let p = Params::new(N, N, DX as f32);
+    let mut cols = Vec::with_capacity((N * N) as usize);
+    for y in 0..N {
+        for x in 0..N {
+            let wx = x as f64 * DX;
+            let _ = y;
+            cols.push(Column { rock: units(wx * 0.05), h: [0, 0, 0, 0, 0, 0], kind: 0 });
+        }
+    }
+    // A trickle at the high edge; the film's run-off is the engine's.
+    let mut feed = vec![];
+    for y in 0..N {
+        for x in 0..2 {
+            feed.push(Edit::new(idx(x, y) as u32).with(WATER, 0.0002));
+        }
+    }
+    Built { params: p, cols, floors: floors(N), things: vec![], once: None, feed_each_step: Some(feed), blurb: "film running off a slab", n: N, dx: DX }
+}
+
+fn build_zero_g() -> Built {
+    let mut p = Params::new(N, N, DX as f32);
+    p.g = 0.0;
+    let c = N as f64 * DX / 2.0;
+    let mut cols = Vec::with_capacity((N * N) as usize);
+    for y in 0..N {
+        for x in 0..N {
+            let wx = x as f64 * DX;
+            let (rock, sand, water) = if wx < c {
+                (0.0, 0.0, 2.0) // pond, west
+            } else {
+                let r = (wx - c - 8.0).hypot(y as f64 * DX - c);
+                (0.5, (2.5 - r * 0.5).max(0.0), 0.0) // heap, east
+            };
+            cols.push(Column { rock: units(rock), h: [units(sand), 0, 0, 0, units(water), 0], kind: 0 });
+        }
+    }
+    Built { params: p, cols, floors: floors(N), things: vec![], once: None, feed_each_step: None, blurb: "pond and heap, gravity off", n: N, dx: DX }
+}
+
+fn build_lunar_g() -> Built {
+    let mut b = build_heap();
+    b.params.g = 1.62;
+    b.blurb = "same heap under lunar gravity";
+    b
+}
+
+fn build_big_dam() -> Built {
+    const BN: u32 = 128;
+    const BDX: f64 = 0.5;
+    let p = Params::new(BN, BN, BDX as f32);
+    let mut cols = Vec::with_capacity((BN * BN) as usize);
+    for y in 0..BN {
+        for x in 0..BN {
+            let wx = x as f64 * BDX;
+            let rock = 1.0 - (wx / (BN as f64 * BDX)) * 1.2;
+            let mut h = [0.0; LAYERS];
+            if wx < 20.0 {
+                h[WATER] = 4.0;
+            }
+            if (20.0..24.0).contains(&wx) {
+                h[SAND] = 2.0;
+            }
+            if wx >= 24.0 {
+                h[SAND] = 0.4;
+            }
+            let _ = y;
+            cols.push(Column { rock: units(rock.max(0.0)), h: h.map(units), kind: 0 });
+        }
+    }
+    Built { params: p, cols, floors: floors(BN), things: vec![], once: None, feed_each_step: None, blurb: "dam break, 128 wide", n: BN, dx: BDX }
 }
 
 fn build(s: Scene) -> Built {
@@ -199,7 +667,46 @@ fn build(s: Scene) -> Built {
         Scene::Seiche => build_seiche(),
         Scene::Lava => build_lava(),
         Scene::Rain => build_rain(),
+        Scene::Tsunami => build_tsunami(),
+        Scene::Waterfall => build_waterfall(),
+        Scene::Hourglass => build_hourglass(),
+        Scene::DensitySweep => build_density_sweep(),
+        Scene::ZeroG => build_zero_g(),
+        Scene::DrainVortex => build_drain_vortex(),
+        Scene::UnderwaterJet => build_underwater_jet(),
+        Scene::HydraulicJump => build_hydraulic_jump(),
+        Scene::Sandcastle => build_sandcastle(),
+        Scene::BuriedExtract => build_buried_extract(),
+        Scene::CliffCollapse => build_cliff_collapse(),
+        Scene::Landslide => build_landslide(),
+        Scene::Sinkhole => build_sinkhole(),
+        Scene::SinkingShip => build_sinking_ship(),
+        Scene::RollingBoulder => build_rolling_boulder(),
+        Scene::MuddyRiver => build_muddy_river(),
+        Scene::FreezingLake => build_freezing_lake(),
+        Scene::MeltingIce => build_melting_ice(),
+        Scene::Meander => build_meander(),
+        Scene::Coastal => build_coastal(),
+        Scene::WetSandDrying => build_wet_sand_drying(),
+        Scene::ThinFilm => build_thin_film(),
+        Scene::LunarG => build_lunar_g(),
+        Scene::BigDam => build_big_dam(),
     }
+}
+
+/// Fresh world for a scene: one-shot edits first (bonding, dig-out,
+/// pre-chill), then things, then the per-step feed list.
+fn start_world(gpu: &Gpu, b: &Built) -> (World, Option<Edits>) {
+    let mut w = World::raised(gpu, b.params, &b.floors, &b.cols);
+    if let Some(o) = &b.once {
+        let e = w.edits(gpu, o);
+        w.run(gpu, &[&e], &[], 1);
+    }
+    if !b.things.is_empty() {
+        w.place(gpu, &b.things);
+    }
+    let feed = b.feed_each_step.as_ref().map(|f| w.edits(gpu, f));
+    (w, feed)
 }
 
 // ---- run folders: runs/<scene>/run-<n>/record.json + series.csv ----
@@ -220,14 +727,14 @@ fn write_record(dir: &std::path::Path, scene: Scene, blurb: &str, m0: i128, m1: 
     );
     std::fs::write(dir.join("record.json"), json).ok();
     if std::fs::metadata(dir.join("series.csv")).is_err() {
-        std::fs::write(dir.join("series.csv"), "step,awake,mass\n").ok();
+        std::fs::write(dir.join("series.csv"), "step,awake,mass,warm,hot\n").ok();
     }
 }
 
-fn log_series(dir: &std::path::Path, step: u32, awake: u32, mass: i128) {
+fn log_series(dir: &std::path::Path, step: u32, awake: u32, mass: i128, warm: i64, hot: i64) {
     use std::fmt::Write as _;
     let mut s = String::new();
-    let _ = writeln!(s, "{},{},{}", step, awake, mass);
+    let _ = writeln!(s, "{},{},{},{},{}", step, awake, mass, warm, hot);
     use std::io::Write as _;
     std::fs::OpenOptions::new().create(true).append(true).open(dir.join("series.csv")).map(|mut f| f.write_all(s.as_bytes())).ok();
 }
@@ -325,8 +832,8 @@ fn paint(c: &Column) -> [f32; 3] {
     [rgb.0 / 255.0, rgb.1 / 255.0, rgb.2 / 255.0]
 }
 
-fn terrain_verts(cols: &[Column]) -> Vec<Vert> {
-    let w = N as usize;
+fn terrain_verts(cols: &[Column], n: u32, dx: f64) -> Vec<Vert> {
+    let w = n as usize;
     let top = |x: usize, y: usize| {
         let c = &cols[y.min(w - 1) * w + x.min(w - 1)];
         metres(c.rock + c.h.iter().sum::<i32>() - c.h[WATER]) as f32
@@ -335,21 +842,21 @@ fn terrain_verts(cols: &[Column]) -> Vec<Vert> {
     for y in 0..=w {
         for x in 0..=w {
             let h = (top(x, y) + top(x.saturating_sub(1), y) + top(x, y.saturating_sub(1)) + top(x.saturating_sub(1), y.saturating_sub(1))) / 4.0;
-            let dx = top(x.min(w - 1), y.min(w - 1)) - top(x.saturating_sub(1), y.min(w - 1));
-            let dy = top(x.min(w - 1), y.min(w - 1)) - top(x.min(w - 1), y.saturating_sub(1));
-            let n = norm3([-dx / DX as f32, 1.0, -dy / DX as f32]);
+            let ddx = top(x.min(w - 1), y.min(w - 1)) - top(x.saturating_sub(1), y.min(w - 1));
+            let ddy = top(x.min(w - 1), y.min(w - 1)) - top(x.min(w - 1), y.saturating_sub(1));
+            let n = norm3([-ddx / dx as f32, 1.0, -ddy / dx as f32]);
             let c = &cols[y.min(w - 1) * w + x.min(w - 1)];
             let base = paint(c);
             let steep = ((0.72 - n[1]) / 0.3).clamp(0.0, 1.0) * 0.85;
             let col = [base[0] * (1.0 - steep) + 0.36 * steep, base[1] * (1.0 - steep) + 0.31 * steep, base[2] * (1.0 - steep) + 0.27 * steep];
-            v.push(Vert { pos: [x as f32 * DX as f32, h, y as f32 * DX as f32], nrm: [n[0], n[1], n[2]], col });
+            v.push(Vert { pos: [x as f32 * dx as f32, h, y as f32 * dx as f32], nrm: [n[0], n[1], n[2]], col });
         }
     }
     v
 }
 
-fn water_verts(cols: &[Column]) -> Vec<Vert> {
-    let w = N as usize;
+fn water_verts(cols: &[Column], n: u32, dx: f64) -> Vec<Vert> {
+    let w = n as usize;
     let mut v = Vec::with_capacity((w + 1) * (w + 1));
     for y in 0..=w {
         for x in 0..=w {
@@ -367,7 +874,7 @@ fn water_verts(cols: &[Column]) -> Vec<Vert> {
                 }
             }
             let h = if n > 0.0 { level / n } else { ground };
-            v.push(Vert { pos: [x as f32 * DX as f32, h, y as f32 * DX as f32], nrm: [0.0, 1.0, 0.0], col: [deep / 4.0, 0.0, 0.0] });
+            v.push(Vert { pos: [x as f32 * dx as f32, h, y as f32 * dx as f32], nrm: [0.0, 1.0, 0.0], col: [deep / 4.0, 0.0, 0.0] });
         }
     }
     v
@@ -401,8 +908,8 @@ fn crate_verts(t: &Thing) -> (Vec<Vert>, Vec<u32>) {
     (v, idx)
 }
 
-fn grid_indices() -> Vec<u32> {
-    let w = N as usize;
+fn grid_indices(n: u32) -> Vec<u32> {
+    let w = n as usize;
     let mut idx = Vec::with_capacity(w * w * 6);
     for y in 0..w {
         for x in 0..w {
@@ -417,9 +924,9 @@ fn grid_indices() -> Vec<u32> {
 }
 
 /// Best fixed camera per scene, tuned for the video path: (eye, target).
-/// Centre of the 32 m world is (16, 16); heights are metres.
-fn best_view(scene: Scene) -> ([f32; 3], [f32; 3]) {
-    let c = N as f32 * DX as f32 / 2.0;
+/// `c` is the world centre; heights are metres.
+fn best_view(scene: Scene, n: u32, dx: f64) -> ([f32; 3], [f32; 3]) {
+    let c = n as f32 * dx as f32 / 2.0;
     match scene {
         // Dam runs west->east: three-quarter view of the ridge from the southwest.
         Scene::Dam => ([4.0, 8.5, -7.0], [12.0, 0.5, 13.0]),
@@ -431,20 +938,74 @@ fn best_view(scene: Scene) -> ([f32; 3], [f32; 3]) {
         Scene::Lava => ([c - 4.0, 14.0, c + 12.0], [c - 2.0, 0.5, c]),
         // Rain slope falls north->south: high three-quarter view of slope + pond.
         Scene::Rain => ([c, 17.0, -9.0], [c, 4.0, 15.0]),
+        Scene::Tsunami => ([c - 12.0, 8.0, c], [c, 1.0, c]),
+        Scene::Waterfall => ([c - 10.0, 10.0, c - 12.0], [c + 2.0, 2.0, c]),
+        Scene::DrainVortex => ([c - 14.0, 4.5, c], [c, 1.5, c]),
+        Scene::UnderwaterJet => ([c - 12.0, 5.0, c - 6.0], [c, 1.0, c]),
+        Scene::HydraulicJump => ([c, 7.0, c - 12.0], [c + 2.0, 0.5, c]),
+        Scene::Hourglass => ([c + 10.0, 8.0, c + 10.0], [c, 1.0, c]),
+        Scene::Sandcastle => ([c + 9.0, 7.0, c + 9.0], [c, 0.5, c]),
+        Scene::BuriedExtract => ([c + 8.0, 7.0, c + 8.0], [c, 0.5, c]),
+        Scene::CliffCollapse => ([c - 14.0, 12.0, c - 10.0], [c + 4.0, 1.0, c + 2.0]),
+        Scene::Landslide => ([c, 17.0, -9.0], [c, 4.0, 15.0]),
+        Scene::Sinkhole => ([c, 15.0, c + 7.0], [c, 0.0, c]),
+        Scene::DensitySweep => ([c - 10.0, 9.0, c - 10.0], [c, 1.0, c]),
+        Scene::SinkingShip => ([c - 9.0, 8.0, c + 9.0], [c, 1.0, c]),
+        Scene::RollingBoulder => ([c, 10.0, c - 16.0], [c, 2.0, c]),
+        Scene::MuddyRiver => ([c, 14.0, c - 12.0], [c, 1.0, c + 4.0]),
+        Scene::FreezingLake => ([c - 9.0, 8.0, c - 9.0], [c, 1.0, c]),
+        Scene::MeltingIce => ([c - 9.0, 8.0, c - 9.0], [c, 1.0, c]),
+        Scene::Meander => ([c, 16.0, c - 10.0], [c, 2.0, c + 4.0]),
+        Scene::Coastal => ([c - 10.0, 10.0, c - 10.0], [c + 2.0, 1.5, c]),
+        Scene::WetSandDrying => ([c + 9.0, 8.0, c + 9.0], [c, 0.3, c]),
+        Scene::ThinFilm => ([c - 8.0, 4.0, c - 8.0], [c, 0.2, c]),
+        Scene::LunarG => ([c + 13.0, 9.0, c + 13.0], [c, 0.5, c]),
+        Scene::BigDam => ([c - 20.0, 14.0, c - 16.0], [c + 4.0, 1.0, c]),
+        Scene::ZeroG => ([c - 10.0, 10.0, c - 10.0], [c, 1.0, c]),
     }
+}
+
+/// The full lab catalog: every experiment grouped by category, with the
+/// column backend's verdict. Unsupported entries name what is missing.
+fn list_catalog() {
+    let mut cat = "";
+    let (mut run, mut held) = (0, 0);
+    for spec in SPECS {
+        if spec.cat != cat {
+            cat = spec.cat;
+            println!("\n## {cat}");
+        }
+        if catalog::supported(spec) {
+            run += 1;
+            println!("  [run] {:16} {}", spec.watch.unwrap_or("?"), spec.name);
+        } else {
+            held += 1;
+            let why: Vec<String> = catalog::missing(spec).iter().map(|c| format!("{c:?}")).collect();
+            println!("  [---] {:16} {}   (needs {})", spec.id, spec.name, why.join("+"));
+        }
+    }
+    println!("\n{run} runnable on columns, {held} specified-but-unsupported");
+    let _ = COLUMN_CAPS;
 }
 
 fn smoke() {
     let gpu = Gpu::new();
     println!("gpu: {}", gpu.name);
-    for s in Scene::all() {
-        let b = build(s);
-        let mut w = World::raised(&gpu, b.params, &b.floors, &b.cols);
-        if !b.things.is_empty() {
-            w.place(&gpu, &b.things);
+    let mut queue: Vec<Scene> = vec![];
+    let mut held_back = 0;
+    for spec in SPECS {
+        match spec.watch.and_then(Scene::by_id) {
+            Some(s) if !queue.contains(&s) => queue.push(s),
+            None => held_back += 1,
+            _ => {}
         }
+    }
+    let mut ran = 0;
+    for s in queue {
+        ran += 1;
+        let b = build(s);
+        let (w, feed) = start_world(&gpu, &b);
         let m0 = w.mass(&gpu);
-        let feed = b.feed_each_step.as_ref().map(|f| w.edits(&gpu, f));
         let t0 = std::time::Instant::now();
         match &feed {
             Some(f) => w.run(&gpu, &[], &[f], 240),
@@ -457,6 +1018,7 @@ fn smoke() {
             s.name(), w.awake(&gpu), w.mass(&gpu), l.refused
         );
     }
+    println!("watch3d smoke: {ran} ran, {held_back} specified-but-unsupported (see --list)");
 }
 
 /// Headless video frames: one PNG sequence per scene from its best angle.
@@ -468,12 +1030,8 @@ fn video(frames: u32, every: u32) {
     const H: u32 = 600;
     let only = std::env::args().skip_while(|a| a != "--video").nth(1);
     let list: Vec<Scene> = match only.as_deref() {
-        Some("dam") => vec![Scene::Dam],
-        Some("heap") => vec![Scene::Heap],
-        Some("seiche") => vec![Scene::Seiche],
-        Some("lava") => vec![Scene::Lava],
-        Some("rain") => vec![Scene::Rain],
-        _ => Scene::all().to_vec(),
+        Some(id) => Scene::by_id(id).map(|s| vec![s]).unwrap_or_else(|| { eprintln!("unknown scene '{id}'; see --list"); vec![] }),
+        None => Scene::all().to_vec(),
     };
     let gpu = Gpu::new();
     let (d, q) = (&gpu.device, &gpu.queue);
@@ -512,21 +1070,23 @@ fn video(frames: u32, every: u32) {
         multiview: None, cache: None,
     });
     let (solid, water) = (pipe("fs", true), pipe("water", false));
-    let ti = grid_indices();
-    let terrain_i = d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytemuck::cast_slice(&ti), usage: wgpu::BufferUsages::INDEX });
     for s in list {
         let b = build(s);
-        let mut world = World::raised(&gpu, b.params, &b.floors, &b.cols);
-        if !b.things.is_empty() {
-            world.place(&gpu, &b.things);
-        }
-        let feed = b.feed_each_step.as_ref().map(|f| world.edits(&gpu, f));
+        let (wn, wdx) = (b.n, b.dx);
+        let ti = grid_indices(wn);
+        let terrain_i = d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytemuck::cast_slice(&ti), usage: wgpu::BufferUsages::INDEX });
+        let (world, feed) = start_world(&gpu, &b);
         let dir = next_run_dir(s);
         std::fs::create_dir_all(dir.join("shots")).ok();
         // Header first: the frame loop below only appends.
         std::fs::write(dir.join("series.csv"), "step,awake,mass\n").ok();
+        if !b.things.is_empty() {
+            std::fs::write(dir.join("things.csv"), "step,thing,at_x,at_y,z,bears\n").ok();
+        }
+        // Header first: the frame loop below only appends.
+        std::fs::write(dir.join("series.csv"), "step,awake,mass,warm,hot\n").ok();
         let m0 = world.mass(&gpu);
-        let (eye, target) = best_view(s);
+        let (eye, target) = best_view(s, wn, wdx);
         let aspect = W as f32 / H as f32;
         let vp = mat_mul(&perspective(1.0, aspect, 0.05, 300.0), &look_at(eye, target, [0.0, 1.0, 0.0]));
         for f in 0..frames {
@@ -535,9 +1095,24 @@ fn video(frames: u32, every: u32) {
                 None => world.run(&gpu, &[], &[], every),
             }
             let cols = world.columns(&gpu);
-            log_series(&dir, f * every, world.awake(&gpu), world.mass(&gpu));
-            let tv = terrain_verts(&cols);
-            let wv = water_verts(&cols);
+            let held = world.held(&gpu);
+            let (mut warm, mut hot) = (0i64, 0i64);
+            for h in &held {
+                warm += h[WARM] as i64;
+                hot += h[HOT] as i64;
+            }
+            let n = held.len().max(1) as i64;
+            log_series(&dir, f * every, world.awake(&gpu), world.mass(&gpu), warm / n, hot / n);
+            if !b.things.is_empty() {
+                use std::io::Write as _;
+                if let Ok(mut tf) = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("things.csv")) {
+                    for (ti, t) in world.things(&gpu).iter().enumerate() {
+                        let _ = writeln!(tf, "{},{},{:.3},{:.3},{:.3},{:.0}", f * every, ti, t.at[0], t.at[1], t.height(), t.bears);
+                    }
+                }
+            }
+            let tv = terrain_verts(&cols, wn, wdx);
+            let wv = water_verts(&cols, wn, wdx);
             let terrain_v = d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytemuck::cast_slice(&tv), usage: wgpu::BufferUsages::VERTEX });
             let water_v = d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytemuck::cast_slice(&wv), usage: wgpu::BufferUsages::VERTEX });
             let mut u = vp.to_vec();
@@ -618,11 +1193,23 @@ fn video(frames: u32, every: u32) {
         let m1 = world.mass(&gpu);
         let refused = world.ledger(&gpu).refused;
         write_record(&dir, s, b.blurb, m0, m1, frames * every, refused);
+        // Which numerical clamps acted, and how much matter they held back.
+        {
+            use std::fmt::Write as _;
+            let mut t = String::from("limit | times | held_back\n");
+            for l in world.limits(&gpu) {
+                let _ = writeln!(t, "{} | {} | {:.6} {}", l.name, l.times, l.amount, l.unit);
+            }
+            std::fs::write(dir.join("limits.txt"), t).ok();
+        }
         println!("{}: {} frames in {}/shots (mass {} -> {})", s.name(), frames, dir.display(), m0, m1);
     }
 }
 
 fn main() {
+    if std::env::args().any(|a| a == "--list") {
+        return list_catalog();
+    }
     if std::env::args().any(|a| a == "--smoke") {
         return smoke();
     }
@@ -630,13 +1217,7 @@ fn main() {
         return video(240, 8); // 240 frames x 8 steps = 16 s of matter per scene
     }
     let arg_scene = std::env::args().skip_while(|a| a != "--scene").nth(1);
-    let mut scene = match arg_scene.as_deref() {
-        Some("heap") => Scene::Heap,
-        Some("seiche") => Scene::Seiche,
-        Some("lava") => Scene::Lava,
-        Some("rain") => Scene::Rain,
-        _ => Scene::Dam,
-    };
+    let mut scene = arg_scene.as_deref().and_then(Scene::by_id).unwrap_or(Scene::Dam);
     let event_loop = winit::event_loop::EventLoop::new().expect("event loop");
     let window = Arc::new(
         winit::window::WindowBuilder::new()
@@ -647,11 +1228,7 @@ fn main() {
     );
     let gpu = Gpu::new();
     let mut built = build(scene);
-    let mut world = World::raised(&gpu, built.params, &built.floors, &built.cols);
-    if !built.things.is_empty() {
-        world.place(&gpu, &built.things);
-    }
-    let mut feed = built.feed_each_step.as_ref().map(|f| world.edits(&gpu, f));
+    let (mut world, mut feed) = start_world(&gpu, &built);
     let mut dir = next_run_dir(scene);
     let m0 = world.mass(&gpu);
     write_record(&dir, scene, built.blurb, m0, m0, 0, 0);
@@ -710,13 +1287,13 @@ fn main() {
     let uniform = device.create_buffer(&wgpu::BufferDescriptor { label: None, size: 80, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     let bind = device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &layout, entries: &[wgpu::BindGroupEntry { binding: 0, resource: uniform.as_entire_binding() }] });
     let usage = wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST;
-    let terrain_v = device.create_buffer(&wgpu::BufferDescriptor { label: None, size: ((N + 1) * (N + 1) * 36) as u64, usage, mapped_at_creation: false });
-    let water_v = device.create_buffer(&wgpu::BufferDescriptor { label: None, size: ((N + 1) * (N + 1) * 36) as u64, usage, mapped_at_creation: false });
+    let terrain_v = device.create_buffer(&wgpu::BufferDescriptor { label: None, size: (129 * 129 * 36) as u64, usage, mapped_at_creation: false });
+    let water_v = device.create_buffer(&wgpu::BufferDescriptor { label: None, size: (129 * 129 * 36) as u64, usage, mapped_at_creation: false });
     let crate_v = device.create_buffer(&wgpu::BufferDescriptor { label: None, size: (24 * 36) as u64, usage, mapped_at_creation: false });
     let crate_i = device.create_buffer(&wgpu::BufferDescriptor { label: None, size: 36 * 4, usage: wgpu::BufferUsages::INDEX | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
-    let gi = grid_indices();
+    let mut gi = grid_indices(built.n);
     use wgpu::util::DeviceExt;
-    let terrain_i = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytemuck::cast_slice(&gi), usage: wgpu::BufferUsages::INDEX });
+    let mut terrain_i = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytemuck::cast_slice(&gi), usage: wgpu::BufferUsages::INDEX });
     let mut step: u32 = 0;
     let mut yaw = 0.0f32;
     let mut frame: u64 = 0;
@@ -737,18 +1314,16 @@ fn main() {
                 }
                 WindowEvent::KeyboardInput { event: KeyEvent { physical_key: PhysicalKey::Code(code), state: ElementState::Pressed, .. }, .. } => {
                     let next = if code == KeyCode::KeyN {
-                        Some(Scene::all()[(Scene::all().iter().position(|&s| s == scene).unwrap() + 1) % 5])
+                        Some(Scene::all()[(Scene::all().iter().position(|&s| s == scene).unwrap() + 1) % Scene::all().len()])
                     } else {
-                        Scene::all().iter().find(|s| s.key() == code).copied()
+                        Scene::all().iter().find(|s| s.key() == Some(code)).copied()
                     };
                     if let Some(ns) = next {
                         scene = ns;
                         built = build(scene);
-                        world = World::raised(&gpu, built.params, &built.floors, &built.cols);
-                        if !built.things.is_empty() {
-                            world.place(&gpu, &built.things);
-                        }
-                        feed = built.feed_each_step.as_ref().map(|f| world.edits(&gpu, f));
+                        (world, feed) = start_world(&gpu, &built);
+                        gi = grid_indices(built.n);
+                        terrain_i = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytemuck::cast_slice(&gi), usage: wgpu::BufferUsages::INDEX });
                         dir = next_run_dir(scene);
                         let m = world.mass(&gpu);
                         write_record(&dir, scene, built.blurb, m, m, 0, 0);
@@ -763,11 +1338,9 @@ fn main() {
                     // Short loop: rebuild the same world when the loop ends.
                     if step >= LOOP_STEPS {
                         built = build(scene);
-                        world = World::raised(&gpu, built.params, &built.floors, &built.cols);
-                        if !built.things.is_empty() {
-                            world.place(&gpu, &built.things);
-                        }
-                        feed = built.feed_each_step.as_ref().map(|f| world.edits(&gpu, f));
+                        (world, feed) = start_world(&gpu, &built);
+                        gi = grid_indices(built.n);
+                        terrain_i = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytemuck::cast_slice(&gi), usage: wgpu::BufferUsages::INDEX });
                         dir = next_run_dir(scene);
                         let m = world.mass(&gpu);
                         write_record(&dir, scene, built.blurb, m, m, 0, 0);
@@ -779,11 +1352,18 @@ fn main() {
                     }
                     step += STEPS_PER_FRAME;
                     if frame % 30 == 0 {
-                        log_series(&dir, step, world.awake(&gpu), world.mass(&gpu));
+                        let held = world.held(&gpu);
+                        let (mut warm, mut hot) = (0i64, 0i64);
+                        for h in &held {
+                            warm += h[WARM] as i64;
+                            hot += h[HOT] as i64;
+                        }
+                        let n = held.len().max(1) as i64;
+                        log_series(&dir, step, world.awake(&gpu), world.mass(&gpu), warm / n, hot / n);
                     }
                     let cols = world.columns(&gpu);
-                    queue.write_buffer(&terrain_v, 0, bytemuck::cast_slice(&terrain_verts(&cols)));
-                    queue.write_buffer(&water_v, 0, bytemuck::cast_slice(&water_verts(&cols)));
+                    queue.write_buffer(&terrain_v, 0, bytemuck::cast_slice(&terrain_verts(&cols, built.n, built.dx)));
+                    queue.write_buffer(&water_v, 0, bytemuck::cast_slice(&water_verts(&cols, built.n, built.dx)));
                     let has_crate = match world.things(&gpu).first() {
                         Some(t) => {
                             let (cv, ci) = crate_verts(t);
@@ -795,7 +1375,7 @@ fn main() {
                     };
                     // Slow drift orbit around the best angle: watch, don't steer.
                     yaw += 0.0016;
-                    let (be, bt) = best_view(scene);
+                    let (be, bt) = best_view(scene, built.n, built.dx);
                     let r = ((be[0] - bt[0]).hypot(be[2] - bt[2])).max(6.0);
                     let eye = [bt[0] + r * (yaw.cos() * 0.9 + 0.35), be[1], bt[2] + r * yaw.sin() * 0.9 - 2.0];
                     let vp = mat_mul(&perspective(1.0, config.width as f32 / config.height as f32, 0.05, 300.0), &look_at(eye, bt, [0.0, 1.0, 0.0]));

@@ -1,0 +1,10 @@
+{
+  "scene": "sandcastle",
+  "blurb": "bonded tower, washed base",
+  "world": "N=64 DX=0.5",
+  "steps": 1920,
+  "mass_start": 6341520000000,
+  "mass_end": 6341520000000,
+  "refused_edits": 0,
+  "engine": "matter::World only"
+}

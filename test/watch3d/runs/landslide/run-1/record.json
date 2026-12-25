@@ -1,0 +1,10 @@
+{
+  "scene": "landslide",
+  "blurb": "steep mud slope in storm",
+  "world": "N=64 DX=0.5",
+  "steps": 1920,
+  "mass_start": 159334400000000,
+  "mass_end": 159334400000000,
+  "refused_edits": 0,
+  "engine": "matter::World only"
+}

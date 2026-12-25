@@ -1,0 +1,10 @@
+limit | times | held_back
+speed cut to half a cell per step | 0 | 0.000000 m of depth not moved
+ground water flow rate | 0 | 0.000000 m of water not moved
+ground water, a fifth of what is free | 36690 | 0.755354 m of water not moved
+contact spring sags over a tenth of a cell | 0 | 0.000000 m of sag, summed over steps
+push of soft ground on a thing | 0 | 0.000000 N s
+loose step under a thing too steep to be a slope | 0 | 0.000000 m left out
+contact rounds ran out | 0 | 0.000000 
+rock sheds at most 2 m/s | 0 | 0.000000 m of rock kept back
+water carries at most 30% silt | 0 | 0.000000 m of sand left lying

@@ -1,0 +1,10 @@
+{
+  "scene": "muddy-river",
+  "blurb": "laden inflow builds a fan",
+  "world": "N=64 DX=0.5",
+  "steps": 1920,
+  "mass_start": 13733120000000,
+  "mass_end": 13733120000000,
+  "refused_edits": 0,
+  "engine": "matter::World only"
+}

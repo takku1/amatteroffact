@@ -1,0 +1,10 @@
+{
+  "scene": "coastal",
+  "blurb": "slosh against a sand beach",
+  "world": "N=64 DX=0.5",
+  "steps": 1920,
+  "mass_start": 13057440000000,
+  "mass_end": 13057440000000,
+  "refused_edits": 0,
+  "engine": "matter::World only"
+}

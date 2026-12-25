@@ -1,0 +1,10 @@
+{
+  "scene": "density-sweep",
+  "blurb": "five crates, five fates",
+  "world": "N=64 DX=0.5",
+  "steps": 1920,
+  "mass_start": 10240000000000,
+  "mass_end": 10240000000000,
+  "refused_edits": 0,
+  "engine": "matter::World only"
+}

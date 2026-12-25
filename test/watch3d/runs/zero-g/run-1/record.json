@@ -1,0 +1,10 @@
+{
+  "scene": "zero-g",
+  "blurb": "pond and heap, gravity off",
+  "world": "N=64 DX=0.5",
+  "steps": 1920,
+  "mass_start": 7331695573600,
+  "mass_end": 7331695573600,
+  "refused_edits": 0,
+  "engine": "matter::World only"
+}

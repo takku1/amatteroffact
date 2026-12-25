@@ -1,0 +1,10 @@
+{
+  "scene": "big-dam",
+  "blurb": "dam break, 128 wide",
+  "world": "N=64 DX=0.5",
+  "steps": 1920,
+  "mass_start": 48915560000000,
+  "mass_end": 48915560000000,
+  "refused_edits": 0,
+  "engine": "matter::World only"
+}

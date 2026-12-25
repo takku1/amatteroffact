@@ -1,0 +1,10 @@
+{
+  "scene": "rolling-boulder",
+  "blurb": "dense crate down a slope",
+  "world": "N=64 DX=0.5",
+  "steps": 1920,
+  "mass_start": 72023040000000,
+  "mass_end": 72023040000000,
+  "refused_edits": 0,
+  "engine": "matter::World only"
+}

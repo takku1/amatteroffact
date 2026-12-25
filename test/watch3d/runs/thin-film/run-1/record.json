@@ -1,0 +1,10 @@
+{
+  "scene": "thin-film",
+  "blurb": "film running off a slab",
+  "world": "N=64 DX=0.5",
+  "steps": 1920,
+  "mass_start": 8709120000000,
+  "mass_end": 8709120000000,
+  "refused_edits": 0,
+  "engine": "matter::World only"
+}

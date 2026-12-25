@@ -1,0 +1,10 @@
+{
+  "scene": "lunar-g",
+  "blurb": "same heap under lunar gravity",
+  "world": "N=64 DX=0.5",
+  "steps": 1920,
+  "mass_start": 6283032840000,
+  "mass_end": 6283032840000,
+  "refused_edits": 0,
+  "engine": "matter::World only"
+}
