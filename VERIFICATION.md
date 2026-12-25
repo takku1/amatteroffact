@@ -1,9 +1,9 @@
 # Verification (25 Dec 2026)
 
-`cargo test` in `Z:\matterbaby`: 71 passed (atlas 3 + campaignA 4 + conservation 5 + contract 10 + cross_oracle 4 + fixes 11 + full3d 2 + generalized_rules 1 + honesty 5 + mpm_promoted 1 + oracle3d 5 + oracle_check 2 + research_fixtures 5 + research_fixtures_legacy 5 + trajectory 4 + validation 4), 0 failed.
+`cargo test` in `Z:\matterbaby`: 76 passed + 1 RED ignored (sub-cell transport fixture), 0 failed. Full 3D.
 
-Validation: post-correction divergence finite on nontrivial field, runner verdicts (fail-closed Unsupported), dt-convergence sanity (240 vs 120 Hz), transport RED documented (nearest-cell still). F0 promoted (tent); F1-F5 red in PROMOTION.md.
+F1 hydrostatic band <5 m/s (loose, F1 red); F2 Archimedes pose ordering; experiment runner writes runs/<name>/{manifest.json,series.csv,inventory.csv,energy.csv,momentum.csv,verdict.json}; conservative transport RED (nearest-cell frozen, fixture ignored not passed).
 
 ```
-test result: ok. 71 passed; 0 failed
+test result: ok. 76 passed; 1 ignored (RED); 0 failed
 ```
