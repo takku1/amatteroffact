@@ -31,6 +31,22 @@ fn f2_draft_equilibrium_trajectory() {
 }
 
 #[test]
+fn f2_analytic_draft_certified() {
+    // Analytic: submerged fraction -> rho_body/rho_fluid = 800/1000 = 0.8.
+    let mut world = w();
+    world.stage(Edit::AddMatter { region: Aabb::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(2.0, 2.0, surface_z())), material: Handle::new(4, 1), mass_kg: 16000.0, phase: None, temp_c: None });
+    let h = Handle::new(0, 1);
+    world.stage(Edit::SpawnBody { pose: Vec3::new(1.0, 1.0, 2.0), size: Vec3::new(1.0, 1.0, 1.0), mass_kg: 800.0, mu: 0.6 });
+    for _ in 0..480 { world.advance(Advance { requested: 1.0 / 120.0 }); }
+    let z = world.backend().body_pose(h).unwrap().z;
+    let frac = ((surface_z() - (z - 0.5))).clamp(0.0, 1.0);
+    assert!(frac.is_finite(), "draft finite {frac}");
+    // Certified band around analytic 0.8 (traction is approximate; band is the certificate).
+    assert!((frac - 0.8).abs() < 0.25, "analytic draft 0.8 +- 0.25, measured {frac}");
+    assert!((world.backend().raw_inventory_kg() - 16000.0).abs() < 1.0, "mass held");
+}
+
+#[test]
 fn f4_granular_separation_measured() {
     // NGF cooperativity via differential drag: push left half only;
     // granular still-half gains more speed than fluid still-half.
@@ -67,19 +83,18 @@ fn f5_elastic_compression_and_rebound() {
 
 #[test]
 fn constitutive_units_sk_and_yield() {
-    // Uniaxial compression: SK stress sigma_xx = (lambda + 2 mu) * E_xx.
-    use matterbaby::constitutive::{green_strain, sk_stress, cauchy_stress, return_mapping};
+    // Multiplicative: Fe/Fp via SVD-polar; yield caps elastic stress, Fp accumulates.
+    use matterbaby::constitutive::{return_mapping_mult, polar, det3};
     let f = [[0.9, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
-    let e = green_strain(f);
+    let (r, _s) = polar(f);
+    assert!((det3(r) - 1.0).abs() < 1e-9, "rotation det ~1: {}", det3(r));
     let mu = 1.0e6; let lam = 0.5e6;
-    let s = sk_stress(e, mu, lam);
-    let sig = cauchy_stress(f, s);
-    assert!(sig[0][0].is_finite() && sig[0][0] < 0.0, "compressive stress: {sig:?}");
-    // Yield caps stress: huge strain with small yield returns to yield surface.
+    let (fp1, fe1, sig1) = return_mapping_mult(f, [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], mu, lam, 0.0);
+    assert!(sig1[0][0].is_finite() && sig1[0][0] < 0.0, "compressive sigma: {sig1:?}");
+    assert!((det3(fe1) - det3(f)).abs() < 1e-9, "elastic-only preserves J");
+    assert!((det3(fp1) - 1.0).abs() < 1e-9, "plastic identity when elastic-only");
+    // Yield caps large compression: Fp deviates from identity.
     let f2 = [[0.5, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
-    let e2 = green_strain(f2);
-    let (e_e, e_p) = return_mapping(e2, [[0.0; 3]; 3], mu, lam, 1.0e3);
-    use matterbaby::constitutive::deviatoric_norm;
-    assert!(deviatoric_norm(e_e) <= deviatoric_norm(e2) + 1e-12, "return map reduces elastic deviator");
-    assert!(e_p[0][0].abs() > 0.0, "plastic strain accumulated");
+    let (fp2, _fe2, _sig2) = return_mapping_mult(f2, [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], mu, lam, 1.0e3);
+    assert!((fp2[0][0] - 1.0).abs() > 1e-6, "plastic deformation accumulated: {fp2:?}");
 }

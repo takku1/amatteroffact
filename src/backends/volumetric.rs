@@ -76,7 +76,7 @@ impl VolumetricSparse {
             }
         }
         use crate::particles::{p2g, grid_mass, g2p_vel, evolve_f, weights_and_grads};
-        use crate::constitutive::{green_strain, sk_stress, cauchy_stress, return_mapping};
+        use crate::constitutive::return_mapping_mult;
         let mom0 = p2g(&self.particles, self.cell);
         let masses = grid_mass(&self.particles, self.cell);
         for p in self.particles.iter_mut() { p.vel = p.vel.add(self.gravity.scale(dt)); }
@@ -96,19 +96,16 @@ impl VolumetricSparse {
             g[0][2] = (vpz.x - vmz.x) / dx; g[1][2] = (vpz.y - vmz.y) / dx; g[2][2] = (vpz.z - vmz.z) / dx;
             g
         }).collect();
-        // Evolve F, return-map to elastic strain, Cauchy stress, scatter internal force.
+        // Evolve F, multiplicative Fe/Fp decomposition, Cauchy stress, internal force.
         let mut mom = mom0.clone();
-        let mut new_ep = self.particles.iter().map(|p| p.ep).collect::<Vec<_>>();
+        let mut new_fp = self.particles.iter().map(|p| p.fp).collect::<Vec<_>>();
         for (i, (p, grad)) in self.particles.iter().zip(grads.iter()).enumerate() {
             let f_new = evolve_f(p.f, *grad, dt);
-            let e = green_strain(f_new);
             let fr = crate::materials::friction_for_index(&db, p.mat);
             let mu = (fr * 1e6).max(1e3); let lam = mu * 0.5;
             let y = crate::materials::yield_for_index(&db, p.mat).unwrap_or(0.0);
-            let (e_e, e_p2) = return_mapping(e, p.ep, mu, lam, y);
-            new_ep[i] = e_p2;
-            let s = sk_stress(e_e, mu, lam);
-            let sig = cauchy_stress(f_new, s);
+            let (fp_new, _fe, sig) = return_mapping_mult(f_new, p.fp, mu, lam, y);
+            new_fp[i] = fp_new;
             // Standard MPM: f_i += -V_p * sigma_p · grad(w_ip); impulse = f_i * dt.
             let v_p = self.cell.powi(3);
             for (node, _w, gw) in weights_and_grads(p.pos, self.cell) {
@@ -125,7 +122,7 @@ impl VolumetricSparse {
         }
         for (i, (p, grad)) in self.particles.iter_mut().zip(grads.iter()).enumerate() {
             p.f = evolve_f(p.f, *grad, dt);
-            p.ep = new_ep[i];
+            p.fp = new_fp[i];
             p.pos = p.pos.add(p.vel.scale(dt));
         }
     }

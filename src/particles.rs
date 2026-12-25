@@ -5,8 +5,8 @@ use crate::foundation::Vec3;
 use std::collections::HashMap;
 
 #[derive(Debug, Clone)]
-pub struct Particle { pub mass: f64, pub pos: Vec3, pub vel: Vec3, pub f: [[f64; 3]; 3], pub ep: [[f64; 3]; 3], pub mat: u32 }
-impl Particle { pub fn new(mass: f64, pos: Vec3, vel: Vec3) -> Self { Self { mass, pos, vel, f: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], ep: [[0.0; 3]; 3], mat: 0 } }
+pub struct Particle { pub mass: f64, pub pos: Vec3, pub vel: Vec3, pub f: [[f64; 3]; 3], pub fp: [[f64; 3]; 3], pub mat: u32 }
+impl Particle { pub fn new(mass: f64, pos: Vec3, vel: Vec3) -> Self { Self { mass, pos, vel, f: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], fp: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], mat: 0 } }
     pub fn with_mat(mut self, mat: u32) -> Self { self.mat = mat; self } }
 
 fn w3(g: f64) -> (i32, [f64; 3]) {

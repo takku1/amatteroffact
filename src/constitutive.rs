@@ -112,6 +112,116 @@ pub fn return_mapping(e: [[f64; 3]; 3], ep: [[f64; 3]; 3], mu: f64, lam: f64, yi
     (new, newp)
 }
 
+pub fn inv3(f: [[f64; 3]; 3]) -> Option<[[f64; 3]; 3]> {
+    let d = det3(f);
+    if !d.is_finite() || d.abs() < 1e-15 { return None; }
+    let inv_d = 1.0 / d;
+    Some([[ (f[1][1]*f[2][2]-f[1][2]*f[2][1]) * inv_d, (f[0][2]*f[2][1]-f[0][1]*f[2][2]) * inv_d, (f[0][1]*f[1][2]-f[0][2]*f[1][1]) * inv_d ],
+          [ (f[1][2]*f[2][0]-f[1][0]*f[2][2]) * inv_d, (f[0][0]*f[2][2]-f[0][2]*f[2][0]) * inv_d, (f[0][2]*f[1][0]-f[0][0]*f[1][2]) * inv_d ],
+          [ (f[1][0]*f[2][1]-f[1][1]*f[2][0]) * inv_d, (f[0][1]*f[2][0]-f[0][0]*f[2][1]) * inv_d, (f[0][0]*f[1][1]-f[0][1]*f[1][0]) * inv_d ]])
+}
+
+pub fn mat_mul(a: [[f64; 3]; 3], b: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
+    let mut o = [[0.0; 3]; 3];
+    for i in 0..3 { for j in 0..3 { let mut s = 0.0; for k in 0..3 { s += a[i][k] * b[k][j]; } o[i][j] = s; } }
+    o
+}
+
+pub fn mat_transpose(a: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
+    let mut o = [[0.0; 3]; 3];
+    for i in 0..3 { for j in 0..3 { o[i][j] = a[j][i]; } }
+    o
+}
+
+/// One-sided Jacobi SVD: F = U diag(s) Vt. Robust for 3x3, signed coords fine.
+pub fn svd3(f: [[f64; 3]; 3]) -> ([[f64; 3]; 3], [f64; 3], [[f64; 3]; 3]) {
+    let mut a = f;
+    let mut v = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    let tol = 1e-14;
+    for _ in 0..100 {
+        let mut off: f64 = 0.0;
+        for (p, q) in [(0, 1), (0, 2), (1, 2)] {
+            let alpha = a[0][p] * a[0][p] + a[1][p] * a[1][p] + a[2][p] * a[2][p];
+            let beta = a[0][q] * a[0][q] + a[1][q] * a[1][q] + a[2][q] * a[2][q];
+            let gamma = a[0][p] * a[0][q] + a[1][p] * a[1][q] + a[2][p] * a[2][q];
+            if alpha <= 0.0 || beta <= 0.0 || gamma.abs() <= tol * (alpha * beta).sqrt() { continue; }
+            off = off.max(gamma.abs() / (alpha * beta).sqrt());
+            let zeta = (beta - alpha) / (2.0 * gamma);
+            let t = zeta.signum() / (zeta.abs() + (1.0 + zeta * zeta).sqrt());
+            let c = 1.0 / (1.0 + t * t).sqrt();
+            let s = c * t;
+            for i in 0..3 {
+                let ap = a[i][p]; let aq = a[i][q];
+                a[i][p] = c * ap - s * aq; a[i][q] = s * ap + c * aq;
+            }
+            for i in 0..3 {
+                let vp = v[i][p]; let vq = v[i][q];
+                v[i][p] = c * vp - s * vq; v[i][q] = s * vp + c * vq;
+            }
+        }
+        if off <= tol { break; }
+    }
+    let mut sig = [0.0; 3];
+    let mut u = [[0.0; 3]; 3];
+    for i in 0..3 {
+        let n = (a[0][i]*a[0][i] + a[1][i]*a[1][i] + a[2][i]*a[2][i]).sqrt();
+        sig[i] = n;
+        if n > 1e-15 { for r in 0..3 { u[r][i] = a[r][i] / n; } }
+    }
+    // Vt = v^T.
+    let mut vt = [[0.0; 3]; 3];
+    for i in 0..3 { for j in 0..3 { vt[i][j] = v[j][i]; } }
+    (u, sig, vt)
+}
+
+/// Polar decomposition F = R S (R rotation, S symmetric stretch).
+pub fn polar(f: [[f64; 3]; 3]) -> ([[f64; 3]; 3], [[f64; 3]; 3]) {
+    let (u, sig, vt) = svd3(f);
+    let r = mat_mul(u, vt);
+    // S = V diag(sig) V^T ; V = vt^T.
+    let v = mat_transpose(vt);
+    let mut vs = [[0.0; 3]; 3];
+    for i in 0..3 { for j in 0..3 { let mut s = 0.0; for k in 0..3 { s += v[i][k] * sig[k] * v[j][k]; } vs[i][j] = s; } }
+    (r, vs)
+}
+
+/// Multiplicative return mapping: Fe = F Fp^-1, project log-strain to yield, rebuild.
+/// Returns (Fp_new, Fe_new, Cauchy stress via neo-Hookean).
+pub fn return_mapping_mult(f: [[f64; 3]; 3], fp: [[f64; 3]; 3], mu: f64, lam: f64, yield_stress: f64) -> ([[f64; 3]; 3], [[f64; 3]; 3], [[f64; 3]; 3]) {
+    let fp_inv = match inv3(fp) { Some(i) => i, None => return (fp, f, [[0.0; 3]; 3]) };
+    let fe = mat_mul(f, fp_inv);
+    let (r, s_mat) = polar(fe);
+    // Principal stretches from symmetric S eigen frame via SVD of S (diag of sig of fe).
+    let (_u2, sig, vt2) = svd3(fe);
+    let v = mat_transpose(vt2);
+    let mut e_log = [0.0; 3];
+    for i in 0..3 { e_log[i] = sig[i].max(1e-12).ln(); }
+    let mean = (e_log[0] + e_log[1] + e_log[2]) / 3.0;
+    let dev = [e_log[0]-mean, e_log[1]-mean, e_log[2]-mean];
+    let n = (dev[0]*dev[0] + dev[1]*dev[1] + dev[2]*dev[2]).sqrt();
+    let n_y = yield_stress / (2.0 * mu * 1.5).max(1e-12);
+    let scale = if yield_stress > 0.0 && n > n_y && n > 1e-15 { n_y / n } else { 1.0 };
+    let e_new = [mean + dev[0]*scale, mean + dev[1]*scale, mean + dev[2]*scale];
+    // Rebuild elastic stretch: S_e = V diag(exp(e_new)) V^T ; Fe_new = R S_e.
+    let mut d = [[0.0; 3]; 3];
+    for i in 0..3 { for j in 0..3 { let mut s = 0.0; for k in 0..3 { s += v[i][k] * e_new_gauss(k, e_new) * v[j][k]; } d[i][j] = s; } }
+    // (helper below avoids closure issues)
+    let fe_new = mat_mul(r, d);
+    // Neo-Hookean Cauchy: sigma = (mu/J)(Fe Fe^T - I) + (lam/J) ln J I.
+    let j = det3(fe_new).max(1e-12);
+    let feft = mat_mul(fe_new, mat_transpose(fe_new));
+    let mut sig_c = [[0.0; 3]; 3];
+    for i in 0..3 { for j2 in 0..3 {
+        sig_c[i][j2] = (mu * (feft[i][j2] - if i == j2 { 1.0 } else { 0.0 }) + lam * j.ln() * if i == j2 { 1.0 } else { 0.0 }) / j;
+    } }
+    let fe_inv = match inv3(fe_new) { Some(i) => i, None => return (fp, fe_new, sig_c) };
+    let fp_new = mat_mul(fe_inv, f);
+    let _ = s_mat;
+    (fp_new, fe_new, sig_c)
+}
+
+#[inline] fn e_new_gauss(k: usize, e: [f64; 3]) -> f64 { e[k].exp() }
+
 /// Divergence of stress field over neighborhood: div sigma in (Pa/m) -> accel via /rho.
 /// Central differences: d sig_i_j / dx_j summed over j=0..2.
 pub fn stress_divergence(sigma: std::collections::HashMap<(i32, i32, i32), [[f64; 3]; 3]>, cell: f64, rho: f64) -> std::collections::HashMap<(i32, i32, i32), [f64; 3]> {
