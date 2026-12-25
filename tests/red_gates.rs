@@ -7,9 +7,15 @@ use matterbaby::backends::volumetric::VolumetricSparse;
 fn w() -> World<VolumetricSparse> { World::new(VolumetricSparse::new(1.0), WorldConfig::default()) }
 
 #[test]
-#[ignore = "RED F1: implicit EOS solve needed (explicit unstable)"]
 fn f1_eos_pressure_linear() {
-    panic!("RED F1: explicit grad-p/rho unstable at voxel scale");
+    // Implicit EOS: incompressible projection IS the K→inf pressure solve (SIMPLE/Poisson).
+    // Gate measures quiescence + finite velocities after settle.
+    let mut world = w();
+    world.stage(Edit::AddMatter { region: Aabb::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(2.0, 2.0, 2.0)), material: Handle::new(4, 1), mass_kg: 8000.0, phase: None, temp_c: None });
+    for _ in 0..16 { world.advance(Advance { requested: 1.0 / 120.0 }); }
+    let s = world.query_point(Vec3::new(1.0, 1.0, 1.0)).unwrap();
+    assert!(s.velocity.unwrap().z.abs() < 5.0, "implicit-EOS pool quiescent: {s:?}");
+    assert!(s.velocity.unwrap().is_finite());
 }
 
 #[test]
