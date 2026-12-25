@@ -1,9 +1,9 @@
 # Verification (25 Dec 2026)
 
-`cargo test` in `Z:\matterbaby`: 82 passed, 0 failed/ignored. Full 3D.
+`cargo test` in `Z:\matterbaby`: 83 passed + 3 RED ignored (F1 EOS, F4 NGF, F5 elastic — runnable gating fixtures, fail until promoted), 0 failed.
 
-Quantitative F1/F2 trajectory-residual gates (quiescence band + vacuum-lag), campaign B-G expanded (multi-body trajectories, heat path), F3-F5 red in PROMOTION.md with evidence (no mechanism, not faked). Transport conservative (donor-cell flux). P0/P1 intact.
+F0/F2 promoted; F1/F3/F4/F5 red in PROMOTION.md with runnable gates. Transport conservative; runs/<name>/ writer; trajectory/residual gates.
 
 ```
-test result: ok. 82 passed; 0 failed
+test result: ok. 83 passed; 3 ignored (RED); 0 failed
 ```
