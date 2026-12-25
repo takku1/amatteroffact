@@ -45,6 +45,22 @@ Cycle: inspect → research → select → implement → test → investigate �
 - Next: damped-settle variant (quiescent pool, true-equilibrium number),
   then free-surface pressure-BC investigation.
 
+## Run J outcome (damped-settle f1, MPM_SETTLE_DAMP=0.98, prefix 3000 steps)
+
+- Residual: mean 9.03e-1 (was 1.07), max 1.85e1 (was 2.53e1), n=4362.
+  Quartiles: Q0 3.10, Q1 10.4, Q2 surface sliver 18.5 (n=7). Quieter pool
+  (div 0.096 vs 0.162) but max still ~1.9g upper-pool: structural, not slosh.
+- Gate verdict: f1 FAIL. Upper bins read 55-65% of theory (h=0.156: 846 vs
+  1533; h=0.219: 1385 vs 2146) while the free run read 82-89%. Damping
+  changed the MEASURED equilibrium -> equilibrium is PATH-DEPENDENT.
+- Interpretation (major, feeds state-ownership audit): bin pressures are a
+  FOSSIL of transient compression frozen into jv, not a live force balance.
+  Free run slammed harder -> more frozen J -> readings closer to theory BY
+  LUCK. Damped run froze less -> reads low. Nodal residual (18.5 max) is the
+  honest metric; bins pass/fail on frozen history. jv must become live
+  volumetric state (or pressure must come from a constraint solve), not an
+  unrelaxed history variable. This is the section F audit, now evidence-backed.
+
 ## Next actionable
 
 1. Section B: localize f1-c residual by depth/region; damped-settle variant for true-equilibrium number; gate later.

@@ -952,8 +952,15 @@ fn f1() -> bool {
     // residual seiche averages out instead of biasing an instant sample.
     let mut bins = vec![(0.0f64, 0usize, 0.0f64); 8];
     let tail = 2000.min(nsteps);
+    // Lab procedure (opt-in via MPM_SETTLE_DAMP, e.g. 0.98): velocity-damped
+    // settle PREFIX (first 3000 steps) to prepare a quiescent pool, then
+    // free evolution. Damping is initial-condition preparation, not physics:
+    // the gate path (env absent) is untouched. Lets f1-c measure the TRUE
+    // equilibrium residual instead of slosh dynamics.
+    let settle_damp: Option<f64> = std::env::var("MPM_SETTLE_DAMP").ok().and_then(|s| s.parse().ok());
     for s in 0..nsteps {
         sim.step();
+        if let Some(d) = settle_damp { if s < 3000 { for p in sim.parts.iter_mut() { p.v = mul(p.v, d); } } }
         if s + tail >= nsteps {
             let surf_now = sim.parts.iter().map(|p| p.x[1]).fold(0.0f64, f64::max);
             for p in sim.parts.iter() {
