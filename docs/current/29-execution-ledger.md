@@ -92,6 +92,30 @@ Cycle: inspect → research → select → implement → test → investigate �
 - Next: volumetric/deviatoric split — liquid pressure from constraint solve
   only (no EOS double-count), with grid->particle pressure write-back.
 
+## Split campaign outcome (runs K, L, M + sweeps + full)
+
+| Variant | Result | Mechanism |
+|---|---|---|
+| K: overwrite, pp=0 init | Instant death | Vacuum collapse before solve responds |
+| L: overwrite + EOS init | Dead in 20 steps (1.1e5 m/s) | Write-back erases equilibrium: converged solve finds ~0 correction on a balanced pool, overwrite deletes the init |
+| M: SIMPLE-update (pp+=dp) + init, jacobi-60 | Calm, drains -71 Pa/step | Systematic expansion bias +0.016/s perceived; pp halves in ~20 steps |
+| M + jacobi-300 | Violent (div 2.9, +11 kPa/step pump) | Converged collocated solve overcorrects noise -> oscillation |
+| M full 8000 | NaN (tension blowup) | Drain hits pp<=0, no tension handling, collapse |
+
+- Decisive measurements: seed mean pp 2451.7 Pa (print-label bug fixed: was
+  printing the sum); EOS clean-pool signed div +7.9e-4/s (~0, quartiles
+  small) vs split +1.58e-2/s (split-INDUCED bias, lower-pool expansion);
+  drain matches Poisson gain (rho*dx^2/dt x 0.016 ~= 51 Pa vs -71 observed).
+- Uniform ~45% drain at all depths rules out mask-edge dilution. Floor
+  appears to fight the drain (bottom bin relatively highest) while the
+  interior cavitates -> tension NaN. End state never reaches equilibrium.
+- VERDICT: collocated-Jacobi projection cannot carry the pressure in any
+  variant (erasure / drain / overcorrection). The formulation is suspect,
+  not just the iteration count. Next per directive D: staggered-MAC
+  prototype + compatible D/G operators (adjoint-verified), Krylov solvers.
+  Split code stays opt-in (MPM_SPLIT) as the future consumer of a
+  converged, compatible pressure solve.
+
 ## Next actionable
 
 1. Section B: localize f1-c residual by depth/region; damped-settle variant for true-equilibrium number; gate later.

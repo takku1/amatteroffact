@@ -74,6 +74,7 @@ struct Particle {
     model: u8, // constitutive law selector (NOT the material identity)
     phase: u8, // thermodynamic phase: SOLID_PH/LIQUID_PH/GAS_PH (track B)
     poro: f64, // microstructure: pore fraction (0 = dense continuum; sand ~0.6)
+    pp: f64,   // split-mode constraint pressure (Pa): written by projection write-back, read by kirchhoff. Lags one step. Zero unless MPM_SPLIT=1.
     // per-model params packed: elastic (E, nu, _), granular (friction, _, _),
     // liquid (bulk, visc, _). Granular cohesion now derives from porosity
     // (track B), not from a packed slot.
@@ -87,6 +88,7 @@ struct Node {
     v: V3,
     f: V3,
     liq: f64, // liquid mass in this node (P0-a: projection mask)
+    pre: f64, // split-mode solved nodal pressure (Pa), set by projection for write-back
 }
 
 struct Grid {
@@ -103,10 +105,10 @@ const GO: i32 = 2;
 impl Grid {
     fn new(cells: usize, dx: f64) -> Self {
         let n = cells + 1 + 4;
-        Self { n, dx, nodes: vec![Node { m: 0.0, v: [0.0; 3], f: [0.0; 3], liq: 0.0 }; n * n * n] }
+        Self { n, dx, nodes: vec![Node { m: 0.0, v: [0.0; 3], f: [0.0; 3], liq: 0.0, pre: 0.0 }; n * n * n] }
     }
     fn clear(&mut self) {
-        for nd in self.nodes.iter_mut() { *nd = Node { m: 0.0, v: [0.0; 3], f: [0.0; 3], liq: 0.0 }; }
+        for nd in self.nodes.iter_mut() { *nd = Node { m: 0.0, v: [0.0; 3], f: [0.0; 3], liq: 0.0, pre: 0.0 }; }
     }
     #[inline]
     fn idx(&self, i: i32, j: i32, k: i32) -> usize {
@@ -136,7 +138,7 @@ fn dweights(fx: f64, dx: f64) -> [f64; 3] {
 
 /// Kirchhoff stress tau = V0 * sigma for one particle. Returns (tau[9], updated F).
 /// Assumptions documented per model; all small print lives here, not in fixtures.
-fn kirchhoff(p: &Particle) -> (M3, M3) {
+fn kirchhoff(p: &Particle, split: bool) -> (M3, M3) {
     match p.model {
         ELASTIC => {
             // Fixed corotated: tau = 2 mu (F - R) F^T + lambda (J - 1) J I.
@@ -201,7 +203,11 @@ fn kirchhoff(p: &Particle) -> (M3, M3) {
             // from collapsed weights, and any fixture hitting it is outside
             // the validated regime. Reported, not hidden.
             let j = p.jv.max(0.3);
-            let pres = p.p0 * (1.0 / j - 1.0); // p0 = bulk modulus; + in compression
+            // Volumetric/deviatoric split (MPM_SPLIT): Cauchy pressure comes
+            // from the constraint solve (pp, written back from grid p), NOT
+            // from jv. jv still evolves (continuity diagnostics) but no longer
+            // sources force: no EOS double-count. pp lags one step (standard).
+            let pres = if split { p.pp } else { p.p0 * (1.0 / j - 1.0) }; // p0 = bulk modulus; + in compression
             // Deviatoric strain rate from sym(C).
             let mut d = [0.0; 9];
             for i in 0..3 { for jj in 0..3 { d[i * 3 + jj] = 0.5 * (p.c[i * 3 + jj] + p.c[jj * 3 + i]); } }
@@ -211,6 +217,41 @@ fn kirchhoff(p: &Particle) -> (M3, M3) {
             tau[0] -= pres * j; tau[4] -= pres * j; tau[8] -= pres * j;
             (tau, p.f)
         }
+    }
+}
+
+/// Split-mode pressure write-back (SIMPLE-style UPDATE, not overwrite): the
+/// projection solves for the pressure CORRECTION given the pp-forced
+/// provisional step, so pp accumulates: pp += sampled grid-p. Overwriting
+/// (pp = p) erases equilibrium — the projection finds ~0 correction on a
+/// balanced pool and the write-back then deletes the initial condition
+/// (run L blowup: 1.1e5 m/s in 20 steps). Accumulation is self-correcting:
+/// residual divergence adds the missing pressure each step until hydrostatic
+/// balance holds. pp lags one step by construction; kirchhoff reads it next
+/// step. Deviatoric viscous stress stays in kirchhoff from C (the split).
+/// No-op unless MPM_SPLIT=1 (gate path untouched).
+fn writeback(parts: &mut [Particle], grid: &Grid, wbsum: &mut [f64; 2]) {
+    let dx = grid.dx;
+    for p in parts.iter_mut() {
+        if p.phase != LIQUID_PH { continue; }
+        let bx = (p.x[0] / dx - 0.5).floor() as i32;
+        let by = (p.x[1] / dx - 0.5).floor() as i32;
+        let bz = (p.x[2] / dx - 0.5).floor() as i32;
+        let fx = p.x[0] / dx - 0.5 - bx as f64;
+        let fy = p.x[1] / dx - 0.5 - by as f64;
+        let fz = p.x[2] / dx - 0.5 - bz as f64;
+        let (wx, wy, wz) = (weights(fx), weights(fy), weights(fz));
+        let mut pp = 0.0f64;
+        for i in 0..3 { for j in 0..3 { for k in 0..3 {
+            let w = wx[i] * wy[j] * wz[k];
+            if w == 0.0 { continue; }
+            let ii = grid.idx(bx + i as i32 + GO, by + j as i32 + GO, bz + k as i32 + GO);
+            pp += w * grid.nodes[ii].pre;
+        }}}
+        p.pp += pp; // UPDATE (SIMPLE): grid-p is the correction, not the full pressure
+        // SIGNED sum (bias detector): a corrector with zero mean leaves pp
+        // stationary; systematic drain/pump shows here, not in |.|.
+        wbsum[0] += pp; wbsum[1] += 1.0;
     }
 }
 
@@ -229,7 +270,7 @@ fn kirchhoff(p: &Particle) -> (M3, M3) {
 /// metric (target: residual < 10% of pre-projection divergence). Failure
 /// means the operators need the subdivision-stabilized mixed-MPM treatment
 /// (doc 28 section 3).
-fn pressure_project(grid: &mut Grid, dt: f64, iters: usize) -> (f64, f64, V3, V3) {
+fn pressure_project(grid: &mut Grid, dt: f64, iters: usize) -> (f64, f64, f64, V3, V3) {
     let nn = grid.n;
     let n = nn as i32;
     let dx = grid.dx;
@@ -237,6 +278,7 @@ fn pressure_project(grid: &mut Grid, dt: f64, iters: usize) -> (f64, f64, V3, V3
     let mut fluid = vec![false; nn * nn * nn];
     let mut div = vec![0.0f64; nn * nn * nn];
     let mut d0 = 0.0f64;
+    let mut s0 = 0.0f64; // signed-div accumulator: distinguishes net expansion
     let mut cnt = 0usize;
     let ci = |a: i32| a.clamp(0, n - 1);
     for i in 0..n { for j in 0..n { for k in 0..n {
@@ -247,15 +289,15 @@ fn pressure_project(grid: &mut Grid, dt: f64, iters: usize) -> (f64, f64, V3, V3
         let d = (grid.nodes[ax(i + 1, j, k)].v[0] - grid.nodes[ax(i - 1, j, k)].v[0]
                + grid.nodes[ax(i, j + 1, k)].v[1] - grid.nodes[ax(i, j - 1, k)].v[1]
                + grid.nodes[ax(i, j, k + 1)].v[2] - grid.nodes[ax(i, j, k - 1)].v[2]) / (2.0 * dx);
-        fluid[ii] = true; div[ii] = d; d0 += d.abs(); cnt += 1;
+        fluid[ii] = true; div[ii] = d; d0 += d.abs(); s0 += d; cnt += 1;
     }}}
-    if cnt == 0 { return (0.0, 0.0, [0.0; 3], [0.0; 3]); }
+    if cnt == 0 { return (0.0, 0.0, 0.0, [0.0; 3], [0.0; 3]); }
     let d0m = d0 / cnt as f64;
     // iters == 0: pure divergence telemetry (default gate config; projection
     // is opt-in until the operator-split redesign). No solve, no correction,
     // NO wall re-clamp, so d1 == d0 by construction and gate physics is
     // byte-identical to the no-projection solver.
-    if iters == 0 { return (d0m, d0m, [0.0; 3], [0.0; 3]); }
+    if iters == 0 { return (d0m, d0m, s0 / cnt as f64, [0.0; 3], [0.0; 3]); }
     let mut p = vec![0.0f64; nn * nn * nn];
     let mut pn = vec![0.0f64; nn * nn * nn];
     for _ in 0..iters {
@@ -292,6 +334,7 @@ fn pressure_project(grid: &mut Grid, dt: f64, iters: usize) -> (f64, f64, V3, V3
         let nd = &mut grid.nodes[ii];
         pimp = add(pimp, mul(dv, nd.m));
         nd.v = add(nd.v, dv);
+        nd.pre = p[ii]; // split-mode write-back source (fluid nodes; 0 elsewhere)
         // Wall BC re-clamp (same mapping/conditions as grid_update): the
         // correction may push fluid back into a wall; that component is
         // removed and booked as wall impulse, not left to jitter.
@@ -312,7 +355,7 @@ fn pressure_project(grid: &mut Grid, dt: f64, iters: usize) -> (f64, f64, V3, V3
                + grid.nodes[ax(i, j, k + 1)].v[2] - grid.nodes[ax(i, j, k - 1)].v[2]) / (2.0 * dx);
         d1 += d.abs();
     }}}
-    (d0 / cnt as f64, d1 / cnt as f64, pimp, pwimp)
+    (d0 / cnt as f64, d1 / cnt as f64, s0 / cnt as f64, pimp, pwimp)
 }
 /// P2G: scatter mass, momentum (APIC) and internal force to the grid.
 /// Stencils address ghost nodes directly (bx+i+GO); no clamping, so the
@@ -329,7 +372,8 @@ fn p2g(parts: &[Particle], grid: &mut Grid) {
         let (wx, dwx) = (weights(fx), dweights(fx, dx));
         let (wy, dwy) = (weights(fy), dweights(fy, dx));
         let (wz, dwz) = (weights(fz), dweights(fz, dx));
-        let (tau, _) = kirchhoff(p);
+        let split = std::env::var("MPM_SPLIT").ok().as_deref() == Some("1");
+        let (tau, _) = kirchhoff(p, split);
         // stress force factor: -V0 * tau (MLS: f_i -= V0 * tau : grad w)
         let s = -p.v0;
         for i in 0..3 { for j in 0..3 { for k in 0..3 {
@@ -427,7 +471,8 @@ fn ghost_fill(parts: &[Particle], grid: &mut Grid, body: &Body) {
         let d = sub(p.x, body.x);
         let dist = dot(d, d).sqrt();
         if dist < body.r || dist > body.r + h { continue; }
-        let (tau, ff) = kirchhoff(p);
+        let split_g = std::env::var("MPM_SPLIT").ok().as_deref() == Some("1");
+        let (tau, ff) = kirchhoff(p, split_g);
         let jj = if p.phase == LIQUID_PH { p.jv.max(0.3) } else { det(ff).max(0.2) };
         let pr = -(tau[0] + tau[4] + tau[8]) / (3.0 * jj);
         n += 1; sp += pr;
@@ -627,7 +672,9 @@ struct Sim {
     div0: f64, div1: f64, ndiv: usize, // P0-a projection telemetry: mean|div| before/after per step
     proj: usize, // P0-a: Jacobi sweeps per step (0 = skip; f0 isolates transfer)
     proj_acc: V3, // P0-a: booked projection-correction impulse (numerical, PLUS-signed like extra_acc)
+    wbsum: f64, wbn: usize, // split-mode write-back telemetry: sum |sampled dp|, count
     ida: f64, idb: f64, idn: usize, // idempotence probe telemetry (MPM_PROJ2)
+    sdiv: f64, // signed-div telemetry: sum of per-step signed mean div (bias check)
 }
 
 impl Sim {
@@ -673,7 +720,8 @@ impl Sim {
         // MPM_PROJ_ITERS env gate (default 60; 0 = skip solve, metric only)
         // for bisection and tuning without forking fixtures.
         let iters: usize = std::env::var("MPM_PROJ_ITERS").ok().and_then(|s| s.parse().ok()).unwrap_or(self.proj);
-        let (d0, d1, pimp, pwimp) = pressure_project(&mut self.grid, self.dt, iters);
+        let (d0, d1, sdv, pimp, pwimp) = pressure_project(&mut self.grid, self.dt, iters);
+        self.sdiv += sdv;
         self.proj_acc = add(self.proj_acc, pimp);
         self.wall_acc = add(self.wall_acc, pwimp);
         // Idempotence probe (opt-in MPM_PROJ2=1): a second solve immediately
@@ -684,12 +732,20 @@ impl Sim {
         // merely unconverged iterations. Experiment only (double correction);
         // booked honestly like the first.
         if std::env::var("MPM_PROJ2").ok().as_deref() == Some("1") {
-            let (e0, e1, qpimp, qpwimp) = pressure_project(&mut self.grid, self.dt, iters);
+            let (e0, e1, _, qpimp, qpwimp) = pressure_project(&mut self.grid, self.dt, iters);
             self.proj_acc = add(self.proj_acc, qpimp);
             self.wall_acc = add(self.wall_acc, qpwimp);
             self.ida += e0; self.idb += e1; self.idn += 1;
         }
         self.div0 += d0; self.div1 += d1; self.ndiv += 1;
+        // Split-mode write-back AFTER the last projection call (probe included):
+        // grid p -> particle pp for next step's kirchhoff. iters=0 leaves pre
+        // zero, so split REQUIRES iters>0 (documented; collapse otherwise).
+        if std::env::var("MPM_SPLIT").ok().as_deref() == Some("1") {
+            let mut wb = [0.0; 2];
+            writeback(&mut self.parts, &self.grid, &mut wb);
+            self.wbsum += wb[0]; self.wbn += wb[1] as usize;
+        }
         g2p(&mut self.parts, &self.grid, self.dt);
         // Run (b) of the ownership ablation: traction back ON with ordered
         // ghost-fill. Run (a) booked only ~5 N per body: velocity projection
@@ -827,7 +883,8 @@ impl Sim {
             let dist = dot(d, d).sqrt();
             if dist < r || dist > r + h { continue; }
             let n = mul(d, 1.0 / dist.max(1e-12));
-            let (tau, ff) = kirchhoff(&self.parts[i]);
+            let split_t = std::env::var("MPM_SPLIT").ok().as_deref() == Some("1");
+            let (tau, ff) = kirchhoff(&self.parts[i], split_t);
             // Cauchy sigma = tau / J with the model's own volumetric state:
             // liquid J is the divergence-evolved jv (det F carries frozen
             // shear drift there), solids use det F.
@@ -904,7 +961,7 @@ fn fill(parts: &mut Vec<Particle>, cells: usize, lo: V3, hi: V3, model: u8, rho:
                 lo[1] + (j as f64 + 0.5) / ppc as f64 * dx,
                 lo[2] + (k as f64 + 0.5) / ppc as f64 * dx],
             v: [0.0; 3], f: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0], c: [0.0; 9], jv: 1.0,
-            m, v0, model, p0, p1,
+            m, v0, model, p0, p1, pp: 0.0,
             // Track B: phase and microstructure derive from the model KIND here
             // (fixture convenience); the engine never branches on model names,
             // only on phase/microstructure/constitutive state. rho is the
@@ -935,7 +992,7 @@ fn f1() -> bool {
         parts: Vec::new(), grid: Grid::new(cells, dx), dt: 5e-4,
         g: [0.0, -9.81, 0.0],
         body: Body { x: [0.5, 2.0, 0.5], v: [0.0; 3], m: 1.0, r: 0.01, dynamic: false },
-        wall_acc: [0.0; 3], grav_acc: [0.0; 3], extra_acc: [0.0; 3], body_acc: [0.0; 3], div0: 0.0, div1: 0.0, ndiv: 0, proj: 0, proj_acc: [0.0; 3], ida: 0.0, idb: 0.0, idn: 0,
+        wall_acc: [0.0; 3], grav_acc: [0.0; 3], extra_acc: [0.0; 3], body_acc: [0.0; 3], div0: 0.0, div1: 0.0, ndiv: 0, proj: 0, proj_acc: [0.0; 3], ida: 0.0, idb: 0.0, idn: 0, wbsum: 0.0, wbn: 0, sdiv: 0.0,
     };
     // Liquid: bulk 2e5 Pa, viscosity 2.0 Pa s (damps to rest fast; statics unaffected).
     // Seeded resting near the floor (box bottom half a cell up): the old 0.05 bottom gap made
@@ -958,8 +1015,19 @@ fn f1() -> bool {
         let c = jt.powf(1.0 / 3.0);
         p.f = [c, 0.0, 0.0, 0.0, c, 0.0, 0.0, 0.0, c];
         p.jv = jt;
+        // Split-mode consistent init: pp starts at the equilibrium EOS value
+        // for the seeded compression (like jv=jt seeding). pp=0 with jt<1 is
+        // a pressure vacuum that collapses the pool before the constraint
+        // solve can respond (run K blowup). The split governs EVOLUTION;
+        // initial data stays honest equilibrium.
+        p.pp = p.p0 * (1.0 / jt - 1.0);
     }
     println!("  seeded {} particles", sim.parts.len());
+    if std::env::var("MPM_SPLIT").ok().as_deref() == Some("1") {
+        let (mut s, mut n) = (0.0f64, 0usize);
+        for p in sim.parts.iter() { if p.phase == LIQUID_PH { s += p.pp; n += 1; } }
+        println!("  split seed: sum pp {s:.1} Pa over {n} liquid particles (mean {:.1})", s / n.max(1) as f64);
+    }
     let x0: Vec<V3> = sim.parts.iter().map(|p| p.x).collect();
     let m0 = sim.matter_m();
     // Time-averaged pressure: accumulate bins over the last TAIL steps so a
@@ -972,6 +1040,9 @@ fn f1() -> bool {
     // the gate path (env absent) is untouched. Lets f1-c measure the TRUE
     // equilibrium residual instead of slosh dynamics.
     let settle_damp: Option<f64> = std::env::var("MPM_SETTLE_DAMP").ok().and_then(|s| s.parse().ok());
+    let split_b: bool = std::env::var("MPM_SPLIT").ok().as_deref() == Some("1"); // hoisted: bins read pp in split mode
+    // Split-mode seed check: mean pp right after seeding (must ~= equilibrium
+    // profile mean; if the bins later read low, pp drained in evolution).
     for s in 0..nsteps {
         sim.step();
         if let Some(d) = settle_damp { if s < 3000 { for p in sim.parts.iter_mut() { p.v = mul(p.v, d); } } }
@@ -983,7 +1054,9 @@ fn f1() -> bool {
                 let b = ((h / 0.5) * 8.0) as usize;
                 if b >= 8 { continue; }
                 let j = p.jv.max(0.3); // liquid volumetric state, not det(F)
-                bins[b].0 += bulk() * (1.0 / j - 1.0);
+                // Split mode: bins read the constraint pressure (pp), the live
+                // force source; the EOS print of fossil jv would misreport.
+                bins[b].0 += if split_b { p.pp } else { bulk() * (1.0 / j - 1.0) };
                 bins[b].1 += 1;
                 bins[b].2 += j;
             }
@@ -1056,6 +1129,10 @@ fn f1() -> bool {
         let dx = sim.grid.dx;
         let mcut = sim.matter_m() / sim.parts.len() as f64;
         let (mut rsum, mut rmax, mut rn) = (0.0f64, 0.0f64, 0usize);
+        // Signed-div localization (same visit): is the +0.016/s expansion bias
+        // floor-driven (wall-eats-compression survivor bias), surface-driven,
+        // or uniform? Per-quartile signed means answer it directly.
+        let (mut sqsum, mut sqn) = ([0.0f64; 4], [0usize; 4]);
         // Per-depth max residual: localizes the worst imbalance (free surface?
         // floor? mid-pool?). 4 quartiles by node height y in [0, 1].
         let mut qmax = [0.0f64; 4];
@@ -1065,6 +1142,10 @@ fn f1() -> bool {
             let y = (j - 2) as f64 * dx;
             let z = (k - 2) as f64 * dx;
             if x < 2.0 * dx || x > 1.0 - 2.0 * dx || y < 2.0 * dx || y > 1.0 - 2.0 * dx || z < 2.0 * dx || z > 1.0 - 2.0 * dx { continue; }
+            // Signed-div central differences on the post-step velocity field.
+            let cq = |a: i32| a.clamp(0, n - 1);
+            let gv = |a: i32, b: i32, c: i32, e: usize| sim.grid.nodes[((cq(a) * n + cq(b)) * n + cq(c)) as usize].v[e];
+            let sd = (gv(i + 1, j, k, 0) - gv(i - 1, j, k, 0) + gv(i, j + 1, k, 1) - gv(i, j - 1, k, 1) + gv(i, j, k + 1, 2) - gv(i, j, k - 1, 2)) / (2.0 * dx);
             let nd = &sim.grid.nodes[((i * n + j) * n + k) as usize];
             if nd.m < mcut || nd.liq < 0.5 * nd.m { continue; }
             let ax = nd.f[0] / nd.m;
@@ -1074,11 +1155,15 @@ fn f1() -> bool {
             rsum += r; rn += 1; rmax = rmax.max(r);
             let q = (y * 4.0).floor().clamp(0.0, 3.0) as usize;
             qn[q] += 1; qmax[q] = qmax[q].max(r);
+            sqsum[q] += sd; sqn[q] += 1;
         }}}
         println!("  force residual: mean {x:.3e} m/s^2, max {y:.3e} m/s^2 over {rn} bulk nodes (well-balanced target ~0)",
             x = rsum / rn.max(1) as f64, y = rmax);
         println!("  residual by height quartile (0=bottom): [{:.2e}, {:.2e}, {:.2e}, {:.2e}] n={:?}",
             qmax[0], qmax[1], qmax[2], qmax[3], qn);
+        println!("  signed div by quartile: [{:+.3e}, {:+.3e}, {:+.3e}, {:+.3e}]",
+            sqsum[0] / sqn[0].max(1) as f64, sqsum[1] / sqn[1].max(1) as f64,
+            sqsum[2] / sqn[2].max(1) as f64, sqsum[3] / sqn[3].max(1) as f64);
     }
     // State-ownership audit: jv (divergence-evolved, LIVE for liquid stress)
     // vs det(F) (affine-evolved, DEAD for liquids). Seeded equal (isotropic
@@ -1095,9 +1180,17 @@ fn f1() -> bool {
             x = ssum / sn.max(1) as f64, y = smax);
     }
     println!("  projection: mean|div| before {:.3e} after {:.3e} over {} steps", sim.div0 / sim.ndiv as f64, sim.div1 / sim.ndiv as f64, sim.ndiv);
+    // Signed-div verdict: ~0 with nonzero |div| means zero-mean noise (the
+    // projection then feeds noise into pp); systematic + means real net
+    // expansion driving the pp drain.
+    println!("  signed div mean {:+.3e} /s (vs |div| above)", sim.sdiv / sim.ndiv.max(1) as f64);
     // Idempotence verdict: second-solve pre-div e0 vs first-solve post-div.
     // Compatible operators: e0 ~= d1 (nothing new introduced), e1 <= e0.
     // Incompatible: e0 >> d1 (the correction creates divergence).
+    if split_b && sim.wbn > 0 {
+        println!("  split write-back: mean SIGNED sampled dp {:+.3e} Pa over {} samples (bias check: nonzero drains/pumps pp)",
+            sim.wbsum / sim.wbn as f64, sim.wbn);
+    }
     if sim.idn > 0 {
         println!("  proj idempotence: first {:.3e}->{:.3e}, second {:.3e}->{:.3e} over {} steps",
             sim.div0 / sim.ndiv as f64, sim.div1 / sim.ndiv as f64,
@@ -1121,7 +1214,7 @@ fn f2() -> bool {
             parts: Vec::new(), grid: Grid::new(cells, dx), dt: 2e-4,
             g: [0.0, -9.81, 0.0],
             body: Body { x: [0.5, 0.3, 0.5], v: [0.0; 3], m: 1.0, r: 0.08, dynamic: true },
-            wall_acc: [0.0; 3], grav_acc: [0.0; 3], extra_acc: [0.0; 3], body_acc: [0.0; 3], div0: 0.0, div1: 0.0, ndiv: 0, proj: 0, proj_acc: [0.0; 3], ida: 0.0, idb: 0.0, idn: 0,
+            wall_acc: [0.0; 3], grav_acc: [0.0; 3], extra_acc: [0.0; 3], body_acc: [0.0; 3], div0: 0.0, div1: 0.0, ndiv: 0, proj: 0, proj_acc: [0.0; 3], ida: 0.0, idb: 0.0, idn: 0, wbsum: 0.0, wbn: 0, sdiv: 0.0,
         };
         sim.body.m = rho_b * 4.0 / 3.0 * std::f64::consts::PI * 0.08f64.powi(3);
         let lo = 0.5 / cells as f64;
@@ -1138,6 +1231,9 @@ fn f2() -> bool {
             let c = jt.powf(1.0 / 3.0);
             p.f = [c, 0.0, 0.0, 0.0, c, 0.0, 0.0, 0.0, c];
             p.jv = jt;
+            // Split-mode consistent init (see f1 seeding note): pp starts at
+            // the equilibrium EOS value, not vacuum.
+            p.pp = p.p0 * (1.0 / jt - 1.0);
         }
         // Settle the pool with the body HELD FIXED first: cold release inside
         // the water otherwise detonates the overlap region (first-step
@@ -1210,7 +1306,7 @@ fn f3() -> bool {
         parts: Vec::new(), grid: Grid::new(cells, dx), dt: 2e-4,
         g: [0.0, -9.81, 0.0],
         body: Body { x: [0.5, 0.65, 0.5], v: [0.0, 0.0, 0.0], m: 1.0, r: 0.08, dynamic: true },
-        wall_acc: [0.0; 3], grav_acc: [0.0; 3], extra_acc: [0.0; 3], body_acc: [0.0; 3], div0: 0.0, div1: 0.0, ndiv: 0, proj: 0, proj_acc: [0.0; 3], ida: 0.0, idb: 0.0, idn: 0,
+        wall_acc: [0.0; 3], grav_acc: [0.0; 3], extra_acc: [0.0; 3], body_acc: [0.0; 3], div0: 0.0, div1: 0.0, ndiv: 0, proj: 0, proj_acc: [0.0; 3], ida: 0.0, idb: 0.0, idn: 0, wbsum: 0.0, wbn: 0, sdiv: 0.0,
     };
     sim.body.m = 2000.0 * 4.0 / 3.0 * std::f64::consts::PI * 0.08f64.powi(3);
     let lo = 0.5 / cells as f64;
@@ -1353,7 +1449,7 @@ fn f4() -> bool {
             parts: Vec::new(), grid: Grid::new(cells, dx), dt: 2e-4,
             g: [0.0, -9.81, 0.0],
             body: Body { x: [0.5, y0, 0.5], v: [0.0; 3], m: 1.0, r: 0.08, dynamic: true },
-            wall_acc: [0.0; 3], grav_acc: [0.0; 3], extra_acc: [0.0; 3], body_acc: [0.0; 3], div0: 0.0, div1: 0.0, ndiv: 0, proj: 0, proj_acc: [0.0; 3], ida: 0.0, idb: 0.0, idn: 0,
+            wall_acc: [0.0; 3], grav_acc: [0.0; 3], extra_acc: [0.0; 3], body_acc: [0.0; 3], div0: 0.0, div1: 0.0, ndiv: 0, proj: 0, proj_acc: [0.0; 3], ida: 0.0, idb: 0.0, idn: 0, wbsum: 0.0, wbn: 0, sdiv: 0.0,
         };
         sim.body.m = rho_b * 4.0 / 3.0 * std::f64::consts::PI * 0.08f64.powi(3);
         // Sand bed: rho 1600, shear stiffness 2e5 (mu = 1e5 >> lithostatic
@@ -1403,7 +1499,7 @@ fn f5() -> bool {
             // Rigid body parked far away: f5 tests grid walls + the elastic
             // law only (ghost/exclude/traction all no-op out of range).
             body: Body { x: [0.5, 2.0, 0.5], v: [0.0; 3], m: 1.0, r: 0.01, dynamic: false },
-            wall_acc: [0.0; 3], grav_acc: [0.0; 3], extra_acc: [0.0; 3], body_acc: [0.0; 3], div0: 0.0, div1: 0.0, ndiv: 0, proj: 0, proj_acc: [0.0; 3], ida: 0.0, idb: 0.0, idn: 0,
+            wall_acc: [0.0; 3], grav_acc: [0.0; 3], extra_acc: [0.0; 3], body_acc: [0.0; 3], div0: 0.0, div1: 0.0, ndiv: 0, proj: 0, proj_acc: [0.0; 3], ida: 0.0, idb: 0.0, idn: 0, wbsum: 0.0, wbn: 0, sdiv: 0.0,
         };
         // Soft ball r=0.08 at (0.5, 0.35, 0.5): carve a filled box to a sphere.
         fill(&mut sim.parts, cells, [0.42, 0.27, 0.42], [0.58, 0.43, 0.58], ELASTIC, 1000.0, *e, 0.3, 2);
@@ -1437,13 +1533,13 @@ fn f0() -> bool {
         parts: Vec::new(), grid: Grid::new(cells, dx), dt: 1e-4,
         g: [0.0, 0.0, 0.0],
         body: Body { x: [0.5, 5.0, 0.5], v: [0.0; 3], m: 1.0, r: 0.01, dynamic: false },
-        wall_acc: [0.0; 3], grav_acc: [0.0; 3], extra_acc: [0.0; 3], body_acc: [0.0; 3], div0: 0.0, div1: 0.0, ndiv: 0, proj: 0, proj_acc: [0.0; 3], ida: 0.0, idb: 0.0, idn: 0,
+        wall_acc: [0.0; 3], grav_acc: [0.0; 3], extra_acc: [0.0; 3], body_acc: [0.0; 3], div0: 0.0, div1: 0.0, ndiv: 0, proj: 0, proj_acc: [0.0; 3], ida: 0.0, idb: 0.0, idn: 0, wbsum: 0.0, wbn: 0, sdiv: 0.0,
     };
     let v0 = dx * dx * dx;
     sim.parts.push(Particle {
         x: [0.5, 0.5, 0.5], v: [0.1, -0.2, 0.05],
         f: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0], c: [0.0; 9], jv: 1.0,
-        m: 1000.0 * v0, v0, model: LIQUID, phase: LIQUID_PH, poro: 0.0, p0: bulk(), p1: 0.0,
+        m: 1000.0 * v0, v0, model: LIQUID, phase: LIQUID_PH, poro: 0.0, p0: bulk(), p1: 0.0, pp: 0.0,
     });
     for _ in 0..10 { sim.step(); }
     let p = &sim.parts[0];
@@ -1469,6 +1565,8 @@ fn main() {
     if which == "all" || which == "f5" { ok &= f5(); }
     if !ok { std::process::exit(1); }
 }
+
+
 
 
 
