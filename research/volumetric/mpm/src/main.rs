@@ -13,6 +13,11 @@ fn add(a: V3, b: V3) -> V3 { [a[0] + b[0], a[1] + b[1], a[2] + b[2]] }
 fn sub(a: V3, b: V3) -> V3 { [a[0] - b[0], a[1] - b[1], a[2] - b[2]] }
 fn mul(a: V3, s: f64) -> V3 { [a[0] * s, a[1] * s, a[2] * s] }
 fn dot(a: V3, b: V3) -> f64 { a[0] * b[0] + a[1] * b[1] + a[2] * b[2] }
+/// Stiff-EOS probe gate (lab tooling, not a physics mode): MPM_BULK sets the
+/// liquid bulk modulus in Pa (default 2e5). The jacket theory (doc 26 §13)
+/// predicts traction self-limit scales ~1/K; this tests it without forking
+/// the fixtures. CFL: c = sqrt(K/rho); K=2e6 at dt=2e-4 stays under 0.25.
+fn bulk() -> f64 { std::env::var("MPM_BULK").ok().and_then(|s| s.parse().ok()).unwrap_or(2e5) }
 
 fn m3_add(a: M3, b: M3) -> M3 { let mut o = a; for i in 0..9 { o[i] += b[i]; } o }
 fn m3_mul(a: M3, s: f64) -> M3 { let mut o = a; for i in 0..9 { o[i] *= s; } o }
@@ -245,6 +250,18 @@ struct Body {
     r: f64,
     dynamic: bool,
 }
+/// Ghost-fluid rigid completion (literature: rigid-particle MPM, CRESSim
+/// grid-level rigid coupling, SPH strong-coupling pressure solve). The hull
+/// cuts stencils one-sided: interior nodes see half-neighborhood forces and
+/// fringe mass, so grid projection transmits a fraction of the pressure
+/// integral, and a sustained traction reaction rarefies the real shell
+/// until T = W (jacket). Fix: re-splat each step a body-fitted lattice of
+/// fictitious water-density points carrying the LOCALLY FITTED pressure
+/// field (linear least-squares per axis over the real shell). They complete
+/// both mass and stress stencils, are re-created every step so they cannot
+/// rarefy (jacket structurally impossible), and carry no history. Gravity is
+/// skipped on interior nodes (their weight is the body's own, counted once
+/// in its equation). No rotation yet: fictitious C = 0, lattice static.
 
 /// Grid update: momentum to velocity, gravity, halo extrapolation. Returns
 /// the halo-extrapolation impulse for separate booking (see extra_acc).
@@ -269,7 +286,89 @@ struct Body {
 /// counterparty, so its impulse is accumulated and returned for separate
 /// booking (see extra_acc): the ledger then verifies every physical
 /// exchange exactly, with the narrow-band cost reported on its own line.
-fn grid_update(grid: &mut Grid, dt: f64, g: V3, mcut: f64) -> (V3, V3) {
+/// Ghost-fluid rigid completion (see Body doc): fictitious water-density
+/// lattice completing the hull stencils. Runs after p2g, before grid_update.
+fn ghost_fill(parts: &[Particle], grid: &mut Grid, body: &Body) {
+    let dx = grid.dx;
+    let h = 2.0 * dx;
+    // 1. Linear pressure fit over the REAL shell (r < dist < r + h).
+    let (mut n, mut sp) = (0usize, 0.0f64);
+    let (mut sx, mut sxx, mut sxp) = ([0.0; 3], [0.0; 3], [0.0; 3]);
+    for p in parts.iter() {
+        let d = sub(p.x, body.x);
+        let dist = dot(d, d).sqrt();
+        if dist < body.r || dist > body.r + h { continue; }
+        let (tau, ff) = kirchhoff(p);
+        let jj = if p.model == LIQUID { p.jv.max(0.3) } else { det(ff).max(0.2) };
+        let pr = -(tau[0] + tau[4] + tau[8]) / (3.0 * jj);
+        n += 1; sp += pr;
+        for a in 0..3 { sx[a] += p.x[a]; sxx[a] += p.x[a] * p.x[a]; sxp[a] += p.x[a] * pr; }
+    }
+    if n < 8 { return; } // too little shell to fit; skip quietly
+    let nf = n as f64;
+    let (mut gfit, mut xbar) = ([0.0; 3], [0.0; 3]);
+    for a in 0..3 {
+        let var = sxx[a] - sx[a] * sx[a] / nf;
+        gfit[a] = if var > 1e-12 { (sxp[a] - sx[a] * sp / nf) / var } else { 0.0 };
+        xbar[a] = sx[a] / nf;
+    }
+    let pbar = sp / nf;
+    // 2. Splat a body-fitted lattice (5^3 candidates in [-r, r]^3, in-sphere
+    // and in-domain only) with uniform water-density mass partition.
+    let r = body.r;
+    let mut inside = 0usize;
+    for ix in 0..5 { for iy in 0..5 { for iz in 0..5 {
+        let q = [(ix as f64 - 2.0) * 0.5 * r + body.x[0],
+                 (iy as f64 - 2.0) * 0.5 * r + body.x[1],
+                 (iz as f64 - 2.0) * 0.5 * r + body.x[2]];
+        let o = sub(q, body.x);
+        if dot(o, o) > r * r { continue; }
+        if q[0] < 0.0 || q[0] > 1.0 || q[1] < 0.0 || q[1] > 1.0 || q[2] < 0.0 || q[2] > 1.0 { continue; }
+        inside += 1;
+    }}}
+    if inside == 0 { return; }
+    let ni = inside as f64;
+    let v0k = 4.0 / 3.0 * std::f64::consts::PI * r * r * r / ni;
+    let mk = 1000.0 * v0k; // water-density fictitious mass (no history)
+    for ix in 0..5 { for iy in 0..5 { for iz in 0..5 {
+        let q = [(ix as f64 - 2.0) * 0.5 * r + body.x[0],
+                 (iy as f64 - 2.0) * 0.5 * r + body.x[1],
+                 (iz as f64 - 2.0) * 0.5 * r + body.x[2]];
+        let o = sub(q, body.x);
+        if dot(o, o) > r * r { continue; }
+        if q[0] < 0.0 || q[0] > 1.0 || q[1] < 0.0 || q[1] > 1.0 || q[2] < 0.0 || q[2] > 1.0 { continue; }
+        let mut pf = pbar;
+        for a in 0..3 { pf += gfit[a] * (q[a] - xbar[a]); }
+        let pf = pf.max(0.0); // water carries no tension (cavitation limit)
+        let bx = (q[0] / dx - 0.5).floor() as i32;
+        let by = (q[1] / dx - 0.5).floor() as i32;
+        let bz = (q[2] / dx - 0.5).floor() as i32;
+        let fx = q[0] / dx - 0.5 - bx as f64;
+        let fy = q[1] / dx - 0.5 - by as f64;
+        let fz = q[2] / dx - 0.5 - bz as f64;
+        let (wx, dwx) = (weights(fx), dweights(fx, dx));
+        let (wy, dwy) = (weights(fy), dweights(fy, dx));
+        let (wz, dwz) = (weights(fz), dweights(fz, dx));
+        // tau_k = -pf * I (J = 1 rigid); s = -V0k like p2g.
+        for i in 0..3 { for j in 0..3 { for k in 0..3 {
+            let w = wx[i] * wy[j] * wz[k];
+            if w == 0.0 { continue; }
+            let gx = dwx[i] * wy[j] * wz[k];
+            let gy = wx[i] * dwy[j] * wz[k];
+            let gz = wx[i] * wy[j] * dwz[k];
+            let ii = grid.idx(bx + i as i32 + GO, by + j as i32 + GO, bz + k as i32 + GO);
+            let nd = &mut grid.nodes[ii];
+            nd.m += w * mk;
+            nd.v[0] += w * mk * body.v[0];
+            nd.v[1] += w * mk * body.v[1];
+            nd.v[2] += w * mk * body.v[2];
+            nd.f[0] += v0k * pf * gx;
+            nd.f[1] += v0k * pf * gy;
+            nd.f[2] += v0k * pf * gz;
+        }}}
+    }}}
+}
+fn grid_update(grid: &mut Grid, dt: f64, g: V3, mcut: f64, body: &Body) -> (V3, V3) {
     let n = grid.n as i32;
     let dx = grid.dx;
     let mut wimp = [0.0; 3];
@@ -278,11 +377,26 @@ fn grid_update(grid: &mut Grid, dt: f64, g: V3, mcut: f64) -> (V3, V3) {
         let nd = &mut grid.nodes[ii];
         if nd.m <= 0.0 { continue; }
         let halo = nd.m < mcut;
+        // Physical coords up front: the rigid-interior test needs them.
+        let x = (i - 2) as f64 * dx;
+        let y = (j - 2) as f64 * dx;
+        let z = (k - 2) as f64 * dx;
+        // Rigid interior (ghost-fill): fictitious body mass must NOT feel
+        // grid gravity — its weight is the body's own, counted once in the
+        // body's equation. Pressure forces still act (that IS the contact).
+        let dbx = x - body.x[0];
+        let dby = y - body.x[1];
+        let dbz = z - body.x[2];
+        let in_body = dbx * dbx + dby * dby + dbz * dbz < body.r * body.r;
         // Halo nodes skip ONLY the f/m term (the shrapnel vector). Gravity
         // applies to every mass — the ledger books it for all matter.
         // Extrapolation below still overwrites halo velocity from neighbors.
         nd.v = if halo {
             [nd.v[0] / nd.m + dt * g[0], nd.v[1] / nd.m + dt * g[1], nd.v[2] / nd.m + dt * g[2]]
+        } else if in_body {
+            [nd.v[0] / nd.m + dt * (nd.f[0] / nd.m),
+             nd.v[1] / nd.m + dt * (nd.f[1] / nd.m),
+             nd.v[2] / nd.m + dt * (nd.f[2] / nd.m)]
         } else {
             [nd.v[0] / nd.m + dt * (nd.f[0] / nd.m + g[0]),
              nd.v[1] / nd.m + dt * (nd.f[1] / nd.m + g[1]),
@@ -294,9 +408,6 @@ fn grid_update(grid: &mut Grid, dt: f64, g: V3, mcut: f64) -> (V3, V3) {
         // prescribes boundary velocity. The bottom-bin pressure reads low
         // only while the pool is agitated (burst artifact); settled-state
         // bins verify against analytic. Collider formulations tried/retired.
-        let x = (i - 2) as f64 * dx;
-        let y = (j - 2) as f64 * dx;
-        let z = (k - 2) as f64 * dx;
         let lo = dx;
         let hi = 1.0 - dx;
         if (x <= lo && nd.v[0] < 0.0) || (x >= hi && nd.v[0] > 0.0) { wimp[0] += nd.m * nd.v[0]; nd.v[0] = 0.0; }
@@ -406,7 +517,7 @@ impl Sim {
         // Mass cutoff: mean particle mass. Bulk nodes hold ~ppc^3 times
         // this; halo fragments hold less and extrapolate instead.
         let mcut = self.matter_m() / self.parts.len() as f64;
-        let (wimp, extra) = grid_update(&mut self.grid, self.dt, self.g, mcut);
+        let (wimp, extra) = grid_update(&mut self.grid, self.dt, self.g, mcut, &self.body);
         self.wall_acc = add(self.wall_acc, wimp);
         self.extra_acc = add(self.extra_acc, extra);
         if self.body.dynamic {
@@ -432,6 +543,7 @@ impl Sim {
         }
         let pm: f64 = self.parts.iter().map(|p| p.m).sum();
         self.grav_acc = add(self.grav_acc, mul(self.g, pm * self.dt));
+        ghost_fill(&self.parts, &mut self.grid, &self.body);
         self.body_contact(mcut);
         g2p(&mut self.parts, &self.grid, self.dt);
         self.traction();
@@ -656,8 +768,8 @@ fn f1() -> bool {
     // so the settled surface lands at ~0.5.
     let lo = 0.5 / cells as f64;
     let surf0 = 0.506;
-    let alpha = 1000.0 * 9.81 / 2e5; // rho g / K
-    fill(&mut sim.parts, cells, [0.05, lo, 0.05], [0.95, surf0, 0.95], LIQUID, 1000.0, 2e5, 2.0, 2);
+    let alpha = 1000.0 * 9.81 / bulk(); // rho g / K
+    fill(&mut sim.parts, cells, [0.05, lo, 0.05], [0.95, surf0, 0.95], LIQUID, 1000.0, bulk(), 2.0, 2);
     for p in sim.parts.iter_mut() {
         let y = p.x[1];
         p.x[1] = y - alpha * (surf0 * y - 0.5 * y * y);
@@ -683,7 +795,7 @@ fn f1() -> bool {
                 let b = ((h / 0.5) * 8.0) as usize;
                 if b >= 8 { continue; }
                 let j = p.jv.max(0.3); // liquid volumetric state, not det(F)
-                bins[b].0 += 2e5 * (1.0 / j - 1.0);
+                bins[b].0 += bulk() * (1.0 / j - 1.0);
                 bins[b].1 += 1;
                 bins[b].2 += j;
             }
@@ -763,13 +875,29 @@ fn f2() -> bool {
         };
         sim.body.m = rho_b * 4.0 / 3.0 * std::f64::consts::PI * 0.08f64.powi(3);
         let lo = 0.5 / cells as f64;
-        fill(&mut sim.parts, cells, [0.05, lo, 0.05], [0.95, 0.5, 0.95], LIQUID, 1000.0, 2e5, 0.3, 2);
+        fill(&mut sim.parts, cells, [0.05, lo, 0.05], [0.95, 0.5, 0.95], LIQUID, 1000.0, bulk(), 0.3, 2);
+        // Consistent-equilibrium init (f1 procedure): uniform lattice + jv=1
+        // starts O(cell) from discrete equilibrium, and at high K the cold
+        // start slams 10x harder and the hold never settles (surface 0.538).
+        // Seed positions pre-compressed AND jv preset to analytic J(y).
+        let alpha = 1000.0 * 9.81 / bulk();
+        for p in sim.parts.iter_mut() {
+            let y = p.x[1];
+            p.x[1] = y - alpha * (0.5 * y - 0.5 * y * y);
+            let jt = 1.0 / (1.0 + alpha * (0.5 - p.x[1]));
+            let c = jt.powf(1.0 / 3.0);
+            p.f = [c, 0.0, 0.0, 0.0, c, 0.0, 0.0, 0.0, c];
+            p.jv = jt;
+        }
         // Settle the pool with the body HELD FIXED first: cold release inside
         // the water otherwise detonates the overlap region (first-step
         // exclude() teleports + momentum exchange) and the transient never
         // resembles a buoyancy experiment. Hold, settle, then release.
         sim.body.dynamic = false;
-        for _ in 0..3000 { sim.step(); }
+        // Damped hold (f3 procedure): tank-scale seiche never dies in-run, so
+        // an undamped hold releases into a random crest. Damping is lab
+        // procedure (quiescent initial condition), not physics.
+        for _ in 0..3000 { sim.step(); for p in sim.parts.iter_mut() { p.v = mul(p.v, 0.98); } }
         sim.body.dynamic = true;
         // Phase-separated contact telemetry: hold-phase booking (fixed body,
         // settling slam) never moves anything; only the post-release rate is
@@ -836,7 +964,7 @@ fn f3() -> bool {
     };
     sim.body.m = 2000.0 * 4.0 / 3.0 * std::f64::consts::PI * 0.08f64.powi(3);
     let lo = 0.5 / cells as f64;
-    fill(&mut sim.parts, cells, [0.05, lo, 0.05], [0.95, 0.5, 0.95], LIQUID, 1000.0, 2e5, 0.3, 2);
+    fill(&mut sim.parts, cells, [0.05, lo, 0.05], [0.95, 0.5, 0.95], LIQUID, 1000.0, bulk(), 0.3, 2);
     // Settle the pool with the drop mass HELD in air first: the ledger must
     // verify exchanges on a clean drop, not on the t=0 seeding slam.
     // The hold runs CRITICALLY DAMPED (v *= 0.98/step): tank-scale seiche
@@ -965,7 +1093,7 @@ fn f0() -> bool {
     sim.parts.push(Particle {
         x: [0.5, 0.5, 0.5], v: [0.1, -0.2, 0.05],
         f: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0], c: [0.0; 9], jv: 1.0,
-        m: 1000.0 * v0, v0, model: LIQUID, p0: 2e5, p1: 0.0,
+        m: 1000.0 * v0, v0, model: LIQUID, p0: bulk(), p1: 0.0,
     });
     for _ in 0..10 { sim.step(); }
     let p = &sim.parts[0];

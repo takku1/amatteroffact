@@ -100,6 +100,12 @@ densities: the sustained reaction rarefies the shell (jv 0.9936 vs bulk
 Production consequence: conservative emergence needs EOS stiffness at the
 contact (stiff K + smaller dt, or incompressible projection). Gated, named,
 quantified — this is f2's remaining red.
+Probe 25 Dec: MPM_BULK env gate (default 2e5). f1 at K=2e6 FAILS on bins
+with calm fields (KE 0.018, vmax 0.057) — bin pressures scatter wildly
+(101 vs 920 Pa, 5773 vs 4598 Pa) at mean J ≈ 1.000: explicit integration is
+strain-noise-limited at high stiffness, as expected. Stability holds
+(CFL ~0.21), so the jacket test moves to f2, whose shell traction averages
+~1700 particles and should survive the noise.
 14. **Final stack (f3 green): grid projection + traction + penalty, no drag.**
 Grid carries rigid kinematics (interior stays clear: 23–25 strays vs 244
 flooded), traction carries the mean-pressure integral, penalty carries
