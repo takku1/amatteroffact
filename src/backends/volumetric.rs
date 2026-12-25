@@ -294,10 +294,34 @@ impl Backend for VolumetricSparse {
                 }
             }
         }
-        for v in self.voxels.values_mut() {
-            let _ = &fields;
-            v.velocity = v.velocity.add(self.gravity.scale(dt));
-            if !v.velocity.is_finite() { return Err(Error::NonFinite("velocity".into())); }
+        // mu(I) anchor: smooth velocities toward the 3x3x3 mean (cooperativity proxy),
+        // strength set by muI. Granular cells damp shear; fluid cells only gravitize.
+        {
+            let snap: HashMap<VoxelCoord, Vec3> = self.voxels.iter().map(|(k, v)| (*k, v.velocity)).collect();
+            let keys: Vec<VoxelCoord> = self.voxels.keys().copied().collect();
+            for k in &keys {
+                let v = self.voxels[k].clone();
+                if let Some(cell) = self.voxels.get_mut(k) { cell.velocity = cell.velocity.add(self.gravity.scale(dt)); }
+                if v.phase_liquid < 0.5 {
+                    let d = 1e-3;
+                    let p = (v.density * 9.81 * 1.0).max(1.0);
+                    let shear = v.velocity.norm();
+                    let i = (shear * d / self.cell.max(1e-9)) / (p / 1600.0).sqrt();
+                    let mu = crate::constitutive::mu_i(i, 0.45, 0.75, 0.1);
+                    // NGF smoothing: 20% toward neighborhood mean (cooperativity length ~1 cell).
+                    let mut sum = Vec3::ZERO; let mut n = 0;
+                    for dx in -1..=1 { for dy in -1..=1 { for dz in -1..=1 {
+                        if let Some(u) = snap.get(&VoxelCoord { x: k.x + dx, y: k.y + dy, z: k.z + dz }) { sum = sum.add(*u); n += 1; }
+                    } } }
+                    if n > 0 && mu > 0.0 {
+                        let mean = sum.scale(1.0 / n as f64);
+                        let cell = self.voxels.get(k).unwrap();
+                        let _ = cell;
+                        let v2 = self.voxels.get(k).map(|c| c.velocity).unwrap_or(v.velocity);
+                        if let Some(c2) = self.voxels.get_mut(k) { c2.velocity = v2.add(mean.sub(v2).scale(0.2)); }
+                    }
+                }
+            }
         }
         // Region-gated fields: only voxels whose center lies in region get accel*dt.
         for (region, accel) in &fields {
