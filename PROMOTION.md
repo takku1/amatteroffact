@@ -2,9 +2,9 @@
 
 | Fixture | Bench result | Production status |
 |---|---|---|
-| f0 transfer | PASS (2.78e-19) | PROMOTED tent partition-of-unity (`mpm::bspline1`) |
-| f1 hydrostatic | PASS | RED — pressure from projection, EOS drift unmeasured |
-| transport | n/a | RED — still nearest-cell advection; conservative FV future |
+| f0 transfer | PASS (2.78e-19) | PROMOTED tent partition-of-unity (`mpm::bspline1`) + `constitutive` units |
+| f1 hydrostatic | PASS | RED — full MPM particle solver needed; EOS helper only |
+| transport | n/a | PROMOTED conservative donor-cell flux (RED retired) |
 | f2 buoyancy | PASS run F | RED — traction exchange is conservative but draft calibration unmeasured |
 | f3 drop/ledger | PASS settled window | GREEN-ISH — ledger closes; displacement gate not reproduced |
 | f4 granular | PASS separation 0.207 | RED — μ(I)+NGF missing (cooperativity ξ) |

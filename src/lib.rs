@@ -23,6 +23,7 @@ pub mod rules;
 pub mod mpm;
 pub mod experiment;
 pub mod runs;
+pub mod constitutive;
 pub mod backends;
 pub mod world;
 pub mod storage;
