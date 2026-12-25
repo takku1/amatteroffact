@@ -47,6 +47,27 @@ fn f2_analytic_draft_certified() {
 }
 
 #[test]
+fn f3_displacement_trajectory_measured() {
+    // Drop from 10 m: airborne z(t) = z0 - 0.5 g t^2, then lands (contact).
+    let mut world = w();
+    let h = Handle::new(0, 1);
+    let z0 = 10.0;
+    world.stage(Edit::SpawnBody { pose: Vec3::new(0.5, 0.5, z0), size: Vec3::new(1.0, 1.0, 1.0), mass_kg: 10.0, mu: 0.6 });
+    world.advance(Advance { requested: 1.0 / 120.0 });
+    // 30 steps = 0.25 s: analytic drop = 0.5 * 9.81 * 0.0625 = 0.307 m.
+    for _ in 0..29 { world.advance(Advance { requested: 1.0 / 120.0 }); }
+    let z_early = world.backend().body_pose(h).unwrap().z;
+    let analytic = z0 - 0.5 * 9.81 * 0.25 * 0.25;
+    assert!((z_early - analytic).abs() < 0.15, "free-fall z {z_early} vs analytic {analytic}");
+    // Continue to landing: body settles near floor plane (>= 0, stationary).
+    for _ in 0..240 { world.advance(Advance { requested: 1.0 / 120.0 }); }
+    let z_land = world.backend().body_pose(h).unwrap().z;
+    let v_land = world.backend().body_vel(h).unwrap().z.abs();
+    assert!(z_land >= 0.0 && z_land < 2.0, "landed near floor: {z_land}");
+    assert!(v_land < 1.0, "settled velocity {v_land}");
+}
+
+#[test]
 fn f4_granular_separation_measured() {
     // NGF cooperativity via differential drag: push left half only;
     // granular still-half gains more speed than fluid still-half.

@@ -186,21 +186,30 @@ pub fn polar(f: [[f64; 3]; 3]) -> ([[f64; 3]; 3], [[f64; 3]; 3]) {
 }
 
 /// Multiplicative return mapping: Fe = F Fp^-1, project log-strain to yield, rebuild.
-/// Returns (Fp_new, Fe_new, Cauchy stress via neo-Hookean).
+/// Isotropic hardening: effective yield grows with accumulated plastic strain pbar.
+/// Returns (Fp_new, Fe_new, Cauchy stress via neo-Hookean, pbar_new).
 pub fn return_mapping_mult(f: [[f64; 3]; 3], fp: [[f64; 3]; 3], mu: f64, lam: f64, yield_stress: f64) -> ([[f64; 3]; 3], [[f64; 3]; 3], [[f64; 3]; 3]) {
-    let fp_inv = match inv3(fp) { Some(i) => i, None => return (fp, f, [[0.0; 3]; 3]) };
+    let (fp2, fe2, s2, _p) = return_mapping_mult_h(f, fp, mu, lam, yield_stress, 0.0, 0.0);
+    (fp2, fe2, s2)
+}
+
+/// Hardening return mapping: yield_eff = yield0 + H * pbar.
+pub fn return_mapping_mult_h(f: [[f64; 3]; 3], fp: [[f64; 3]; 3], mu: f64, lam: f64, yield0: f64, hardening: f64, pbar: f64) -> ([[f64; 3]; 3], [[f64; 3]; 3], [[f64; 3]; 3], f64) {
+    let fp_inv = match inv3(fp) { Some(i) => i, None => return (fp, f, [[0.0; 3]; 3], pbar) };
     let fe = mat_mul(f, fp_inv);
     let (r, s_mat) = polar(fe);
     // Principal stretches from symmetric S eigen frame via SVD of S (diag of sig of fe).
     let (_u2, sig, vt2) = svd3(fe);
     let v = mat_transpose(vt2);
+    let yield_eff = yield0 + hardening * pbar;
     let mut e_log = [0.0; 3];
     for i in 0..3 { e_log[i] = sig[i].max(1e-12).ln(); }
     let mean = (e_log[0] + e_log[1] + e_log[2]) / 3.0;
     let dev = [e_log[0]-mean, e_log[1]-mean, e_log[2]-mean];
     let n = (dev[0]*dev[0] + dev[1]*dev[1] + dev[2]*dev[2]).sqrt();
-    let n_y = yield_stress / (2.0 * mu * 1.5).max(1e-12);
-    let scale = if yield_stress > 0.0 && n > n_y && n > 1e-15 { n_y / n } else { 1.0 };
+    let n_y = yield_eff / (2.0 * mu * 1.5).max(1e-12);
+    let mut scale = 1.0;
+    if yield_eff > 0.0 && n > n_y && n > 1e-15 { scale = n_y / n; }
     let e_new = [mean + dev[0]*scale, mean + dev[1]*scale, mean + dev[2]*scale];
     // Rebuild elastic stretch: S_e = V diag(exp(e_new)) V^T ; Fe_new = R S_e.
     let mut d = [[0.0; 3]; 3];
@@ -214,10 +223,13 @@ pub fn return_mapping_mult(f: [[f64; 3]; 3], fp: [[f64; 3]; 3], mu: f64, lam: f6
     for i in 0..3 { for j2 in 0..3 {
         sig_c[i][j2] = (mu * (feft[i][j2] - if i == j2 { 1.0 } else { 0.0 }) + lam * j.ln() * if i == j2 { 1.0 } else { 0.0 }) / j;
     } }
-    let fe_inv = match inv3(fe_new) { Some(i) => i, None => return (fp, fe_new, sig_c) };
+    let fe_inv = match inv3(fe_new) { Some(i) => i, None => return (fp, fe_new, sig_c, pbar) };
     let fp_new = mat_mul(fe_inv, f);
     let _ = s_mat;
-    (fp_new, fe_new, sig_c)
+    // Accumulated plastic strain from projected deviatoric adjustment.
+    let d_gamma = (n - n * scale).max(0.0) / 1.5;
+    let pbar_new = pbar + d_gamma;
+    (fp_new, fe_new, sig_c, pbar_new)
 }
 
 #[inline] fn e_new_gauss(k: usize, e: [f64; 3]) -> f64 { e[k].exp() }

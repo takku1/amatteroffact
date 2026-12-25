@@ -72,7 +72,7 @@ impl VolumetricSparse {
             for (k, v) in self.voxels.iter() {
                 let m = v.density * self.cell.powi(3);
                 let pos = Vec3::new((k.x as f64 + 0.5) * self.cell, (k.y as f64 + 0.5) * self.cell, (k.z as f64 + 0.5) * self.cell);
-                self.particles.push(crate::particles::Particle::new(m, pos, v.velocity).with_mat(v.material.index()));
+                self.particles.push(crate::particles::Particle::new(m, pos, v.velocity).with_mat(v.material.index()).with_liq(v.phase_liquid));
             }
         }
         use crate::particles::{p2g, grid_mass, g2p_vel, evolve_f, weights_and_grads};
@@ -96,16 +96,19 @@ impl VolumetricSparse {
             g[0][2] = (vpz.x - vmz.x) / dx; g[1][2] = (vpz.y - vmz.y) / dx; g[2][2] = (vpz.z - vmz.z) / dx;
             g
         }).collect();
-        // Evolve F, multiplicative Fe/Fp decomposition, Cauchy stress, internal force.
+        // Evolve F, multiplicative Fe/Fp + hardening, Cauchy stress, internal force.
         let mut mom = mom0.clone();
         let mut new_fp = self.particles.iter().map(|p| p.fp).collect::<Vec<_>>();
+        let mut new_pbar = self.particles.iter().map(|p| p.pbar).collect::<Vec<_>>();
         for (i, (p, grad)) in self.particles.iter().zip(grads.iter()).enumerate() {
             let f_new = evolve_f(p.f, *grad, dt);
             let fr = crate::materials::friction_for_index(&db, p.mat);
-            let mu = (fr * 1e6).max(1e3); let lam = mu * 0.5;
+            // Phase-aware: liquid particles carry no elastic shear stress (fluid).
+            let mu = if p.liq > 0.5 { 1e-3 } else { (fr * 1e6).max(1e3) }; let lam = mu * 0.5;
             let y = crate::materials::yield_for_index(&db, p.mat).unwrap_or(0.0);
-            let (fp_new, _fe, sig) = return_mapping_mult(f_new, p.fp, mu, lam, y);
-            new_fp[i] = fp_new;
+            let h = mu * 0.2; // isotropic hardening modulus (documented proxy, Pa per unit pbar)
+            let (fp_new, _fe, sig, pbar_new) = crate::constitutive::return_mapping_mult_h(f_new, p.fp, mu, lam, y, h, p.pbar);
+            new_fp[i] = fp_new; new_pbar[i] = pbar_new;
             // Standard MPM: f_i += -V_p * sigma_p · grad(w_ip); impulse = f_i * dt.
             let v_p = self.cell.powi(3);
             for (node, _w, gw) in weights_and_grads(p.pos, self.cell) {
@@ -123,6 +126,7 @@ impl VolumetricSparse {
         for (i, (p, grad)) in self.particles.iter_mut().zip(grads.iter()).enumerate() {
             p.f = evolve_f(p.f, *grad, dt);
             p.fp = new_fp[i];
+            p.pbar = new_pbar[i];
             p.pos = p.pos.add(p.vel.scale(dt));
         }
     }
@@ -133,7 +137,7 @@ impl VolumetricSparse {
         for (k, v) in self.voxels.iter() {
             let m = v.density * self.cell.powi(3);
             let pos = Vec3::new((k.x as f64 + 0.5) * self.cell, (k.y as f64 + 0.5) * self.cell, (k.z as f64 + 0.5) * self.cell);
-            self.particles.push(crate::particles::Particle::new(m, pos, v.velocity).with_mat(v.material.index()));
+            self.particles.push(crate::particles::Particle::new(m, pos, v.velocity).with_mat(v.material.index()).with_liq(v.phase_liquid));
         }
     }
 
@@ -395,24 +399,51 @@ impl Backend for VolumetricSparse {
                 }
             }
         }
-        // mu(I) anchor: smooth velocities toward the 3x3x3 mean (cooperativity proxy),
-        // strength set by muI. Granular cells damp shear; fluid cells only gravitize.
+        // μ(I) + NGF cooperativity: inertial number I sets dynamic friction and
+        // cooperativity length ξ; smoothing radius/strength follow the law, not constants.
         {
             let snap: HashMap<VoxelCoord, Vec3> = self.voxels.iter().map(|(k, v)| (*k, v.velocity)).collect();
             let keys: Vec<VoxelCoord> = self.voxels.keys().copied().collect();
+            let db = crate::materials::earth_db();
+            let gnorm_ngf = self.gravity.norm().max(1e-12);
             for k in &keys {
                 let v = self.voxels[k].clone();
                 if let Some(cell) = self.voxels.get_mut(k) { cell.velocity = cell.velocity.add(self.gravity.scale(dt)); }
                 if v.phase_liquid < 0.5 {
-                    // NGF smoothing: 20% toward neighborhood mean (cooperativity length ~1 cell).
+                    if std::env::var("MB_DEBUG").is_ok() { eprintln!("NGF RUN phase={} mat={}", v.phase_liquid, v.material.index()); }
+                    // Shear rate from velocity gradient (central differences budgeted once).
+                    let vel = [v.velocity.x, v.velocity.y, v.velocity.z];
+                    let mut gnorm2 = 0.0;
+                    for j in 0..3 {
+                        let (dx, dy, dz) = match j { 0 => (1, 0, 0), 1 => (0, 1, 0), _ => (0, 0, 1) };
+                        let vp = snap.get(&VoxelCoord { x: k.x + dx, y: k.y + dy, z: k.z + dz }).copied().unwrap_or(v.velocity);
+                        let vm = snap.get(&VoxelCoord { x: k.x - dx, y: k.y - dy, z: k.z - dz }).copied().unwrap_or(v.velocity);
+                        for i in 0..3 {
+                            let dv = match i { 0 => vp.x - vm.x, 1 => vp.y - vm.y, _ => vp.z - vm.z } / (2.0 * self.cell).max(1e-9);
+                            gnorm2 += dv * dv;
+                        }
+                    }
+                    let gdot = gnorm2.sqrt();
+                    // Inertial number: I = gdot * d / sqrt(p/rho), d = cell/10 (grain proxy, documented).
+                    let d_grain = self.cell / 10.0;
+                    let press = (v.density * gnorm_ngf * self.cell).max(1.0);
+                    let rho = v.density.max(1.0);
+                    let inertial = gdot * d_grain / (press / rho).sqrt();
+                    let fr = crate::materials::friction_for_index(&db, v.material.index());
+                    let mu = crate::constitutive::mu_i(inertial, fr * 0.6, fr * 1.2, 0.3);
+                    // Cooperativity length ξ (cells): grows with dynamic friction.
+                    let xi_cells = (1.0 + 2.0 * mu).round().clamp(1.0, 2.0) as i32;
+                    let strength = (0.1 + 0.3 * mu).clamp(0.05, 0.5);
                     let mut sum = Vec3::ZERO; let mut n = 0;
-                    for dx in -1..=1 { for dy in -1..=1 { for dz in -1..=1 {
+                    for dx in -xi_cells..=xi_cells { for dy in -xi_cells..=xi_cells { for dz in -xi_cells..=xi_cells {
                         if let Some(u) = snap.get(&VoxelCoord { x: k.x + dx, y: k.y + dy, z: k.z + dz }) { sum = sum.add(*u); n += 1; }
                     } } }
                     if n > 0 {
                         let mean = sum.scale(1.0 / n as f64);
-                        let v2 = self.voxels.get(k).map(|c| c.velocity).unwrap_or(v.velocity);
-                        if let Some(c2) = self.voxels.get_mut(k) { c2.velocity = v2.add(mean.sub(v2).scale(0.2)); }
+                        let v2 = self.voxels.get(k).map(|c| c.velocity).unwrap_or(Vec3::new(vel[0], vel[1], vel[2]));
+                        // Stability cap: explicit smoothing limited to 0.2 (CFL-style, documented).
+                        let s2 = strength.min(0.2);
+                        if let Some(c2) = self.voxels.get_mut(k) { c2.velocity = v2.add(mean.sub(v2).scale(s2)); }
                     }
                 }
             }

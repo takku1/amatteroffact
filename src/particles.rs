@@ -5,9 +5,10 @@ use crate::foundation::Vec3;
 use std::collections::HashMap;
 
 #[derive(Debug, Clone)]
-pub struct Particle { pub mass: f64, pub pos: Vec3, pub vel: Vec3, pub f: [[f64; 3]; 3], pub fp: [[f64; 3]; 3], pub mat: u32 }
-impl Particle { pub fn new(mass: f64, pos: Vec3, vel: Vec3) -> Self { Self { mass, pos, vel, f: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], fp: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], mat: 0 } }
-    pub fn with_mat(mut self, mat: u32) -> Self { self.mat = mat; self } }
+pub struct Particle { pub mass: f64, pub pos: Vec3, pub vel: Vec3, pub f: [[f64; 3]; 3], pub fp: [[f64; 3]; 3], pub pbar: f64, pub mat: u32, pub liq: f64 }
+impl Particle { pub fn new(mass: f64, pos: Vec3, vel: Vec3) -> Self { Self { mass, pos, vel, f: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], fp: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], pbar: 0.0, mat: 0, liq: 1.0 } }
+    pub fn with_mat(mut self, mat: u32) -> Self { self.mat = mat; self }
+    pub fn with_liq(mut self, liq: f64) -> Self { self.liq = liq; self } }
 
 fn w3(g: f64) -> (i32, [f64; 3]) {
     // Linear tent at fractional g; signed base (negative coordinates correct).
