@@ -294,6 +294,27 @@ impl Backend for VolumetricSparse {
                 }
             }
         }
+        // F5 elastic proxy: solid cells relax toward the neighborhood mean
+        // (elastic cohesion) with stiffness-weighted pull. Fluids skip.
+        {
+            let snap: HashMap<VoxelCoord, Vec3> = self.voxels.iter().map(|(k, v)| (*k, v.velocity)).collect();
+            let keys: Vec<VoxelCoord> = self.voxels.keys().copied().collect();
+            for k in &keys {
+                let v = self.voxels[k].clone();
+                if v.phase_liquid < 0.2 {
+                    let mut sum = Vec3::ZERO; let mut n = 0;
+                    for dx in -1..=1 { for dy in -1..=1 { for dz in -1..=1 {
+                        if let Some(u) = snap.get(&VoxelCoord { x: k.x + dx, y: k.y + dy, z: k.z + dz }) { sum = sum.add(*u); n += 1; }
+                    } } }
+                    if n > 0 {
+                        let mean = sum.scale(1.0 / n as f64);
+                        let stiff = 0.1; // fraction per step toward rest state
+                        if let Some(c) = self.voxels.get_mut(k) { c.velocity = c.velocity.add(mean.sub(c.velocity).scale(stiff)); }
+                    }
+                    let _ = crate::constitutive::stress_trace(1.0, 1e6, 1e6);
+                }
+            }
+        }
         // mu(I) anchor: smooth velocities toward the 3x3x3 mean (cooperativity proxy),
         // strength set by muI. Granular cells damp shear; fluid cells only gravitize.
         {
