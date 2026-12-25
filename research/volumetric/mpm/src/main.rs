@@ -172,13 +172,13 @@ fn kirchhoff(p: &Particle) -> (M3, M3) {
             sn = sn.sqrt();
             // Yield: |dev| <= -alpha * tr + beta * cohesion (compression tr < 0 holds shear).
             let alpha = p.p1; // friction-like slope
-            // Cohesion from MICROSTRUCTURE (track B), not a packed slot: linear
-            // placeholder map c = alpha * 0.05 * (1 - porosity). At default
-            // loose-sand porosity 0.6 this equals the old 0.02*alpha floor
-            // exactly (numbers unchanged, ownership moved). The map itself is
-            // uncalibrated: f4 must test the zero-cohesion (porosity -> 1)
-            // limit. Keeps the apex out of the singular cone tip meanwhile.
-            let y = -alpha * tr + alpha * 0.05 * (1.0 - p.poro);
+            // Cohesion from MICROSTRUCTURE (track B): c = alpha*(1-poro)/30.
+            // At reference porosity 0.4 this equals the old 0.02*alpha floor
+            // exactly (numbers unchanged, ownership moved); at poro -> 1 the
+            // cohesion vanishes (zero-cohesion limit built in, f4-adjacent).
+            // The linear map itself is uncalibrated. Keeps the apex out of
+            // the singular cone tip meanwhile.
+            let y = -alpha * tr + alpha * (1.0 - p.poro) / 30.0;
             let mut f_new = p.f;
             if sn > y.max(0.0) && sn > 1e-12 {
                 // Radial return on deviatoric part; volume-preserving plastic slip.
@@ -750,7 +750,9 @@ impl Sim {
 fn fill(parts: &mut Vec<Particle>, cells: usize, lo: V3, hi: V3, model: u8, rho: f64, p0: f64, p1: f64, ppc: usize) {
     let dx = 1.0 / cells as f64;
     let v0 = dx * dx * dx / (ppc * ppc * ppc) as f64;
-    let m = rho * v0;
+    // Track B: rho is intrinsic; bulk mass discounts the pore fraction.
+    let poro = if model == GRANULAR { 0.4 } else { 0.0 };
+    let m = rho * (1.0 - poro) * v0;
     let nx = ((hi[0] - lo[0]) / dx * ppc as f64) as usize;
     let ny = ((hi[1] - lo[1]) / dx * ppc as f64) as usize;
     let nz = ((hi[2] - lo[2]) / dx * ppc as f64) as usize;
@@ -763,9 +765,11 @@ fn fill(parts: &mut Vec<Particle>, cells: usize, lo: V3, hi: V3, model: u8, rho:
             m, v0, model, p0, p1,
             // Track B: phase and microstructure derive from the model KIND here
             // (fixture convenience); the engine never branches on model names,
-            // only on phase/microstructure/constitutive state.
-            phase: if model == LIQUID { LIQUID_PH } else { SOLID_PH },
-            poro: if model == GRANULAR { 0.6 } else { 0.0 },
+            // only on phase/microstructure/constitutive state. rho is the
+            // INTRINSIC (grain) density; bulk density = rho*(1-poro), so a
+            // porous pack carries less mass per volume without changing what
+            // the grains are. Quartz grains: 2650 at poro 0.4 -> bulk 1590.
+            phase: if model == LIQUID { LIQUID_PH } else { SOLID_PH }, poro: poro,
         });
     }}}
 }
@@ -1141,7 +1145,7 @@ fn f4() -> bool {
         // ~8 kPa: stiff grains), friction slope 0.5. No analytic seed (no
         // lithostatic closed form under yield); uniform fill + damped hold.
         let lo = 0.5 / cells as f64;
-        fill(&mut sim.parts, cells, [0.05, lo, 0.05], [0.95, 0.45, 0.95], GRANULAR, 1600.0, 2e5, 0.5, 2);
+        fill(&mut sim.parts, cells, [0.05, lo, 0.05], [0.95, 0.45, 0.95], GRANULAR, 2650.0, 2e5, 0.5, 2); // quartz grains, bulk 1590
         // Damped hold with the body fixed (f2/f3 procedure): the pack seats
         // without seiche, but the cold fill still needs to settle.
         sim.body.dynamic = false;
@@ -1164,6 +1168,49 @@ fn f4() -> bool {
     if !(centers[1] < 0.28 && centers[1] > 0.10 && speeds[1] < 0.05) { ok = false; }
     if !(centers[0] - centers[1] > 0.08) { ok = false; }
     println!("f4 {}", if ok { "PASS" } else { "FAIL" });
+    ok
+}
+/// f5: elastic bounce. A soft ball (fixed-corotated) dropped onto the floor
+/// must squash and rebound; a stiffer ball squashes LESS. Moduli sweep, not
+/// calibration: corotated elasticity has no analytic drop benchmark in this
+/// bench, so the gates are ordering (stiff < soft penetration) plus energy
+/// return (both rebound). The wall projection is inelastic, so rebound
+/// height measures what the CONSTITUTIVE law returns, not the wall.
+fn f5() -> bool {
+    let cells = 24usize;
+    let dx = 1.0 / cells as f64;
+    let mut ok = true;
+    let (mut mins, mut rebs) = ([0.0f64; 2], [0.0f64; 2]);
+    for (ii, e) in [1e5, 1e6].iter().enumerate() {
+        let mut sim = Sim {
+            parts: Vec::new(), grid: Grid::new(cells, dx), dt: 2e-4,
+            g: [0.0, -9.81, 0.0],
+            // Rigid body parked far away: f5 tests grid walls + the elastic
+            // law only (ghost/exclude/traction all no-op out of range).
+            body: Body { x: [0.5, 2.0, 0.5], v: [0.0; 3], m: 1.0, r: 0.01, dynamic: false },
+            wall_acc: [0.0; 3], grav_acc: [0.0; 3], extra_acc: [0.0; 3], body_acc: [0.0; 3],
+        };
+        // Soft ball r=0.08 at (0.5, 0.35, 0.5): carve a filled box to a sphere.
+        fill(&mut sim.parts, cells, [0.42, 0.27, 0.42], [0.58, 0.43, 0.58], ELASTIC, 1000.0, *e, 0.3, 2);
+        let c0 = [0.5, 0.35, 0.5];
+        sim.parts.retain(|p| { let d = sub(p.x, c0); dot(d, d).sqrt() <= 0.08 });
+        println!("  f5 E={e:.0e}: {} particles", sim.parts.len());
+        let (mut minc, mut rebc) = (10.0f64, 0.0f64);
+        for s in 0..8000 {
+            sim.step();
+            let c = sim.parts.iter().map(|p| p.x[1]).sum::<f64>() / sim.parts.len() as f64;
+            if c < minc { minc = c; }
+            // Rebound window: after the fall (impact ~step 1100), track max.
+            if s > 2000 && c > rebc { rebc = c; }
+        }
+        println!("  f5 E={e:.0e}: min center {minc:.3}, rebound max {rebc:.3}");
+        mins[ii] = minc; rebs[ii] = rebc;
+    }
+    // Gates: stiffer squashes less (ordering); both rebound (energy return
+    // through the constitutive law, despite the inelastic wall).
+    if !(mins[1] > mins[0]) { ok = false; }
+    if !(rebs[0] > mins[0] + 0.03 && rebs[1] > mins[1] + 0.03) { ok = false; }
+    println!("f5 {}", if ok { "PASS" } else { "FAIL" });
     ok
 }
 /// Single interior particle, no gravity: everything must stay put to machine
@@ -1204,6 +1251,7 @@ fn main() {
     if which == "all" || which == "f2" { ok &= f2(); }
     if which == "all" || which == "f3" { ok &= f3(); }
     if which == "all" || which == "f4" { ok &= f4(); }
+    if which == "all" || which == "f5" { ok &= f5(); }
     if !ok { std::process::exit(1); }
 }
 

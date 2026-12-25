@@ -130,3 +130,6 @@ Moved to `docs/archive/2026-12-23-before-matter-engine/`, which is kept locally 
 | [23 A body in matter](current/23-a-body-in-matter.md) | Floating, diving, mud, slopes: what the engine does now; how sand can bury; which form for what |
 | [13 One height for a thing](current/13-canonical-contact-gauge.md) | Why height and sag drift apart; a planned cure, since tried and rejected |
 | [10 Contact state](current/10-contact-state.md) | Unified P1b+P3 program: facts, hypotheses, experiment matrix, acceptance |
+| [21 Watch3D findings](current/21-watch3d-findings.md) | Outside review adjudicated claim by claim against the code; fix list |
+| [27 Watch3D torture lab](current/27-watch3d-torture-lab.md) | 91-experiment catalog, capability gates, 29 running loops, results |
+| [28 Matter revamp plan](current/28-matter-revamp-plan.md) | Audit → phased rebuild plan with 2024–25 research, gates, owners |
