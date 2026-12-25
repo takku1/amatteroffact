@@ -20,6 +20,7 @@
 pub mod foundation;
 pub mod materials;
 pub mod rules;
+pub mod mpm;
 pub mod backends;
 pub mod world;
 pub mod storage;
