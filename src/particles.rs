@@ -36,3 +36,14 @@ pub fn p2g(particles: &[Particle], cell: f64) -> HashMap<(i32, i32, i32), Vec3> 
 pub fn total_momentum(grid: &HashMap<(i32, i32, i32), Vec3>) -> Vec3 {
     grid.values().copied().reduce(|a, b| a.add(b)).unwrap_or(Vec3::ZERO)
 }
+
+/// F evolution: F += dt * grad(v) · F (first-order, explicit).
+pub fn evolve_f(f: [[f64; 3]; 3], grad: [[f64; 3]; 3], dt: f64) -> [[f64; 3]; 3] {
+    let mut out = [[0.0; 3]; 3];
+    for i in 0..3 { for j in 0..3 {
+        let mut gf = 0.0;
+        for k in 0..3 { gf += grad[i][k] * f[k][j]; }
+        out[i][j] = f[i][j] + dt * gf;
+    } }
+    out
+}
