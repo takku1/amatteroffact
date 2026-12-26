@@ -325,10 +325,16 @@ Following the external audit's priority list, in order:
   does not transfer, but its analytic targets (dam-break
   front, repose band, seepage curve, freeze timing) are the
   inheritance and are future matterbaby gates.
-- **P7 lab videos**: regeneration pipeline verified present
-  (Python 3.12 + lab_lib, Blender 5.3, ffmpeg at C:\tools);
-  re-render of all seven cases from the post-fix datasets was
-  launched and is recorded when complete.
+- **P7 lab videos**: all seven cases re-recorded with the
+  current solver and re-rendered (commit f18d7f0; manifest
+  solver exit_code 0, every case checks=true). The committed
+  manifest's input hashes had gone stale against the
+  regenerated data, so the renderer refused the old root by
+  design; the run was re-recorded into a fresh root per the
+  pipeline's own rule. The dynamic videos grew 2-4x in size
+  over the pre-fix versions - the old ones showed truncated
+  runs. Suite verified after this pass: 172 passed /
+  0 failed (--all-targets, PC-executed).
 
 Remaining open after this pass: F2 (mu(I)/NGF still has no
 production implementation — Drucker-Prager covers the yield
