@@ -1661,3 +1661,79 @@ mod f6_energy_gate {
         );
     }
 }
+
+#[cfg(test)]
+mod f5_elastic_gate {
+    use super::*;
+    use crate::particles::Particle;
+
+    /// F5 gate (replaces the retired integration-level test of the
+    /// same name in tests/constitutive_gates.rs, which asserted only
+    /// that F stayed finite and mass was held — it certified
+    /// nothing). This is a displacement-controlled uniaxial
+    /// compression test: a sand lattice (13^3, the one Earth
+    /// material with elastic moduli) is driven by a re-imposed
+    /// converging velocity field v_x = -(x - x_c), then by the
+    /// reversed field. Measured on the current code: F00 = 0.9022
+    /// under load (kinematic analytic (1 - dt)^12 = 0.9045),
+    /// elastic energy 2.35 MJ stored, then F00 = 0.9975 and 97% of
+    /// the energy recovered on release. The free-space version of
+    /// this experiment is useless — the block bounces elastically
+    /// and the signal is ~1e-4 strain — which is why the drive is
+    /// re-imposed every step, as in a materials-lab load frame.
+    #[test]
+    fn f5_elastic_compression_and_rebound() {
+        let mut v = VolumetricSparse::new(1.0);
+        v.set_gravity(Vec3::ZERO);
+        let mut ps = vec![];
+        for i in 0..13 {
+            for j in 0..13 {
+                for k in 0..13 {
+                    let pos = Vec3::new(
+                        0.83 + 0.3 * i as f64,
+                        0.83 + 0.3 * j as f64,
+                        0.83 + 0.3 * k as f64,
+                    );
+                    let p = Particle::new(43.2, pos, Vec3::ZERO)
+                        .with_mat(v.materials(), 1)
+                        .unwrap();
+                    ps.push(p);
+                }
+            }
+        }
+        v.particles = ps;
+        let center = 6 * 169 + 6 * 13 + 6;
+        for _ in 0..12 {
+            for p in &mut v.particles {
+                p.vel = Vec3::new(-1.0 * (p.pos.x - 2.63), 0.0, 0.0);
+            }
+            v.step_mpm(1.0 / 120.0);
+        }
+        let f00_loaded = v.particles[center].f[0][0];
+        let e_loaded = v.matter_totals().elastic_j;
+        assert!(
+            (0.88..=0.93).contains(&f00_loaded),
+            "compression: F00 {f00_loaded:.4} vs kinematic analytic 0.9045"
+        );
+        assert!(
+            e_loaded > 1.0e6,
+            "stored elastic energy under load must be large: {e_loaded:.1} J"
+        );
+        for _ in 0..12 {
+            for p in &mut v.particles {
+                p.vel = Vec3::new(1.0 * (p.pos.x - 2.63), 0.0, 0.0);
+            }
+            v.step_mpm(1.0 / 120.0);
+        }
+        let f00_free = v.particles[center].f[0][0];
+        let e_free = v.matter_totals().elastic_j;
+        assert!(
+            (0.99..=1.01).contains(&f00_free),
+            "rebound: F00 {f00_free:.4} must return to ~1"
+        );
+        assert!(
+            e_free < 0.10 * e_loaded,
+            "rebound: elastic energy {e_free:.1} J must fall below 10% of loaded {e_loaded:.1} J"
+        );
+    }
+}

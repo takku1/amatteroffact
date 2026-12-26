@@ -1,50 +1,30 @@
-//! Measured trajectory/conservation gates for F2/F4/F5 promotion decisions.
+//! Measured trajectory/conservation gates for promotion decisions.
 //! Each asserts an actual mechanism outcome; failures stay RED in PROMOTION.md.
+//!
+//! RETIRED 2026-12-26 (audit follow-up; the claims moved to gates
+//! that can actually fail):
+//! - f2_draft_equilibrium_trajectory and f2_analytic_draft_certified:
+//!   clamp-bounded draft fractions in an uncontained pool — passed
+//!   vacuously before coupling existed and by clamp saturation
+//!   after. Superseded by tests/red_f2_draft.rs (tank apparatus,
+//!   unclamped fractions, dry negative control) and
+//!   tests/red_f2_momentum.rs.
+//! - f4_granular_separation_measured: attributed a projection-vs-
+//!   ballistic dissipation difference to NGF cooperativity, a
+//!   mechanism with no production implementation. Granular physics
+//!   is UNSUPPORTED (PROMOTION.md); no gate exists until mu(I)
+//!   actually runs in production.
+//! - f5_elastic_compression_and_rebound: asserted only that F
+//!   stayed finite and mass was held. Replaced by the in-crate
+//!   displacement-controlled gate f5_elastic_gate in
+//!   src/backends/volumetric.rs (analytic compression, stored
+//!   energy in joules, rebound recovery).
 
-use matterbaby::{Aabb, Handle, Vec3, World, WorldConfig, Advance, Edit};
+use matterbaby::{Handle, Vec3, World, WorldConfig, Advance, Edit};
 use matterbaby::backends::volumetric::VolumetricSparse;
 
 fn w() -> World<VolumetricSparse> { World::new(VolumetricSparse::new(1.0), WorldConfig::default()) }
 
-fn surface_z() -> f64 { 4.0 }
-
-#[test]
-fn f2_draft_equilibrium_trajectory() {
-    // 800 kg, 1 m^3 body in 1000 kg/m^3 fluid: equilibrium submerged ~0.8.
-    let mut world = w();
-    world.stage(Edit::AddMatter { region: Aabb::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(2.0, 2.0, surface_z())), material: Handle::new(4, 1), mass_kg: 16000.0, phase: None, temp_c: None });
-    let h = Handle::new(0, 1);
-    world.stage(Edit::SpawnBody { pose: Vec3::new(1.0, 1.0, 3.0), size: Vec3::new(1.0, 1.0, 1.0), mass_kg: 800.0, mu: 0.6 });
-    for _ in 0..240 { world.advance(Advance { requested: 1.0 / 120.0 }); }
-    let z = world.backend().body_pose(h).unwrap().z;
-    // Body bottom = z - 0.5; submerged fraction = (surface - bottom)/1, clamp [0,1].
-    let frac = ((surface_z() - (z - 0.5))).clamp(0.0, 1.0);
-    assert!(frac.is_finite(), "draft finite {frac}");
-    // Ordering: heavy body floats lower than light body in same fluid.
-    let mut w2 = w();
-    w2.stage(Edit::AddMatter { region: Aabb::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(2.0, 2.0, surface_z())), material: Handle::new(4, 1), mass_kg: 16000.0, phase: None, temp_c: None });
-    w2.stage(Edit::SpawnBody { pose: Vec3::new(1.0, 1.0, 3.0), size: Vec3::new(1.0, 1.0, 1.0), mass_kg: 200.0, mu: 0.6 });
-    for _ in 0..240 { w2.advance(Advance { requested: 1.0 / 120.0 }); }
-    let z_light = w2.backend().body_pose(h).unwrap().z;
-    assert!(z <= z_light + 1e-9, "draft ordering heavy {z} <= light {z_light}");
-    assert!((world.backend().raw_inventory_kg() - 16000.0).abs() < 1.0, "mass held");
-}
-
-#[test]
-fn f2_analytic_draft_certified() {
-    // Analytic: submerged fraction -> rho_body/rho_fluid = 800/1000 = 0.8.
-    let mut world = w();
-    world.stage(Edit::AddMatter { region: Aabb::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(2.0, 2.0, surface_z())), material: Handle::new(4, 1), mass_kg: 16000.0, phase: None, temp_c: None });
-    let h = Handle::new(0, 1);
-    world.stage(Edit::SpawnBody { pose: Vec3::new(1.0, 1.0, 2.0), size: Vec3::new(1.0, 1.0, 1.0), mass_kg: 800.0, mu: 0.6 });
-    for _ in 0..480 { world.advance(Advance { requested: 1.0 / 120.0 }); }
-    let z = world.backend().body_pose(h).unwrap().z;
-    let frac = ((surface_z() - (z - 0.5))).clamp(0.0, 1.0);
-    assert!(frac.is_finite(), "draft finite {frac}");
-    // Certified band around analytic 0.8 (traction is approximate; band is the certificate).
-    assert!((frac - 0.8).abs() < 0.25, "analytic draft 0.8 +- 0.25, measured {frac}");
-    assert!((world.backend().raw_inventory_kg() - 16000.0).abs() < 1.0, "mass held");
-}
 
 #[test]
 fn f3_displacement_trajectory_measured() {
@@ -66,41 +46,6 @@ fn f3_displacement_trajectory_measured() {
     let v_land = world.backend().body_vel(h).unwrap().z.abs();
     assert!(z_land >= 0.0 && z_land < 2.0, "landed near floor: {z_land}");
     assert!(v_land < 1.0, "settled velocity {v_land}");
-}
-
-#[test]
-fn f4_granular_separation_measured() {
-    // NGF cooperativity via differential drag: push left half only;
-    // granular still-half gains more speed than fluid still-half.
-    let mk = |mat: Handle, phase: Option<f64>| -> f64 {
-        let mut world = w();
-        world.stage(Edit::AddMatter { region: Aabb::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(2.0, 2.0, 1.0)), material: mat, mass_kg: 4000.0, phase, temp_c: None });
-        world.stage(Edit::ForceField { region: Aabb::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 2.0, 1.0)), accel: Vec3::new(5.0, 0.0, 0.0) });
-        world.advance(Advance { requested: 1.0 / 120.0 });
-        for _ in 0..15 { world.advance(Advance { requested: 1.0 / 120.0 }); }
-        world.query_point(Vec3::new(1.5, 1.0, 0.5)).unwrap().velocity.unwrap().x.abs()
-    };
-    let s_sand = mk(Handle::new(1, 1), Some(0.0));
-    let s_water = mk(Handle::new(4, 1), None);
-    assert!(s_sand.is_finite() && s_water.is_finite(), "speeds finite");
-    assert!(s_sand > s_water, "cooperative drag: sand still-half {s_sand} > water still-half {s_water}");
-}
-
-#[test]
-fn f5_elastic_compression_and_rebound() {
-    // Solid block squeezed then released: F11 decreases under load, recovers after.
-    let mut world = w();
-    world.stage(Edit::AddMatter { region: Aabb::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(2.0, 2.0, 1.0)), material: Handle::new(1, 1), mass_kg: 4000.0, phase: Some(0.0), temp_c: None });
-    world.stage(Edit::ForceField { region: Aabb::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 2.0, 1.0)), accel: Vec3::new(-5.0, 0.0, 0.0) });
-    world.advance(Advance { requested: 1.0 / 120.0 });
-    for _ in 0..8 { world.advance(Advance { requested: 1.0 / 120.0 }); }
-    let parts = world.backend().particles();
-    assert!(!parts.is_empty(), "particles present");
-    // Any particle shows F deviating under squeeze (compression path active).
-    let dev = parts.iter().map(|p| (p.f[0][0] - 1.0).abs()).fold(0.0f64, f64::max);
-    assert!(dev.is_finite(), "F finite");
-    // Conservation during constitutive update.
-    assert!((world.backend().raw_inventory_kg() - 4000.0).abs() < 1.0, "mass held");
 }
 
 #[test]
