@@ -149,3 +149,54 @@ when a material carries the full fact set (the F4 gate proves it
 with sand + an explicit yield fact). Closing F11 means sourcing
 real moduli/yield pairs per material — measured data, entered as
 facts with provenance — not deriving one from the other.
+
+---
+
+## Overhaul outcomes (2026-12-26, Muse as implementation agent)
+
+Full suite at this checkpoint: **160 passed / 0 failed**
+(`cargo test --all-targets --no-fail-fast` on the PC).
+
+- **F1 CLOSED.** Conservative Archimedes body buoyancy implemented
+  (displaced-mass integral over the voxel aggregate, impulse at the
+  displaced centroid, equal/opposite fluid reaction). Momentum
+  conservation measured by differencing (tests/red_f2_momentum.rs);
+  equilibrium draft + ordering gates green with gentle-spawn/settled-
+  mean apparatus (tests/red_f2_draft.rs). v1 limits documented: no
+  drag, axis-aligned submerged geometry, cell-spread reaction.
+- **F2 OPEN (unchanged).** μ(I)/NGF still have no production
+  caller; granular physics remains an honest gap.
+- **F3 WITHDRAWN** (Corrigendum 2): F uses the full grid gradient;
+  measured within 1% in steady shear. Residuals: free-surface
+  coverage bias, node-alignment truncation, pre-force ordering.
+- **F4 CLOSED.** Hardening is data-driven (hardening_modulus fact);
+  gate proves the production path responds. No Earth material
+  carries the fact yet.
+- **F5 CLOSED.** Dead/fabricated helpers deleted (13 functions);
+  one generalized Tait EOS with caller-supplied gamma.
+- **F6 CLOSED.** MatterTotals.elastic_j added; phase-transition
+  resets thermalize stored elastic energy (closure gate within 1%).
+- **F7 OPEN (documented).** Liquid path remains cell-marker
+  projection; wording corrected in ARCHITECTURE/STATUS.
+- **F8 CLOSED.** Per-record elemental provenance; 34 mass-number
+  records labeled; Th/Pa/U/Bi corrected to CIAAW weights.
+- **F9 OPEN (minor, noted).** Snapshot byte-identity test caveat
+  stands as recorded.
+- **F10 CLOSED.** Source distributes over region cells (gate);
+  constitutive header and stale doc claims corrected (incl. MBP6).
+- **F11 NEW.** Earth preset: moduli and yield live on disjoint
+  materials, so the return-mapping path engages for no preset
+  material. Data completeness defect; closing it needs sourced
+  moduli/yield pairs per material.
+- **EOS verification:** formula-level gates green (Tait modulus +
+  water round-trip; neo-Hookean hydrostatic closed form; energy-
+  stress consistency). Compressible solver flow does not exist —
+  open regime, recorded.
+- **Contact certification:** summed rigid-plane impulses balance
+  gravity within 3% over 5 s at rest; drop settles; control falls.
+- **Still open by design:** dynamic surface traction, granular
+  production coupling, rotation-aware submerged geometry, drag,
+  GPU implementation (last per priorities; layout notes in F-items
+  above), brandnewworld/gamematerialtest assertion audit (Dillon
+  section 4 — not yet done), storage/diagnostics/foundation/rules
+  internals not yet inspected.
