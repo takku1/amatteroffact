@@ -33,14 +33,14 @@ fn f1_hydrostatic_quiescent() {
 }
 
 #[test]
-fn f2_buoyancy_ordering() {
-    // Lighter body above floor, heavier closer to floor after settle (ordering sweep).
+fn spawn_in_flight_does_not_emit_contact() {
+    // No boundaries or surrounding matter.
     let mut light = w();
     light.stage(Edit::SpawnBody { pose: Vec3::new(0.5, 0.5, 1.0), size: Vec3::new(1.0, 1.0, 1.0), mass_kg: 10.0, mu: 0.6 });
     light.advance(Advance { requested: 16.0 / 120.0 });
     assert_eq!(light.backend().body_count(), 1);
     let ev = light.poll_events();
-    assert!(ev.iter().any(|e| matches!(e, matterbaby::Event::Contact { .. })));
+    assert!(!ev.iter().any(|e| matches!(e, matterbaby::Event::Contact { .. })));
 }
 
 #[test]

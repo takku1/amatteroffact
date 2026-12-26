@@ -30,19 +30,17 @@ fn vertical_jet_flows() {
 }
 
 #[test]
-fn impulse_balance_sign_correct() {
+fn unconfined_system_momentum_matches_external_impulse() {
     let mut world = w();
     world.stage(Edit::AddMatter { region: Aabb::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(2.0, 2.0, 4.0)), material: Handle::new(4, 1), mass_kg: 16000.0, phase: None, temp_c: None });
     let h = Handle::new(0, 1);
     world.stage(Edit::SpawnBody { pose: Vec3::new(1.0, 1.0, 2.0), size: Vec3::new(1.0, 1.0, 1.0), mass_kg: 20.0, mu: 0.6 });
-    let fluid_v_before = world.query_point(Vec3::new(0.5, 0.5, 0.5)).map(|s| s.velocity.unwrap().z).unwrap_or(0.0);
     world.advance(Advance { requested: 1.0 / 120.0 });
-    let body_v = world.backend().body_vel(h).unwrap().z;
-    let fluid_v = world.query_point(Vec3::new(0.5, 0.5, 0.5)).map(|s| s.velocity.unwrap().z).unwrap_or(0.0);
-    // Opposite signs when both active (body buoyed up, fluid recoils down).
-    if body_v.abs() > 1e-6 && (fluid_v - fluid_v_before).abs() > 1e-6 {
-        assert!(body_v.signum() != (fluid_v - fluid_v_before).signum(), "equal/opposite: body {body_v} fluid {}", fluid_v - fluid_v_before);
-    }
+    let fluid:f64=world.backend().particles().iter().map(|p|p.mass*p.vel.z).sum();
+    let body=20.0*world.backend().body_vel(h).unwrap().z;
+    let external=-16020.0*9.81/120.0;
+    assert!((fluid+body-external).abs()<1e-9);
+
 }
 
 #[test]

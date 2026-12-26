@@ -50,6 +50,7 @@ fn f2_analytic_draft_certified() {
 fn f3_displacement_trajectory_measured() {
     // Drop from 10 m: airborne z(t) = z0 - 0.5 g t^2, then lands (contact).
     let mut world = w();
+    world.backend_mut().set_rigid_plane(Vec3::ZERO,Vec3::new(0.0,0.0,1.0)).unwrap();
     let h = Handle::new(0, 1);
     let z0 = 10.0;
     world.stage(Edit::SpawnBody { pose: Vec3::new(0.5, 0.5, z0), size: Vec3::new(1.0, 1.0, 1.0), mass_kg: 10.0, mu: 0.6 });

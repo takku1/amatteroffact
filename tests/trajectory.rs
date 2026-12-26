@@ -8,6 +8,7 @@ fn world() -> World<VolumetricSparse> { World::new(VolumetricSparse::new(1.0), W
 #[test]
 fn body_falls_then_lands() {
     let mut w = world();
+    w.backend_mut().set_rigid_plane(Vec3::ZERO,Vec3::new(0.0,0.0,1.0)).unwrap();
     let h = Handle::new(0, 1);
     w.stage(Edit::SpawnBody { pose: Vec3::new(0.5, 0.5, 3.0), size: Vec3::new(1.0, 1.0, 1.0), mass_kg: 50.0, mu: 0.6 });
     w.advance(Advance { requested: 1.0 / 120.0 });

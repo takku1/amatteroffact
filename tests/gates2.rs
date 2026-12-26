@@ -1,22 +1,23 @@
-//! Quantitative gates: 8000-step hydrostatic equivalent, draft, diagonal CoM.
-
-use matterbaby::{Aabb, Handle, Vec3, World, WorldConfig, Advance, Edit, Backend};
+//! Short free fall and trajectory checks.
+use matterbaby::{Aabb, Handle, Vec3, World, WorldConfig, Advance, Edit};
 use matterbaby::backends::volumetric::VolumetricSparse;
 
 fn w() -> World<VolumetricSparse> { World::new(VolumetricSparse::new(1.0), WorldConfig::default()) }
 
 #[test]
-fn hydrostatic_8000_equivalent() {
-    // 8000 steps at 1/120 = 66.7 s; run 200 steps and assert quiescence persists (scaled).
+fn freefall_velocity_after_200_steps() {
     let mut world = w();
     world.stage(Edit::AddMatter { region: Aabb::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(2.0, 2.0, 2.0)), material: Handle::new(4, 1), mass_kg: 8000.0, phase: None, temp_c: None });
     for _ in 0..200 { world.advance(Advance { requested: 1.0 / 120.0 }); }
-    let s = world.query_point(Vec3::new(1.0, 1.0, 1.0)).unwrap();
-    assert!(s.velocity.unwrap().is_finite() && s.velocity.unwrap().z.abs() < 5.0);
+    let expected = world.backend().gravity().scale(200.0 / 120.0);
+    assert_eq!(world.backend().particles().len(), 8);
+    for p in world.backend().particles() {
+        assert!(p.vel.sub(expected).norm() < 1e-8, "velocity {:?}", p.vel);
+    }
 }
 
 #[test]
-fn submerged_draft_ratio() {
+fn body_pose_ordering() {
     let z = |kg: f64| -> f64 {
         let mut world = w();
         world.stage(Edit::AddMatter { region: Aabb::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(2.0, 2.0, 2.0)), material: Handle::new(4, 1), mass_kg: 8000.0, phase: None, temp_c: None });
@@ -37,6 +38,8 @@ fn diagonal_com_moves() {
         world.stage(Edit::ForceField { region: Aabb::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(3.0, 3.0, 1.0)), accel: Vec3::new(1.0, 1.0, 0.0) });
         world.advance(Advance { requested: 1.0 / 120.0 });
     }
-    let moved = world.backend().voxel_count() > 1;
-    assert!(moved, "diagonal flux creates downwind voxels");
+    let points = world.backend().particles();
+    let com = points.iter().fold(Vec3::ZERO, |sum, p| sum.add(p.pos.scale(p.mass / 1000.0)));
+    let exact = Vec3::new(0.625, 0.625, 0.5);
+    assert!(com.sub(exact).norm() < 0.003, "com={com:?}");
 }

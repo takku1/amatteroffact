@@ -75,3 +75,16 @@ impl Diagnostics {
         if x.is_finite() { Ok(()) } else { Err(crate::foundation::Error::NonFinite(label.into())) }
     }
 }
+
+/// Point quadrature about the world origin. Excludes rigid bodies, sub-point
+/// spin and elastic energy. Material handles identify inventories, not elements.
+#[derive(Debug, Clone)]
+pub struct MatterTotals {
+    pub mass_kg: f64,
+    pub material_kg: std::collections::HashMap<crate::foundation::Handle,f64>,
+    pub momentum: crate::foundation::Vec3,
+    pub angular_momentum: crate::foundation::Vec3,
+    pub kinetic_j: f64,
+    pub gravitational_j: f64,
+    pub sensible_j: f64,
+}

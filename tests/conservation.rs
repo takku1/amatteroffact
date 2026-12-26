@@ -14,6 +14,13 @@ fn multi_material_inventory_preserved() {
     world.advance(Advance { requested: 1.0 / 120.0 });
     assert!((world.backend().raw_inventory_kg() - 2000.0).abs() < 1.0);
     world.advance(Advance { requested: 4.0 / 120.0 });
+    for material in [a, b] {
+        let kg: f64 = world.backend().particles().iter()
+            .flat_map(|p| &p.stock)
+            .filter(|(id, _)| *id == material)
+            .map(|(_, mass)| *mass).sum();
+        assert!((kg - 1000.0).abs() < 1e-9, "{material:?} {kg} kg");
+    }
     assert!((world.backend().raw_inventory_kg() - 2000.0).abs() < 1.0, "merges must not eat a species");
 }
 
@@ -58,9 +65,9 @@ fn malformed_snapshot_errors_not_panics() {
 #[test]
 fn torque_integrates() {
     let mut w = world();
+    w.backend_mut().set_rigid_plane(Vec3::ZERO,Vec3::new(0.0,0.0,1.0)).unwrap();
     let h = Handle::new(0, 1);
-    w.stage(Edit::AddMatter { region: Aabb::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(2.0, 2.0, 1.0)), material: Handle::new(1, 1), mass_kg: 4000.0, phase: None, temp_c: None });
-    w.stage(Edit::SpawnBody { pose: Vec3::new(0.5, 0.5, 0.01), size: Vec3::new(1.0, 1.0, 1.0), mass_kg: 20.0, mu: 0.05 });
+    w.stage(Edit::SpawnBody { pose: Vec3::new(0.5, 0.5, 0.5), size: Vec3::new(1.0, 1.0, 1.0), mass_kg: 20.0, mu: 0.05 });
     w.advance(Advance { requested: 1.0 / 120.0 });
     w.stage(Edit::SetBodyPush { body: h, force: Vec3::new(3000.0, 0.0, 0.0) });
     w.advance(Advance { requested: 1.0 / 120.0 });

@@ -5,8 +5,9 @@ use crate::foundation::Vec3;
 use std::collections::HashMap;
 
 #[derive(Debug, Clone)]
-pub struct Particle { pub mass: f64, pub pos: Vec3, pub vel: Vec3, pub f: [[f64; 3]; 3], pub fp: [[f64; 3]; 3], pub pbar: f64, pub mat: u32, pub liq: f64 }
-impl Particle { pub fn new(mass: f64, pos: Vec3, vel: Vec3) -> Self { Self { mass, pos, vel, f: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], fp: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], pbar: 0.0, mat: 0, liq: 1.0 } }
+pub struct Particle { pub mass: f64, pub pos: Vec3, pub vel: Vec3, pub f: [[f64; 3]; 3], pub fp: [[f64; 3]; 3], pub pbar: f64, pub mat: u32, pub liq: f64,
+    pub stock: Vec<(crate::foundation::Handle, f64)>, pub temp_c: f64, pub porc: f64 }
+impl Particle { pub fn new(mass: f64, pos: Vec3, vel: Vec3) -> Self { Self { mass, pos, vel, f: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], fp: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], pbar: 0.0, mat: 0, liq: 1.0, stock: vec![], temp_c: 20.0, porc: 0.0 } }
     pub fn with_mat(mut self, mat: u32) -> Self { self.mat = mat; self }
     pub fn with_liq(mut self, liq: f64) -> Self { self.liq = liq; self } }
 
@@ -76,10 +77,10 @@ pub fn g2p_vel(pos: Vec3, grid_mom: &HashMap<(i32, i32, i32), Vec3>, masses: &Ha
         let key = (bx + i as i32, by + j as i32, bz + k as i32);
         let w = wx[i] * wy[j] * wz[k]; if w == 0.0 { continue; }
         if let (Some(mom), Some(m)) = (grid_mom.get(&key), masses.get(&key)) {
-            if *m > 1e-12 { let vel = mom.scale(1.0 / m); sum = sum.add(vel.scale(w)); wsum += w; }
+            if *m > 0.0 { let vel = mom.scale(1.0 / m); sum = sum.add(vel.scale(w)); wsum += w; }
         }
     } } }
-    if wsum > 1e-12 { sum.scale(1.0 / wsum) } else { Vec3::ZERO }
+    if wsum > 0.0 { sum.scale(1.0 / wsum) } else { Vec3::ZERO }
 }
 
 /// F evolution: F += dt * grad(v) · F (first-order, explicit).

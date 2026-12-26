@@ -30,6 +30,8 @@ pub trait Backend: Sized {
     fn region_query(&self, r: Aabb) -> Vec<Sample>;
     fn handle_alive(&self, h: Handle) -> bool;
     fn ledger(&self) -> Ledger;
+    /// Continuum inventory. Historical adapters may only have accounting data.
+    fn inventory_kg(&self) -> f64 { self.ledger().net() }
     fn snapshot_blob(&self) -> Vec<u8>;
     fn restore(&mut self, blob: &[u8]) -> Result<()>;
 }

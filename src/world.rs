@@ -33,9 +33,9 @@ impl Capabilities {
         Self {
             backend_id: "legacy-columns".into(),
             volumetric: Support::Unsupported,
-            hydrostatics: Support::Approximate, // historical baseline failed
-            contact: Support::Approximate,     // known ignored contact faults
-            friction_cone: Support::Approximate,
+            hydrostatics: Support::Unsupported,
+            contact: Support::Unsupported,
+            friction_cone: Support::Unsupported,
             granular_ngf: Support::Unsupported, // sand law lacks length scale
             thermo_enthalpy: Support::Approximate,
             biot_darcy: Support::Unsupported,
@@ -50,9 +50,9 @@ impl Capabilities {
         Self {
             backend_id: "volumetric-sparse".into(),
             volumetric: Support::Supported,
-            hydrostatics: Support::Approximate, // projection validated on bench f1, EOS-fight audit stands
-            contact: Support::Approximate,      // Signorini-Coulomb + traction stack, gold standard pending
-            friction_cone: Support::Approximate,
+            hydrostatics: Support::Unsupported,
+            contact: Support::Unsupported,
+            friction_cone: Support::Unsupported,
             granular_ngf: Support::Unsupported,
             thermo_enthalpy: Support::Unsupported,
             biot_darcy: Support::Unsupported,
@@ -169,9 +169,14 @@ impl<B: Backend> World<B> {
             return TickReport { simulated: 0.0, unprocessed: 0.0, substeps: 0, stable: true, budget_over: false, internal_dt: 0.0 };
         }
         let owned = std::mem::take(&mut self.pending);
+        let mut rates = Vec::new();
         for e in &owned {
             match self.backend.apply_edit(e) {
-                Ok(()) => {}
+                Ok(()) => {
+                    if matches!(e,Edit::Source{..}|Edit::Sink{..}|Edit::Heat{..}|Edit::ForceField{..}) {
+                        rates.push(e);
+                    }
+                }
                 Err(Error::Unsupported(r)) => self.events.push_back(Event::Refused { reason: r }),
                 Err(e) => self.events.push_back(Event::Refused { reason: e.to_string() }),
             }
@@ -183,12 +188,20 @@ impl<B: Backend> World<B> {
         while remaining > 1e-12 && substeps < self.config.max_substeps {
             let dt = remaining.min(self.config.dt_max);
             // Stability estimate: velocity from backend; caller-visible via report.
+            // A rate applies over the simulated portion of this host advance.
+            if substeps>0 {
+                for e in &rates {
+                    if let Err(err)=self.backend.apply_edit(e) {
+                        self.events.push_back(Event::Refused{reason:err.to_string()});
+                    }
+                }
+            }
             match self.backend.step(dt) {
                 Ok(stable) => {
                     remaining -= dt;
                     substeps += 1;
                     self.time += dt;
-                    self.stepped += 1;
+                    self.stepped = self.stepped.saturating_add(1);
                     if !stable {
                         self.events.push_back(Event::Step { simulated: total - remaining, substeps, wall_ms: 0.0 });
                         self.unprocessed = remaining;
@@ -221,17 +234,44 @@ impl<B: Backend> World<B> {
     pub fn query_region(&self, r: Aabb) -> Vec<Sample> { self.backend.region_query(r) }
 
     pub fn time(&self) -> f64 { self.time }
-    /// World save: full backend state + world clock + unprocessed remainder.
-    pub fn save(&self) -> crate::storage::Snapshot {
-        crate::storage::Snapshot::new(&self.backend().kind().id(), if matches!(self.backend().kind(), crate::backends::BackendKind::LegacyColumns) { "legacy-columns" } else { "sparse-voxel-mpm" }, &self.config.precision, self.config.backend_id.as_str(), self.time, self.backend().snapshot_blob(), self.backend().ledger().added_kg)
+    fn formulation(&self) -> &'static str {
+        match self.backend.kind() {
+            crate::backends::BackendKind::LegacyColumns => "legacy-columns",
+            crate::backends::BackendKind::VolumetricSparse => "material-point-mpm",
+        }
     }
-    /// Restore full state; backend validates, world clock resumes exactly.
-    pub fn restore(&mut self, snap: &crate::storage::Snapshot) -> crate::foundation::Result<()> {
-        snap.validate_for(self.backend().kind().id())?;
-        self.backend_mut().restore(&snap.blob)?;
+
+    /// Events are observations of past steps and are not replayed.
+    pub fn save(&self) -> crate::storage::Snapshot {
+        let mut snap = crate::storage::Snapshot::new(
+            self.backend.kind().id(), self.formulation(), &self.config.precision,
+            &crate::materials::earth_db().version, self.time,
+            self.backend.snapshot_blob(), self.backend.inventory_kg(),
+        );
+        snap.world = Some(crate::storage::Resume {
+            config: self.config.clone(),
+            unprocessed: self.unprocessed,
+            stepped: self.stepped,
+            pending: self.pending.clone(),
+        });
+        snap
+    }
+
+    pub fn restore(&mut self, snap: &crate::storage::Snapshot) -> Result<()> {
+        snap.validate_for(self.backend.kind().id())?;
+        let state = snap.world.as_ref().ok_or_else(|| Error::Snapshot("missing world state".into()))?;
+        if snap.header.formulation != self.formulation()
+            || snap.header.material_db_version != crate::materials::earth_db().version
+            || state.config.precision != snap.header.precision {
+            return Err(Error::Snapshot("incompatible formulation, materials or precision".into()));
+        }
+        self.backend.restore(&snap.blob)?;
         self.time = snap.header.sim_time;
-        self.unprocessed = 0.0;
-        self.pending.clear();
+        self.unprocessed = state.unprocessed;
+        self.stepped = state.stepped;
+        self.config = state.config.clone();
+        self.pending = state.pending.clone();
+        self.events.clear();
         Ok(())
     }
     pub fn backend(&self) -> &B { &self.backend }

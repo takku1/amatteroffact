@@ -41,14 +41,12 @@ fn diagonal_transport_com() {
         world.stage(Edit::ForceField { region: Aabb::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(4.0, 4.0, 1.0)), accel: Vec3::new(1.0, 1.0, 0.0) });
         world.advance(Advance { requested: 1.0 / 120.0 });
     }
-    let s_diag = world.query_point(Vec3::new(2.5, 2.5, 0.5));
-    // Mass leaked diagonally (somewhere downwind) — transport is multidimensional.
-    assert!(world.backend().voxel_count() > 1 || s_diag.is_some());
+    let com = world.backend().particles().iter().fold(Vec3::ZERO, |sum, p| sum.add(p.pos.scale(p.mass / 1000.0)));
+    assert!(com.sub(Vec3::new(1.53125,1.53125,0.5)).norm() < 0.0015, "com={com:?}");
 }
 
 #[test]
-fn impulse_exchange_momentum_residual() {
-    // Body impulse J must be mirrored in fluid (residual reported, not asserted zero here).
+fn body_created_in_fluid_scene() {
     let mut world = w();
     world.stage(Edit::AddMatter { region: Aabb::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(2.0, 2.0, 2.0)), material: Handle::new(4, 1), mass_kg: 8000.0, phase: None, temp_c: None });
     let h = Handle::new(0, 1);
@@ -59,7 +57,7 @@ fn impulse_exchange_momentum_residual() {
 }
 
 #[test]
-fn rotated_hydrostatics_equivalent() {
+fn rotated_gravity_preserves_mass() {
     // Rotating liquid column 90° must keep mass/energy accounting.
     let mut world = w();
     world.stage(Edit::AddMatter { region: Aabb::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(2.0, 2.0, 2.0)), material: Handle::new(4, 1), mass_kg: 8000.0, phase: None, temp_c: None });
