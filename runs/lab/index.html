@@ -1,0 +1,67 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MatterBaby | Experiment review</title>
+<style>
+body{background:#10171d;color:#eaf0f4;font:16px system-ui;margin:4vw auto;width:min(92%,1320px)}
+h1{font-weight:500;letter-spacing:-.04em;font-size:clamp(30px,4vw,56px);margin:.35em 0}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));gap:24px;margin-top:30px}
+article{background:#1c2730;border-radius:12px;overflow:hidden}
+video,img{width:100%;display:block;aspect-ratio:16/9;background:#202a35}
+h2,div,footer{margin:16px 20px;font-size:16px;font-weight:500}
+span{float:right;font-size:14px}.warn{color:#ffab88}.ok,a,b{color:#80dec7}
+a{margin-right:20px;text-underline-offset:4px}
+div,footer,p{color:#bccad5;font-size:14px}
+select{color:inherit;background:#11191e;border:1px solid #44535f;padding:6px;margin-right:16px}
+</style>
+<body><b>MATTERBABY &nbsp; / &nbsp; LAB</b><h1>Experiment review</h1>
+<p>Each clip ends at the first escaped center or the experiment time limit. Time labels show simulated seconds.</p>
+<a href="summary.csv">Summary CSV</a><a href="manifest.json">Recording manifest</a>
+<p><strong>Water-only test suite.</strong> These seven experiments do not simulate rock, soil or terrain failure.</p>
+<a href="video-review.jpg">Compare all 21 frames</a>
+<a href="../../examples/phenomena/LAND_EVENTS.md">Land experiments and missing physics</a><main><article>
+<h2>Control <span class="ok">Contained</span></h2>
+<video controls muted playsinline preload="metadata" src="control/control-matter.mp4"></video>
+<div><select aria-label="Video mode" onchange="switchMode(this)"><option value="control-matter.mp4">matter</option></select>
+1.500 s recorded &nbsp; / &nbsp; 5.9e-17 m/s peak</div>
+<footer><a href="control/series.csv">series</a><a href="control/particles.csv">particles</a><a href="control/matter/geometry.csv">geometry</a></footer></article><article>
+<h2>Dam Breach <span class="warn">1 outside</span></h2>
+<video controls muted playsinline preload="metadata" src="dam_breach/dam_breach-matter.mp4"></video>
+<div><select aria-label="Video mode" onchange="switchMode(this)"><option value="dam_breach-matter.mp4">matter</option></select>
+0.320 s recorded &nbsp; / &nbsp; 2.7 m/s peak</div>
+<footer><a href="dam_breach/series.csv">series</a><a href="dam_breach/particles.csv">particles</a><a href="dam_breach/matter/geometry.csv">geometry</a></footer></article><article>
+<h2>Flash Flood <span class="warn">1 outside</span></h2>
+<video controls muted playsinline preload="metadata" src="flash_flood/flash_flood-matter.mp4"></video>
+<div><select aria-label="Video mode" onchange="switchMode(this)"><option value="flash_flood-matter.mp4">matter</option></select>
+0.330 s recorded &nbsp; / &nbsp; 2.4 m/s peak</div>
+<footer><a href="flash_flood/series.csv">series</a><a href="flash_flood/particles.csv">particles</a><a href="flash_flood/matter/geometry.csv">geometry</a></footer></article><article>
+<h2>Raindrop Splash <span class="warn">4 outside</span></h2>
+<video controls muted playsinline preload="metadata" src="raindrop_splash/raindrop_splash-matter.mp4"></video>
+<div><select aria-label="Video mode" onchange="switchMode(this)"><option value="raindrop_splash-matter.mp4">matter</option></select>
+0.805 s recorded &nbsp; / &nbsp; 3.65 m/s peak</div>
+<footer><a href="raindrop_splash/series.csv">series</a><a href="raindrop_splash/particles.csv">particles</a><a href="raindrop_splash/matter/geometry.csv">geometry</a></footer></article><article>
+<h2>Tidal Bore <span class="warn">12 outside</span></h2>
+<video controls muted playsinline preload="metadata" src="tidal_bore/tidal_bore-matter.mp4"></video>
+<div><select aria-label="Video mode" onchange="switchMode(this)"><option value="tidal_bore-matter.mp4">matter</option></select>
+0.665 s recorded &nbsp; / &nbsp; 2.33 m/s peak</div>
+<footer><a href="tidal_bore/series.csv">series</a><a href="tidal_bore/particles.csv">particles</a><a href="tidal_bore/matter/geometry.csv">geometry</a></footer></article><article>
+<h2>Waterfall <span class="warn">2 outside</span></h2>
+<video controls muted playsinline preload="metadata" src="waterfall/waterfall-matter.mp4"></video>
+<div><select aria-label="Video mode" onchange="switchMode(this)"><option value="waterfall-matter.mp4">matter</option></select>
+0.465 s recorded &nbsp; / &nbsp; 3.38 m/s peak</div>
+<footer><a href="waterfall/series.csv">series</a><a href="waterfall/particles.csv">particles</a><a href="waterfall/matter/geometry.csv">geometry</a></footer></article><article>
+<h2>Whirlpool <span class="warn">4 outside</span></h2>
+<video controls muted playsinline preload="metadata" src="whirlpool/whirlpool-matter.mp4"></video>
+<div><select aria-label="Video mode" onchange="switchMode(this)"><option value="whirlpool-matter.mp4">matter</option></select>
+0.465 s recorded &nbsp; / &nbsp; 2.39 m/s peak</div>
+<footer><a href="whirlpool/series.csv">series</a><a href="whirlpool/particles.csv">particles</a><a href="whirlpool/matter/geometry.csv">geometry</a></footer></article><article><h2>Dam breach &nbsp; / &nbsp; step 64</h2>
+<img src="dam_breach/composition-64/22.png" alt="Diagnostic projection">
+<div><select aria-label="Diagnostic field" onchange="this.closest('article').querySelector('img').src=this.value"><option value="dam_breach/composition-64/22.png">composition</option><option value="dam_breach/deformation-64/22.png">deformation</option><option value="dam_breach/density-64/22.png">density</option><option value="dam_breach/errors-64/22.png">errors</option><option value="dam_breach/grid-64/22.png">grid</option><option value="dam_breach/points-64/22.png">points</option><option value="dam_breach/pressure-64/22.png">pressure</option><option value="dam_breach/temperature-64/22.png">temperature</option><option value="dam_breach/velocity-64/22.png">velocity</option><option value="dam_breach/wireframe-64/22.png">wireframe</option></select>0.320 s &nbsp; / &nbsp; diagnostic still</div>
+<footer>Red markers show escaped centers.</footer></article></main>
+<script>
+function switchMode(select){
+ const v=select.closest('article').querySelector('video');
+ const t=v.currentTime; const url=new URL(select.value,v.src);
+ v.onloadedmetadata=()=>{v.currentTime=Math.min(t,v.duration)};
+ v.src=url.href;
+}
+</script></body></html>

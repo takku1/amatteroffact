@@ -1,0 +1,69 @@
+Z:\matterbaby\examples\phenomena\cycles_lab.py:72: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
+  mat.use_nodes = True
+00:02.937  cycles           | WARNING Could not create directory: "C:\Users\dcarn\AppData\Local/NVIDIA/OptixCache" Storing optix7cache.db in the current working directory.
+00:02.969  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:05.078  render           | Saved: 'Z:\matterbaby\runs\lab\waterfall\matter\0.png'
+00:05.125  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:06.312  render           | Saved: 'Z:\matterbaby\runs\lab\waterfall\matter\1.png'
+00:06.359  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:07.547  render           | Saved: 'Z:\matterbaby\runs\lab\waterfall\matter\2.png'
+00:07.609  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:08.797  render           | Saved: 'Z:\matterbaby\runs\lab\waterfall\matter\3.png'
+00:08.844  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:10.047  render           | Saved: 'Z:\matterbaby\runs\lab\waterfall\matter\4.png'
+00:10.094  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:11.328  render           | Saved: 'Z:\matterbaby\runs\lab\waterfall\matter\5.png'
+00:11.391  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:12.609  render           | Saved: 'Z:\matterbaby\runs\lab\waterfall\matter\6.png'
+00:12.703  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:14.359  render           | Saved: 'Z:\matterbaby\runs\lab\waterfall\matter\7.png'
+00:14.422  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:15.812  render           | Saved: 'Z:\matterbaby\runs\lab\waterfall\matter\8.png'
+00:15.859  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:17.078  render           | Saved: 'Z:\matterbaby\runs\lab\waterfall\matter\9.png'
+00:17.125  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:18.312  render           | Saved: 'Z:\matterbaby\runs\lab\waterfall\matter\10.png'
+00:18.375  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:19.562  render           | Saved: 'Z:\matterbaby\runs\lab\waterfall\matter\11.png'
+00:19.609  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:20.812  render           | Saved: 'Z:\matterbaby\runs\lab\waterfall\matter\12.png'
+00:20.859  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:22.125  render           | Saved: 'Z:\matterbaby\runs\lab\waterfall\matter\13.png'
+00:22.172  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:23.359  render           | Saved: 'Z:\matterbaby\runs\lab\waterfall\matter\14.png'
+00:23.406  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:24.594  render           | Saved: 'Z:\matterbaby\runs\lab\waterfall\matter\15.png'
+00:24.641  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:25.891  render           | Saved: 'Z:\matterbaby\runs\lab\waterfall\matter\16.png'
+00:25.937  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:27.109  render           | Saved: 'Z:\matterbaby\runs\lab\waterfall\matter\17.png'
+00:27.172  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:28.344  render           | Saved: 'Z:\matterbaby\runs\lab\waterfall\matter\18.png'
+00:28.406  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:29.578  render           | Saved: 'Z:\matterbaby\runs\lab\waterfall\matter\19.png'
+00:29.625  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:30.844  render           | Saved: 'Z:\matterbaby\runs\lab\waterfall\matter\20.png'
+00:30.891  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:32.062  render           | Saved: 'Z:\matterbaby\runs\lab\waterfall\matter\21.png'
+00:32.109  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:33.266  render           | Saved: 'Z:\matterbaby\runs\lab\waterfall\matter\22.png'
+00:33.312  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:34.469  render           | Saved: 'Z:\matterbaby\runs\lab\waterfall\matter\23.png'
+00:34.500  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:35.656  render           | Saved: 'Z:\matterbaby\runs\lab\waterfall\matter\24.png'
+00:35.703  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:36.859  render           | Saved: 'Z:\matterbaby\runs\lab\waterfall\matter\25.png'
+00:36.891  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:38.047  render           | Saved: 'Z:\matterbaby\runs\lab\waterfall\matter\26.png'
+00:38.094  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:39.266  render           | Saved: 'Z:\matterbaby\runs\lab\waterfall\matter\27.png'
+00:39.312  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:40.484  render           | Saved: 'Z:\matterbaby\runs\lab\waterfall\matter\28.png'
+00:40.531  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:41.703  render           | Saved: 'Z:\matterbaby\runs\lab\waterfall\matter\29.png'
+00:41.750  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:42.906  render           | Saved: 'Z:\matterbaby\runs\lab\waterfall\matter\30.png'
+00:42.953  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:44.109  render           | Saved: 'Z:\matterbaby\runs\lab\waterfall\matter\31.png'
+Extensions: writing cache failed ([WinError 5] Access is denied: 'C:\\Users\\dcarn\\AppData\\Roaming\\Blender Foundation\\Blender\\5.3').
+Blender 5.3.1 (hash 6dba84d904e6 built 2026-12-08 02:50:58)

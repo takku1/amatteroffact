@@ -1,0 +1,51 @@
+Z:\matterbaby\examples\phenomena\cycles_lab.py:64: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
+  mat.use_nodes = True
+00:02.875  cycles           | WARNING Could not create directory: "C:\Users\dcarn\AppData\Local/NVIDIA/OptixCache" Storing optix7cache.db in the current working directory.
+00:02.906  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:05.031  render           | Saved: 'Z:\matterbaby\runs\lab\dam_breach\matter\0.png'
+00:05.063  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:06.219  render           | Saved: 'Z:\matterbaby\runs\lab\dam_breach\matter\1.png'
+00:06.250  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:07.391  render           | Saved: 'Z:\matterbaby\runs\lab\dam_breach\matter\2.png'
+00:07.422  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:08.563  render           | Saved: 'Z:\matterbaby\runs\lab\dam_breach\matter\3.png'
+00:08.594  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:09.734  render           | Saved: 'Z:\matterbaby\runs\lab\dam_breach\matter\4.png'
+00:09.766  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:10.922  render           | Saved: 'Z:\matterbaby\runs\lab\dam_breach\matter\5.png'
+00:10.953  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:12.125  render           | Saved: 'Z:\matterbaby\runs\lab\dam_breach\matter\6.png'
+00:12.156  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:13.297  render           | Saved: 'Z:\matterbaby\runs\lab\dam_breach\matter\7.png'
+00:13.328  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:14.500  render           | Saved: 'Z:\matterbaby\runs\lab\dam_breach\matter\8.png'
+00:14.531  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:15.672  render           | Saved: 'Z:\matterbaby\runs\lab\dam_breach\matter\9.png'
+00:15.703  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:16.844  render           | Saved: 'Z:\matterbaby\runs\lab\dam_breach\matter\10.png'
+00:16.875  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:18.063  render           | Saved: 'Z:\matterbaby\runs\lab\dam_breach\matter\11.png'
+00:18.094  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:19.250  render           | Saved: 'Z:\matterbaby\runs\lab\dam_breach\matter\12.png'
+00:19.297  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:20.438  render           | Saved: 'Z:\matterbaby\runs\lab\dam_breach\matter\13.png'
+00:20.469  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:21.672  render           | Saved: 'Z:\matterbaby\runs\lab\dam_breach\matter\14.png'
+00:21.703  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:22.891  render           | Saved: 'Z:\matterbaby\runs\lab\dam_breach\matter\15.png'
+00:22.922  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:24.078  render           | Saved: 'Z:\matterbaby\runs\lab\dam_breach\matter\16.png'
+00:24.125  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:25.281  render           | Saved: 'Z:\matterbaby\runs\lab\dam_breach\matter\17.png'
+00:25.313  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:26.453  render           | Saved: 'Z:\matterbaby\runs\lab\dam_breach\matter\18.png'
+00:26.484  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:27.656  render           | Saved: 'Z:\matterbaby\runs\lab\dam_breach\matter\19.png'
+00:27.688  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:28.859  render           | Saved: 'Z:\matterbaby\runs\lab\dam_breach\matter\20.png'
+00:28.906  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:30.078  render           | Saved: 'Z:\matterbaby\runs\lab\dam_breach\matter\21.png'
+00:30.109  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:31.297  render           | Saved: 'Z:\matterbaby\runs\lab\dam_breach\matter\22.png'
+Extensions: writing cache failed ([WinError 5] Access is denied: 'C:\\Users\\dcarn\\AppData\\Roaming\\Blender Foundation\\Blender\\5.3').
+Blender 5.3.1 (hash 6dba84d904e6 built 2026-12-08 02:50:58)

@@ -1,0 +1,115 @@
+Z:\matterbaby\examples\phenomena\cycles_lab.py:64: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
+  mat.use_nodes = True
+00:03.234  cycles           | WARNING Could not create directory: "C:\Users\dcarn\AppData\Local/NVIDIA/OptixCache" Storing optix7cache.db in the current working directory.
+00:03.266  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:05.484  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\0.png'
+00:05.547  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:06.766  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\1.png'
+00:06.828  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:08.156  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\2.png'
+00:08.219  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:09.406  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\3.png'
+00:09.453  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:10.625  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\4.png'
+00:10.672  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:11.875  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\5.png'
+00:11.922  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:13.125  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\6.png'
+00:13.172  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:14.438  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\7.png'
+00:14.484  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:15.688  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\8.png'
+00:15.734  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:16.969  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\9.png'
+00:17.016  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:18.422  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\10.png'
+00:18.469  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:19.656  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\11.png'
+00:19.703  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:20.891  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\12.png'
+00:20.938  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:22.141  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\13.png'
+00:22.188  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:23.438  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\14.png'
+00:23.484  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:24.703  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\15.png'
+00:24.750  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:25.984  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\16.png'
+00:26.031  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:27.234  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\17.png'
+00:27.297  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:28.609  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\18.png'
+00:28.703  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:29.906  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\19.png'
+00:29.953  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:31.188  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\20.png'
+00:31.234  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:32.438  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\21.png'
+00:32.484  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:33.688  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\22.png'
+00:33.734  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:34.922  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\23.png'
+00:34.969  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:36.219  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\24.png'
+00:36.266  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:37.438  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\25.png'
+00:37.500  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:38.750  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\26.png'
+00:38.797  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:40.109  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\27.png'
+00:40.188  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:41.375  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\28.png'
+00:41.422  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:42.578  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\29.png'
+00:42.625  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:43.828  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\30.png'
+00:43.875  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:45.047  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\31.png'
+00:45.094  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:46.281  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\32.png'
+00:46.328  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:47.516  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\33.png'
+00:47.563  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:48.844  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\34.png'
+00:48.891  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:50.266  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\35.png'
+00:50.313  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:51.484  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\36.png'
+00:51.531  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:52.703  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\37.png'
+00:52.750  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:53.938  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\38.png'
+00:53.984  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:55.172  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\39.png'
+00:55.219  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:56.422  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\40.png'
+00:56.469  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:57.672  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\41.png'
+00:57.734  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:58.984  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\42.png'
+00:59.047  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:00.281  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\43.png'
+01:00.375  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:01.578  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\44.png'
+01:01.625  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:02.828  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\45.png'
+01:02.859  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:04.063  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\46.png'
+01:04.094  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:05.281  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\47.png'
+01:05.328  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:06.563  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\48.png'
+01:06.594  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:07.797  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\49.png'
+01:07.828  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:09.016  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\50.png'
+01:09.063  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:10.219  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\51.png'
+01:10.266  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:11.484  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\52.png'
+01:11.531  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:12.672  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\53.png'
+01:12.734  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:13.938  render           | Saved: 'Z:\matterbaby\runs\lab\raindrop_splash\matter\54.png'
+Extensions: writing cache failed ([WinError 5] Access is denied: 'C:\\Users\\dcarn\\AppData\\Roaming\\Blender Foundation\\Blender\\5.3').
+Blender 5.3.1 (hash 6dba84d904e6 built 2026-12-08 02:50:58)

@@ -1,0 +1,53 @@
+Z:\matterbaby\examples\phenomena\cycles_lab.py:64: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
+  mat.use_nodes = True
+00:03.391  cycles           | WARNING Could not create directory: "C:\Users\dcarn\AppData\Local/NVIDIA/OptixCache" Storing optix7cache.db in the current working directory.
+00:03.422  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:05.766  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\0.png'
+00:05.813  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:07.032  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\1.png'
+00:07.078  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:08.282  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\2.png'
+00:08.328  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:09.532  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\3.png'
+00:09.563  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:10.813  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\4.png'
+00:10.875  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:12.672  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\5.png'
+00:12.735  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:14.110  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\6.png'
+00:14.157  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:15.375  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\7.png'
+00:15.422  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:16.657  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\8.png'
+00:16.703  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:17.907  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\9.png'
+00:17.938  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:19.157  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\10.png'
+00:19.188  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:20.407  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\11.png'
+00:20.438  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:21.703  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\12.png'
+00:21.750  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:22.938  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\13.png'
+00:22.985  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:24.188  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\14.png'
+00:24.235  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:25.485  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\15.png'
+00:25.532  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:26.719  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\16.png'
+00:26.766  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:27.985  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\17.png'
+00:28.032  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:29.516  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\18.png'
+00:29.578  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:30.766  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\19.png'
+00:30.797  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:31.969  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\20.png'
+00:32.016  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:33.219  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\21.png'
+00:33.266  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:34.485  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\22.png'
+Extensions: writing cache failed ([WinError 5] Access is denied: 'C:\\Users\\dcarn\\AppData\\Roaming\\Blender Foundation\\Blender\\5.3').
+Blender 5.3.1 (hash 6dba84d904e6 built 2026-12-08 02:50:58)
+
+Blender quit

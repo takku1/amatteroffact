@@ -1,0 +1,49 @@
+{
+  "root": "runs/lab",
+  "case": [
+    "waterfall"
+  ],
+  "simulate": false,
+  "mode": "matter",
+  "step": 54,
+  "bounds": [
+    2,
+    1.5,
+    1.5
+  ],
+  "camera": [
+    28,
+    24,
+    5.8
+  ],
+  "clip": [
+    0.01,
+    100
+  ],
+  "width": 960,
+  "height": 540,
+  "samples": 12,
+  "fps": 24,
+  "speed": 0.2,
+  "cell": 0.125,
+  "dx": 0.025,
+  "sigma": 0.065,
+  "cpu": false,
+  "blender": "C:\\Program Files\\Blender Foundation\\Blender 5.3\\blender.exe",
+  "job": {
+    "folder": "Z:\\matterbaby\\runs\\lab\\waterfall\\matter-54",
+    "case": "waterfall",
+    "frames": [
+      [
+        18,
+        54,
+        0.27,
+        0
+      ]
+    ],
+    "limits": null,
+    "sequence": [
+      18
+    ]
+  }
+}

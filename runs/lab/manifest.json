@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "binary_sha256": "3c48175ce74c9a613aa05844133062f7cd0fb6d0461a70a0f8a019baaa3337a4",
+  "source_sha256": null,
+  "exit_code": 1,
+  "input_sha256": {
+    "control/initial.bin": "1bc2668083a1aa69e0a64a236124a341598d94b7a1be2168639ff54f0fe26a81",
+    "control/particles.csv": "83534251294f10b0e8cdffffd92cde6424652f58656dc558d2a6a20f1292a697",
+    "control/series.csv": "086f30ae24989cc205056319cf661a26562bc017f7f03c46f1b3ca04429f4b51",
+    "dam_breach/initial.bin": "6b2b08b3282e681ead0cbbedacc8137c4328dc9598cfbc7824c419e5090d683f",
+    "dam_breach/particles.csv": "143c6a4e6e541db024427d65de698f0ebafe9003cf6ae88fc90004eaafc574c2",
+    "dam_breach/series.csv": "a5da56df09b2f73e62c0734e869d6d9e87441330916bbc2979ade1faaa9fb5ab",
+    "flash_flood/initial.bin": "33ebce1c3156c3e7aa70ccd1cfdccbd055920e71c18a08c2c86e8e2d94b96a82",
+    "flash_flood/particles.csv": "7db5e752e640269c66a0b6a5ce30bcd02a21ed8556a2ac8852e5e2ec72da4537",
+    "flash_flood/series.csv": "adfe04ca04637925ddb3afe0b4cfe44894ace3a85cc89d12d6dbfec6a0e1dc8e",
+    "raindrop_splash/initial.bin": "debcde07db68cc851f62caf7dafacb41f26f22aace1c9f660cf50edcee18e125",
+    "raindrop_splash/particles.csv": "f4ac2fd8d1fde04bb0ed7ef76975e3800eb6e6fab2f3d68d2bb1378668515f9e",
+    "raindrop_splash/series.csv": "4d883d13cbe61ff16a6ab7b795ad30f46db3f5a2dc35e08b6866f7397fec169f",
+    "tidal_bore/initial.bin": "b127f7d299db56d6a2c8af1c75773f560b35e1321737159af83f3f39b6861a44",
+    "tidal_bore/particles.csv": "41746cb7db1544ac30323c0c208053103e3186e6a2911a3182c3525c390575eb",
+    "tidal_bore/series.csv": "6a6c887ece3a26b25a4e3bb6529276ba8bdf1e77c4b5065fa514193d0a03acc2",
+    "waterfall/initial.bin": "d4a095b5a757118561b2e265b161e2fc554e37ac8bbea6eeeccc7af8d5e55a93",
+    "waterfall/particles.csv": "85922ff7e79835c2ccb98ce7bcdb12806a5c303a71c466d4938babfcc1d1c8b8",
+    "waterfall/series.csv": "dade6ab753d455e94600530faeacc7610c7e51ef7ded713e4a17425fd4569013",
+    "whirlpool/initial.bin": "5b0c0ac8aa97e93e9ba7fb9a3a18c150d4c9825ec66f7a124d10452b847afd23",
+    "whirlpool/particles.csv": "5b7ce6f8e6b7e03c65e87555e7f5b58b3d78dd7135a7e6bb0be72b73642224f5",
+    "whirlpool/series.csv": "6785fa9275a191cd3bc37935280386f99dbbfbdbd1dc1a6f85a36477bf59288d"
+  }
+}

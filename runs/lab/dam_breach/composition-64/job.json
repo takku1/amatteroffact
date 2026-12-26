@@ -1,0 +1,55 @@
+{
+  "root": "runs/lab",
+  "case": [
+    "dam_breach"
+  ],
+  "simulate": false,
+  "mode": "composition",
+  "step": 64,
+  "bounds": [
+    2,
+    1.5,
+    1.5
+  ],
+  "camera": [
+    28,
+    24,
+    5.8
+  ],
+  "clip": [
+    0.01,
+    100
+  ],
+  "width": 640,
+  "height": 360,
+  "samples": 3,
+  "fps": 24,
+  "speed": 0.2,
+  "cell": 0.125,
+  "dx": 0.025,
+  "sigma": 0.065,
+  "cpu": false,
+  "blender": "C:\\Program Files\\Blender Foundation\\Blender 5.3\\blender.exe",
+  "job": {
+    "folder": "Z:\\matterbaby\\runs\\lab\\dam_breach\\composition-64",
+    "case": "dam_breach",
+    "frames": [
+      [
+        22,
+        64,
+        0.32,
+        1
+      ]
+    ],
+    "limits": null,
+    "sequence": [
+      22
+    ],
+    "sha256": {
+      "particles.csv": "143c6a4e6e541db024427d65de698f0ebafe9003cf6ae88fc90004eaafc574c2",
+      "series.csv": "a5da56df09b2f73e62c0734e869d6d9e87441330916bbc2979ade1faaa9fb5ab",
+      "render.py": "d2c0a5bd79d3f39cea2ba69e4e98748847ca626afe0f6ac57ca1dd1209c5fadf",
+      "cycles_lab.py": "714bde69c4e4937aac79250ddfd3615a9cc65baa06426e97c4ec238c62e43540"
+    }
+  }
+}
