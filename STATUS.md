@@ -5,7 +5,7 @@ The CPU reference advances persistent matter points and derives spatial queries.
 ## Unresolved work
 
 - Point and material-handle conservation checks cover selected trajectories. No elemental chemistry or complete energy and boundary-work budget exists.
-- Projection assumes full liquid cells. Point scatter and resampling dissipate motion. Dynamic interfaces, deformation-aware geometry, fluid traction, arbitrary contact and full angular conservation need further work.
+- Projection assumes full liquid cells. Point scatter and resampling dissipate motion. Dynamic interfaces, deformation-aware geometry, dynamic fluid traction beyond Archimedes buoyancy, arbitrary contact and full angular conservation need further work.
 - Elastic and plastic parameters remain proxies. Hardening, granular fluidity, fracture, damage, poromechanics, compressible gases, phase change and reactive transport lack validated production coupling.
 - Watch3D, GPU equivalence, million-element performance and the full [experiment catalog](ledger/catalog.md) remain open. The new hydro runner writes quantitative records without rendering.
 

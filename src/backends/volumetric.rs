@@ -774,9 +774,53 @@ impl Backend for VolumetricSparse {
             if kg == 0.0 {
                 continue;
             }
-            let p = crate::particles::Particle::new(kg, region.center(), Vec3::ZERO)
-                .with_mat(&self.db,mat.index())?;
-            self.particles.push(p);
+            // Distribute over the grid cells the region overlaps —
+            // one particle per clipped cell, mass proportional to
+            // clipped volume — mirroring AddMatter's spatial
+            // distribution. (Was: a single particle at the region
+            // center regardless of region size, a point injection.)
+            let lo = region.min;
+            let hi = region.max;
+            let span = hi.sub(lo);
+            let volume = span.x * span.y * span.z;
+            if !volume.is_finite() || volume <= 0.0 {
+                let p = crate::particles::Particle::new(kg, region.center(), Vec3::ZERO)
+                    .with_mat(&self.db, mat.index())?;
+                self.particles.push(p);
+                self.ledger.source_kg += kg;
+                continue;
+            }
+            let x0 = (lo.x / self.cell).floor() as i32;
+            let x1 = (hi.x / self.cell).ceil() as i32;
+            let y0 = (lo.y / self.cell).floor() as i32;
+            let y1 = (hi.y / self.cell).ceil() as i32;
+            let z0 = (lo.z / self.cell).floor() as i32;
+            let z1 = (hi.z / self.cell).ceil() as i32;
+            for x in x0..x1 {
+                for y in y0..y1 {
+                    for z in z0..z1 {
+                        let clip = |i: i32, l: f64, h: f64| {
+                            let a = l.max(i as f64 * self.cell);
+                            let b = h.min((i as f64 + 1.0) * self.cell);
+                            ((a + b) * 0.5, b - a)
+                        };
+                        let (cx, dx) = clip(x, lo.x, hi.x);
+                        let (cy, dy) = clip(y, lo.y, hi.y);
+                        let (cz, dz) = clip(z, lo.z, hi.z);
+                        let m = kg * (dx * dy * dz / volume);
+                        if m <= 0.0 {
+                            continue;
+                        }
+                        let p = crate::particles::Particle::new(
+                            m,
+                            Vec3::new(cx, cy, cz),
+                            Vec3::ZERO,
+                        )
+                        .with_mat(&self.db, mat.index())?;
+                        self.particles.push(p);
+                    }
+                }
+            }
             self.ledger.source_kg += kg;
         }
         for (region, mat, rate) in self.pending_sink.drain(..) {

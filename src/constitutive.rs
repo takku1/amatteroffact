@@ -1,6 +1,11 @@
-//! Constitutive helpers from research bench (math, not yet a solver).
-//! Elastic Kirchhoff stress + Tait EOS + muI viscosity. Promotion into the
-//! particle solver is future work; these are testable units, not fake physics.
+//! Constitutive models. return_mapping_mult_h IS the production
+//! stress path of the particle solver (neo-Hookean Fe/Fp return
+//! mapping with optional data-driven hardening), and
+//! elastic_energy_density/elastic_part serve production energy
+//! accounting. The remaining functions (eos_linear, eos_tait,
+//! stress_trace, mu_i) are bench/reference formulas: unit-pinned,
+//! honestly labeled, and NOT wired into the solver — mu(I) in
+//! particular has no production caller yet (granular gap, F2).
 
 /// Linear EOS pressure p = K * (J - 1) with density coupling (MPa scale).
 pub fn eos_linear(j: f64, bulk_pa: f64) -> f64 { bulk_pa * (j - 1.0).max(-0.9) }
