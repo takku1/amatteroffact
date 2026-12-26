@@ -278,3 +278,60 @@ shear through step_mpm (in-crate f11_engagement_gate), the
 behavior that was impossible before. Remaining known weakness:
 several values are Derived/Assumed placeholders pending real
 calibration data; the basis labels say which.
+
+---
+
+## Addendum 2026-12-26 (later): audit priorities P1-P8 executed
+
+Following the external audit's priority list, in order:
+
+- **P6 elasticity verification** (commit 27ec45c): rigid-rotation
+  objectivity gate (0.5 rad imposed rotation stores 2.8% of the
+  equivalent shear energy; F tracks R to 0.006), spontaneous
+  unloading gate (90% of stored elastic energy releases
+  unaided), and an exact elastic-energy identity for the totals.
+- **P3 boundary accounting** (b385107): liquid-box wall
+  clamping is now metered — MatterTotals.boundary_impulse and
+  boundary_energy_j record what containment removes, with
+  exact-value gates.
+- **P5 pressure-dependent yield** (bc46bee): the return mapping
+  is Drucker-Prager — yield_eff = yield0 + H*pbar +
+  M*max(p_trial, 0), M from each material's friction fact via
+  the Mohr-Coulomb triaxial match. Sand's constant is now the
+  documented zero-pressure intercept. Gate: confined sand
+  accumulates <20% of the unconfined plastic strain.
+- **P1 buoyancy v2** (7b0bb0b): rotation-aware displaced
+  geometry is EXACT (convex box-cell clipping with
+  coincident-sheet ownership) plus quadratic form drag
+  (Cd = 1). The intermediate sub-sampled geometry quantised
+  displacement and made the draft gate flake between two
+  equilibria (z 2.02 vs 2.23) once a body acquired rotation;
+  that failure mode is recorded in the clipper's doc comment.
+  Still not general traction: no surface pressure integral, no
+  skin friction, no added-mass tensor.
+- **P4 compressible bench** (2bc8b07): a 1D Rusanov bench
+  solver on eos_tait propagates sound at the EOS-predicted
+  speed within 3% at two stiffnesses. Bench scope only;
+  production compressible flow remains an open regime.
+- **P2 gradient fidelity** (550de58): measured and
+  characterised — a ~1-cell free-surface boundary layer;
+  interior fidelity ~1.00; halo restores most of the deficit.
+  Options evaluated in research/gradient_fidelity.md
+  (corrected gradient recommended); the curve is pinned by a
+  regression gate.
+- **P8 historical audit** (e338fd6): research/
+  legacy_comparison.md. The legacy gamematerialtest suite is
+  genuinely discriminating for its column model; its evidence
+  does not transfer, but its analytic targets (dam-break
+  front, repose band, seepage curve, freeze timing) are the
+  inheritance and are future matterbaby gates.
+- **P7 lab videos**: regeneration pipeline verified present
+  (Python 3.12 + lab_lib, Blender 5.3, ffmpeg at C:\tools);
+  re-render of all seven cases from the post-fix datasets was
+  launched and is recorded when complete.
+
+Remaining open after this pass: F2 (mu(I)/NGF still has no
+production implementation — Drucker-Prager covers the yield
+cap, not the rheology), F7 (liquid projection remains
+cell-marker), F9 (snapshot determinism gate is narrow),
+production compressible flow, general surface traction, GPU.
