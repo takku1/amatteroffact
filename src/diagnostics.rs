@@ -43,17 +43,8 @@ pub struct Conservation {
     pub measured: bool,            // false until measured; never asserted
 }
 
-/// Better-technique summary: what replaced naive schemes (doc 28 integration).
-/// - Pressure: Chorin/SIMPLE + compatible div/grad adjoint Poisson; Tait EOS
-///   only where compressible; 2024 mixed u-p MPM for locking.
-/// - Contact: Signorini-Coulomb friction cone + torque via F=∫σn, T=∫r×σn,
-///   shared matrix with pressure (variational coupling). StiffGIPC/IEC ref.
-/// - Granular: μ(I) + NGF fluidity ḡ=Ad²∇²g-(g-g_loc)/t0, cooperativity ξ.
-/// - Constitutive: objective F=FeFp return-mapping, J-indexed library.
-/// - Thermo: enthalpy h(T,f)+latent, implicit diffusion, Stefan front.
-/// - Porous: Biot σ'=σ-αpI + Darcy q=-(k/μ)(∇p-ρg), FV-MPM two-velocity.
-/// - Interfaces: balanced-force VOF/PLIC, Laplace 72 Pa gate.
-/// - Fracture: phase-field G≥Gc Griffith pilot; no scalar-threshold shatter.
+/// Historical limit names for regression reports. See MatterTotals for
+/// independent measurements of the current continuum state.
 pub struct Diagnostics;
 
 impl Diagnostics {
@@ -81,10 +72,15 @@ impl Diagnostics {
 #[derive(Debug, Clone)]
 pub struct MatterTotals {
     pub mass_kg: f64,
+    /// Chemical labels as supplied by the database, including coarse
+    /// constituents such as clay. No stoichiometric inference.
+    pub constituent_kg:std::collections::BTreeMap<String,f64>,
+    pub uncharacterized_kg:f64,
     pub material_kg: std::collections::HashMap<crate::foundation::Handle,f64>,
     pub momentum: crate::foundation::Vec3,
     pub angular_momentum: crate::foundation::Vec3,
     pub kinetic_j: f64,
     pub gravitational_j: f64,
     pub sensible_j: f64,
+    pub latent_j: f64,
 }

@@ -5,7 +5,7 @@ use crate::foundation::{Aabb, Error, Handle, Result, Vec3};
 use crate::world::{Edit, WorldConfig};
 
 pub const FORMAT_VERSION: u32 = 4; // v4 stores explicit liquid boundary geometry
-pub const BEHAVIOR_VERSION: u32 = 5; // simulation behavior version (separate from API + schema)
+pub const BEHAVIOR_VERSION: u32 = 6; // simulation behavior version (separate from API + schema)
 
 #[derive(Debug, Clone)]
 pub struct SnapshotHeader {

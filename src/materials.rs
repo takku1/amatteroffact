@@ -129,15 +129,15 @@ pub const ARRANGEMENT_BOTTOM_TO_TOP: &[&str] = &["rubble", "sand", "mud", "lava"
 
 /// Yield stress (Pa) for a material handle index; None if DB has no yield fact (elastic-only).
 pub fn yield_for_index(db: &MaterialDb, index: u32) -> Option<f64> {
-    if let Some(def) = db.defs.iter().find(|d| d.arrangement_index == Some(index as usize)) {
+    if let Some(def) = db.defs.get(index as usize) {
         if let Some(s) = def.value("yield_stress") { return Some(s); }
     }
     None
 }
 
-/// Friction for a material handle index via arrangement_index; absent falls back to DB mean fact.
+/// Friction for a material handle index via registration order; absent falls back to DB mean fact.
 pub fn friction_for_index(db: &MaterialDb, index: u32) -> f64 {
-    if let Some(def) = db.defs.iter().find(|d| d.arrangement_index == Some(index as usize)) {
+    if let Some(def) = db.defs.get(index as usize) {
         if let Some(mu) = def.value("friction") { return mu; }
         if let Some(mu) = def.value("ice_friction") { return mu; }
     }
@@ -156,18 +156,51 @@ pub fn earth_db() -> MaterialDb {
         c.porosity = porosity; c.phase = phase;
         c
     }
-    let mut db = MaterialDb::new("earth.toml-2026-12-24");
+    fn ice_water_facts(mut facts:Vec<Fact>)->Vec<Fact> {
+        for (key,value,unit,source) in [
+            ("melting_point",0.,"degC","Pure water reference near 1 atm"),
+            ("latent_fusion",333500.,"J/kg","Physics of Glaciers I, HS 2013, table of ice properties"),
+            ("solid_heat_capacity",2093.,"J/(kg K)","Physics of Glaciers I, HS 2013, table of ice properties"),
+            ("heat_capacity",4186.,"J/(kg K)","Legacy water reference, constant approximation"),
+        ]{
+            let mut fact=f(key,value,unit);
+            fact.source=Some(source.into());
+            fact.valid=Some("Pure ice/water near melting, ambient pressure".into());
+            facts.push(fact);
+        }
+        facts
+    }
+    let mut db = MaterialDb::new("earth.toml-2026-12-24+fusion1");
     db.arrangement = Arrangement { bottom_to_top: ARRANGEMENT_BOTTOM_TO_TOP.iter().map(|s| s.to_string()).collect(), rock_breaks_into: "rubble".into() };
-    let mk = |name: &str, acts: &str, idx: Option<usize>, c: Composition, facts: Vec<Fact>| MaterialDef { name: name.into(), acts_as: acts.into(), arrangement_index: idx, composition: c, facts, db_version: "earth.toml-2026-12-24".into() };
+    let mk = |name: &str, acts: &str, idx: Option<usize>, c: Composition, facts: Vec<Fact>| MaterialDef { name: name.into(), acts_as: acts.into(), arrangement_index: idx, composition: c, facts, db_version: "earth.toml-2026-12-24+fusion1".into() };
     db.register(mk("rubble", "grains", Some(0), comp(&[("SiO2", 1.0)], "polycrystalline", "ionic", "angular rubble, cemented", Some(0.4), PhaseFrac { solid: 1.0, liquid: 0.0, gas: 0.0 }), vec![f("density", 1800.0, "kg/m3"), f("friction", 0.7, ""), f("porosity", 0.4, ""), f("seepage", 1e-2, "m/s"), f("cement_strength", 5e6, "Pa"), f("breaking_slip", 0.05, "m")]));
     db.register(mk("sand", "grains", Some(1), comp(&[("SiO2", 1.0)], "quartz", "covalent", "rounded grains", Some(0.4), PhaseFrac { solid: 1.0, liquid: 0.0, gas: 0.0 }), vec![f("density", 1600.0, "kg/m3"), f("friction", 0.6, ""), f("porosity", 0.4, ""), f("seepage", 1e-3, "m/s"), f("lift_stress", 0.8, "Pa"), f("settling_speed", 0.1, "m/s"), f("cement_strength", 5e6, "Pa"), f("breaking_slip", 0.05, "m")]));
     db.register(mk("mud", "paste", Some(2), comp(&[("clay", 1.0), ("SiO2", 0.0)], "amorphous", "mixed", "flocculated suspension", None, PhaseFrac { solid: 0.6, liquid: 0.4, gas: 0.0 }), vec![f("density", 1800.0, "kg/m3"), f("yield_stress", 200.0, "Pa"), f("viscosity", 50.0, "Pa s"), f("bond_strength", 400.0, "Pa"), f("breaking_slip", 0.2, "m"), f("healing", 2e-3, "1/s")]));
     db.register(mk("lava", "melt", Some(3), comp(&[("SiO2", 1.0)], "amorphous", "ionic", "molten silicate", None, PhaseFrac { solid: 0.0, liquid: 1.0, gas: 0.0 }), vec![f("density", 2700.0, "kg/m3"), f("yield_stress", 20.0, "Pa"), f("viscosity", 100.0, "Pa s"), f("viscosity_at", 1150.0, "C"), f("stiffening", 0.046, "1/C"), f("emissivity", 0.6, ""), f("heat_capacity", 1200.0, "J/(kg C)"), f("solid_below", 1000.0, "C")]));
-    db.register(mk("water", "water", Some(4), comp(&[("H2O", 1.0)], "liquid", "hydrogen-bonded", "pure liquid", None, PhaseFrac { solid: 0.0, liquid: 1.0, gas: 0.0 }), vec![f("density", 1000.0, "kg/m3"), f("manning", 0.03, "s/m^(1/3)"), f("bond_strength", 1e5, "Pa"), f("ice_friction", 0.05, ""), f("slush_locks_at", 0.4, "")]));
-    db.register(mk("snow", "snow", Some(5), comp(&[("H2O", 1.0)], "ice-Ih", "hydrogen-bonded", "sintered dendritic", None, PhaseFrac { solid: 1.0, liquid: 0.0, gas: 0.0 }), vec![f("density", 300.0, "kg/m3"), f("friction", 0.45, ""), f("yield_stress", 50.0, "Pa"), f("bond_strength", 1000.0, "Pa"), f("breaking_slip", 0.01, "m"), f("healing", 1e-4, "1/s")]));
+    db.register(mk("water", "water", Some(4), comp(&[("H2O", 1.0)], "liquid", "hydrogen-bonded", "pure liquid", None, PhaseFrac { solid: 0.0, liquid: 1.0, gas: 0.0 }), ice_water_facts(vec![f("density", 1000.0, "kg/m3"), f("manning", 0.03, "s/m^(1/3)"), f("bond_strength", 1e5, "Pa"), f("ice_friction", 0.05, ""), f("slush_locks_at", 0.4, "")])));
+    db.register(mk("snow", "snow", Some(5), comp(&[("H2O", 1.0)], "ice-Ih", "hydrogen-bonded", "sintered dendritic", None, PhaseFrac { solid: 1.0, liquid: 0.0, gas: 0.0 }), ice_water_facts(vec![f("density", 300.0, "kg/m3"), f("friction", 0.45, ""), f("yield_stress", 50.0, "Pa"), f("bond_strength", 1000.0, "Pa"), f("breaking_slip", 0.01, "m"), f("healing", 1e-4, "1/s")])));
     db.register(mk("rock", "rock 1", None, comp(&[("SiO2", 1.0)], "polycrystalline", "ionic", "intact rock", None, PhaseFrac { solid: 1.0, liquid: 0.0, gas: 0.0 }), vec![f("strength", 1e7, "Pa")]));
     db.register(mk("rock, second kind", "rock 2", None, comp(&[("SiO2", 1.0)], "polycrystalline", "ionic", "weathered rock", None, PhaseFrac { solid: 1.0, liquid: 0.0, gas: 0.0 }), vec![f("strength", 3e5, "Pa")]));
     db.register(mk("rock, third kind", "rock 3", None, comp(&[("SiO2", 1.0)], "polycrystalline", "ionic", "fractured rock", None, PhaseFrac { solid: 1.0, liquid: 0.0, gas: 0.0 }), vec![f("strength", 5e4, "Pa")]));
     db.register(mk("rock, fourth kind", "rock 4", None, comp(&[("SiO2", 1.0)], "polycrystalline", "ionic", "weak rock", None, PhaseFrac { solid: 1.0, liquid: 0.0, gas: 0.0 }), vec![f("strength", 4.6e3, "Pa")]));
     db
+}
+
+/// Built-in registration order is the material handle index. Arrangement
+/// metadata is optional and must not control access to intact rocks.
+pub(crate) fn reference_db() -> &'static MaterialDb {
+    static DB:std::sync::OnceLock<MaterialDb>=std::sync::OnceLock::new();
+    DB.get_or_init(earth_db)
+}
+
+pub(crate) fn initial_fractions(index:u32)->(f64,f64){
+    reference_db().defs.get(index as usize).map_or((1.0,0.0),|d|{
+        (d.composition.phase.liquid,d.composition.porosity.unwrap_or(0.0))
+    })
+}
+
+/// Constant pressure specific heat in J/(kg K). Water-reference fallback
+/// remains an estimate for records without a measured heat capacity.
+pub(crate) fn specific_heat(index:u32)->f64{
+    reference_db().defs.get(index as usize).and_then(|d|d.value("heat_capacity")).unwrap_or(4186.0)
 }

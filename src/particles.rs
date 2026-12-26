@@ -1,5 +1,4 @@
-//! Minimal particle-grid transfer (P2G/G2P) from research bench.
-//! Measured momentum conservation; constitutive F/stress still future (red gates).
+//! Persistent continuum state and trilinear transfer operators.
 
 use crate::foundation::Vec3;
 use std::collections::HashMap;

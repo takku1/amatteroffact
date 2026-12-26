@@ -19,6 +19,7 @@
 
 pub mod foundation;
 pub mod materials;
+mod thermodynamics;
 pub mod rules;
 pub mod mpm;
 pub mod experiment;

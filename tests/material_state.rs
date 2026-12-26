@@ -1,0 +1,122 @@
+use matterbaby::{backends::volumetric::VolumetricSparse, Aabb, Backend, Edit, Handle, Vec3};
+fn region(i: u32) -> Aabb {
+    let x = i as f64 * 3.;
+    Aabb::new(Vec3::new(x, 0., 0.), Vec3::new(x + 1., 1., 1.))
+}
+#[test]
+fn additions_and_sources_follow_material_records_including_unlayered_rock() {
+    let mut v = VolumetricSparse::new(1.);
+    v.set_gravity(Vec3::ZERO);
+    let db = matterbaby::materials::earth_db();
+    for i in 0..db.defs.len() as u32 {
+        let material = Handle::new(i, 1);
+        v.apply_edit(&Edit::AddMatter {
+            region: region(i),
+            material,
+            mass_kg: 1.,
+            phase: None,
+            temp_c: None,
+        })
+        .unwrap();
+        v.apply_edit(&Edit::Source {
+            region: region(i),
+            material,
+            rate_kg_s: 100.,
+        })
+        .unwrap();
+    }
+    v.step(0.01).unwrap();
+    assert_eq!(v.particle_count(), db.defs.len() * 2);
+    for p in v.particles() {
+        let c = &db.defs[p.mat as usize].composition;
+        assert_eq!(p.liq, c.phase.liquid);
+        assert_eq!(p.porc, c.porosity.unwrap_or(0.));
+    }
+    let totals = v.matter_totals();
+    assert_eq!(totals.mass_kg, 20.);
+    assert_eq!(totals.constituent_kg["H2O"], 4.);
+    assert_eq!(totals.constituent_kg["SiO2"], 14.);
+    assert_eq!(totals.constituent_kg["clay"], 2.);
+    assert_eq!(totals.uncharacterized_kg, 0.);
+    assert_eq!(totals.material_kg.len(), 10);
+}
+#[test]
+fn heat_applied_per_mass_uses_distinct_specific_heats() {
+    let mut v = VolumetricSparse::new(1.);
+    v.set_gravity(Vec3::ZERO);
+    for (i, t) in [(3, 1150.), (4, 20.)] {
+        v.apply_edit(&Edit::AddMatter {
+            material: Handle::new(i, 1),
+            region: region(i),
+            mass_kg: 1.,
+            phase: None,
+            temp_c: Some(t),
+        })
+        .unwrap();
+    }
+    let e0 = v.matter_totals().sensible_j;
+    v.apply_edit(&Edit::Heat {
+        region: Aabb::new(region(3).min, region(4).max),
+        watts: 24000.,
+    })
+    .unwrap();
+    v.step(0.1).unwrap();
+    assert!((v.matter_totals().sensible_j - e0 - 2400.).abs() < 1e-8);
+    assert!((v.particles()[0].temp_c - 1151.).abs() < 1e-9);
+    assert!((v.particles()[1].temp_c - 20. - 1200. / 4186.).abs() < 1e-9);
+}
+#[test]
+fn deform_melt_resume_and_refreeze_by_energy() {
+    let mut v = VolumetricSparse::new(1.);
+    v.set_gravity(Vec3::ZERO);
+    let r = Aabb::new(Vec3::ZERO, Vec3::new(2., 1., 1.));
+    let dt = 0.001;
+    v.apply_edit(&Edit::AddMatter {
+        region: r,
+        material: Handle::new(5, 1),
+        mass_kg: 600.,
+        phase: None,
+        temp_c: Some(-1.),
+    })
+    .unwrap();
+    v.apply_edit(&Edit::ForceField {
+        region: region(0),
+        accel: Vec3::new(100., 0., 0.),
+    })
+    .unwrap();
+    v.step(dt).unwrap();
+    assert!(v.particles()[0].f[0][0] < 1.);
+    let heat = |w: &mut VolumetricSparse, j_per_kg: f64| {
+        let before = w.matter_totals();
+        w.apply_edit(&Edit::Heat {
+            region: r,
+            watts: j_per_kg * 600. / dt,
+        })
+        .unwrap();
+        assert!(w.step(dt).unwrap());
+        let t = w.matter_totals();
+        assert!(
+            (t.sensible_j + t.latent_j - before.sensible_j - before.latent_j - 600. * j_per_kg)
+                .abs()
+                < 1e-5
+        );
+        assert_eq!(t.constituent_kg["H2O"], 600.);
+        assert!((t.momentum.x - before.momentum.x).abs() < 1e-8);
+    };
+    heat(&mut v, 2093. + 166750.);
+    assert!(v.particles().iter().all(|p| p.liq == 0.5 && p.temp_c == 0.));
+    let mut b = VolumetricSparse::new(2.);
+    b.restore(&v.snapshot_blob()).unwrap();
+    for w in [&mut v, &mut b] {
+        heat(w, 166750. + 4186.);
+        for p in w.particles() {
+            assert_eq!((p.temp_c, p.liq), (1., 1.));
+            assert_eq!(p.f, [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]]);
+            assert_eq!(p.fp, p.f);
+            assert_eq!(w.point_query(p.pos).unwrap().frozen_frac, Some(0.));
+        }
+        heat(w, -4186. - 333500. - 2093.);
+        assert!(w.particles().iter().all(|p| p.liq == 0. && p.temp_c == -1.));
+    }
+    assert_eq!(b.snapshot_blob(), v.snapshot_blob());
+}
