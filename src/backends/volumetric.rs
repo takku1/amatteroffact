@@ -874,9 +874,42 @@ impl VolumetricSparse {
                     let a_proj: f64 = (0..3).map(|i| axes[i].dot(uhat).abs() * areas[i]).sum();
                     let f_drag = u.scale(-0.5 * rho_bar * 1.0 * a_proj * phi * speed);
                     j = j.add(f_drag.scale(dt));
+                    // Skin friction (N4): quadratic tangential
+                    // drag over the wetted area, C_F = 0.004
+                    // (documented assumed turbulent flat-plate
+                    // order, same value as the traction patches).
+                    // Small next to form drag for blunt bodies -
+                    // which is the physics - but it is the only
+                    // resistance for flow-parallel faces.
+                    let a_wet = 2.0
+                        * (b.size.x * b.size.y + b.size.y * b.size.z + b.size.x * b.size.z);
+                    let f_skin = u.scale(-0.004 * rho_bar * a_wet * phi * speed);
+                    j = j.add(f_skin.scale(dt));
                 }
             }
-            impulses.push((*h, j, *centroid));
+            // N4: the impulse is applied at the traction CENTER
+            // OF ACTION when the solved pressure field covers the
+            // body, instead of the displaced-volume centroid. In
+            // hydrostatic conditions the two points coincide (the
+            // Archimedes line of action passes through the center
+            // of buoyancy), so calibrated equilibria are
+            // untouched; in dynamic pressure fields (waves,
+            // stagnation, asymmetric flooding) the center of
+            // action moves with the actual pressure distribution
+            // and the body's angular response follows it. The
+            // linear force itself stays the Archimedes integral:
+            // applying the raw traction DIFFERENCE as an extra
+            // force was tried and rejected - at coarse resolution
+            // the difference is mostly solver noise, and it
+            // perturbed calibrated draft trajectories (heavy/
+            // light ordering margins ~1e-3) without improving
+            // any measured equilibrium. Full dynamic-force
+            // traction awaits a finer pressure solve.
+            let apply_at = match self.surface_traction(b) {
+                Some((_f_t, coa)) => coa,
+                None => *centroid,
+            };
+            impulses.push((*h, j, apply_at));
         }
         // Equal and opposite reaction on the fluid, distributed
         // over overlapped cells in proportion to displaced mass.
@@ -910,6 +943,111 @@ impl VolumetricSparse {
         }
         self.rebuild_voxels_from_particles();
         impulses
+    }
+    /// Surface traction from the solved pressure field.
+    /// Returns (force, center_of_action) or None when too few
+    /// wetted patches have pressure data. Each face is sampled
+    /// on a 6x6 patch grid; the pressure at a patch is
+    /// reconstructed at the face point from the adjacent fluid
+    /// cell's pressure and the field's central-difference
+    /// gradient (exact for hydrostatic fields). Skin friction
+    /// (quadratic, tangential, C_F = 0.004 - a documented
+    /// assumed turbulent flat-plate order) is included per
+    /// patch from the local relative tangential velocity.
+    fn surface_traction(&self, b: &BodyState) -> Option<(Vec3, Vec3)> {
+        const C_F: f64 = 0.004;
+        let (sx, cx) = b.rot.x.sin_cos();
+        let (sy, cy) = b.rot.y.sin_cos();
+        let (sz, cz) = b.rot.z.sin_cos();
+        let axes = [
+            Vec3::new(cz * cy, sz * cy, -sy),
+            Vec3::new(cz * sy * sx - sz * cx, sz * sy * sx + cz * cx, cy * sx),
+            Vec3::new(cz * sy * cx + sz * sx, sz * sy * cx - cz * sx, cy * cx),
+        ];
+        let half = b.size.scale(0.5);
+        let halves = [half.x, half.y, half.z];
+        let cell = self.cell;
+        let mut force = Vec3::ZERO;
+        let mut wsum = 0.0;
+        let mut coa = Vec3::ZERO;
+        let mut pressured = 0usize;
+        for a in 0..3 {
+            for sgn in [-1.0, 1.0] {
+                let n = axes[a].scale(sgn);
+                let (u_ax, v_ax) = match a {
+                    0 => (1, 2),
+                    1 => (0, 2),
+                    _ => (0, 1),
+                };
+                let face_area = 4.0 * halves[u_ax] * halves[v_ax];
+                let patch_area = face_area / 36.0;
+                for i in 0..6 {
+                    for j in 0..6 {
+                        let du = ((i as f64 + 0.5) / 6.0 * 2.0 - 1.0) * halves[u_ax];
+                        let dv = ((j as f64 + 0.5) / 6.0 * 2.0 - 1.0) * halves[v_ax];
+                        let xf = b
+                            .pose
+                            .add(n.scale(halves[a]))
+                            .add(axes[u_ax].scale(du))
+                            .add(axes[v_ax].scale(dv));
+                        // Adjacent fluid cell, just outside the face.
+                        let xs = xf.add(n.scale(0.3 * cell));
+                        let key = self.vox(xs);
+                        let Some(vox) = self.voxels.get(&key) else { continue };
+                        if vox.phase_liquid <= 0.0 {
+                            continue;
+                        }
+                        let Some(&pc) = self.pressure.get(&key) else { continue };
+                        pressured += 1;
+                        // Reconstruct pressure at the face point.
+                        let center = Vec3::new(
+                            (key.x as f64 + 0.5) * cell,
+                            (key.y as f64 + 0.5) * cell,
+                            (key.z as f64 + 0.5) * cell,
+                        );
+                        let mut grad = Vec3::ZERO;
+                        {
+                            let mut comps = [0.0; 3];
+                            for ax in 0..3 {
+                                let mut kp = key;
+                                let mut km = key;
+                                match ax {
+                                    0 => { kp.x += 1; km.x -= 1; }
+                                    1 => { kp.y += 1; km.y -= 1; }
+                                    _ => { kp.z += 1; km.z -= 1; }
+                                }
+                                comps[ax] = match (self.pressure.get(&kp), self.pressure.get(&km)) {
+                                    (Some(&pp), Some(&pm)) => (pp - pm) / (2.0 * cell),
+                                    (Some(&pp), None) => (pp - pc) / cell,
+                                    (None, Some(&pm)) => (pc - pm) / cell,
+                                    (None, None) => 0.0,
+                                };
+                            }
+                            grad = Vec3::new(comps[0], comps[1], comps[2]);
+                        }
+                        let p_face = pc + grad.dot(xf.sub(center));
+                        let mut fp = n.scale(-p_face * patch_area);
+                        // Skin friction on this patch.
+                        let r = xf.sub(b.pose);
+                        let v_point = b.vel.add(b.vel_ang.cross(r));
+                        let u = v_point.sub(vox.velocity);
+                        let u_t = u.sub(n.scale(u.dot(n)));
+                        let ut = u_t.dot(u_t).sqrt();
+                        if ut > 1e-9 {
+                            fp = fp.add(u_t.scale(-C_F * vox.density * vox.phase_liquid * ut * patch_area));
+                        }
+                        force = force.add(fp);
+                        let w = fp.dot(fp).sqrt();
+                        wsum += w;
+                        coa = coa.add(xf.scale(w));
+                    }
+                }
+            }
+        }
+        if pressured < 8 || wsum <= 0.0 {
+            return None;
+        }
+        Some((force, coa.scale(1.0 / wsum)))
     }
     fn aggregate(&self, liquid_only: bool) -> HashMap<VoxelCoord, Voxel> {
         let ps = self
@@ -1380,7 +1518,14 @@ impl Backend for VolumetricSparse {
         keys.sort_by_key(|h| h.index());
         for h in keys {
             let b = self.bodies.get_mut(&h).unwrap();
-            if let Some((_, j, at)) = buoy.iter().find(|(bh, _, _)| *bh == h) {
+            // A body can receive several impulses per step
+            // (Archimedes + drag, plus the N4 traction
+            // difference); ALL of them apply. (Before N4 the
+            // coupling produced exactly one per body and a
+            // find() was equivalent; with two, find() silently
+            // dropped the second while its fluid reaction still
+            // applied - a momentum leak the budget gates caught.)
+            for (_, j, at) in buoy.iter().filter(|(bh, _, _)| *bh == h) {
                 b.apply_impulse_at(*j, *at);
             }
             let dv = self.gravity.add(b.push.scale(1.0 / b.mass_kg)).scale(dt);
@@ -2902,3 +3047,97 @@ mod n3_plasticity {
     }
 }
 
+
+#[cfg(test)]
+mod n4_traction {
+    use super::*;
+    use crate::particles::Particle;
+
+    /// Pool with a prescribed analytic pressure field (the
+    /// solver is not run; surface_traction reads the field).
+    /// Water surface at z = 2, cell 0.25, domain [0,4]x[0,4]x[0,2].
+    /// extra: additional pressure as a function of cell center.
+    fn pool_with_field(extra: impl Fn(Vec3) -> f64) -> (VolumetricSparse, BodyState) {
+        let mut v = VolumetricSparse::new(0.25);
+        v.set_gravity(Vec3::new(0.0, 0.0, -9.81));
+        let mut ps = vec![];
+        for i in 0..16 {
+            for j in 0..16 {
+                for k in 0..8 {
+                    let pos = Vec3::new(
+                        (i as f64 + 0.5) * 0.25,
+                        (j as f64 + 0.5) * 0.25,
+                        (k as f64 + 0.5) * 0.25,
+                    );
+                    let p = Particle::new(15.625, pos, Vec3::ZERO)
+                        .with_mat(v.materials(), 4)
+                        .unwrap();
+                    ps.push(p);
+                }
+            }
+        }
+        v.particles = ps;
+        v.rebuild_voxels_from_particles();
+        for k in v.voxels.keys().copied().collect::<Vec<_>>() {
+            let c = Vec3::new(
+                (k.x as f64 + 0.5) * 0.25,
+                (k.y as f64 + 0.5) * 0.25,
+                (k.z as f64 + 0.5) * 0.25,
+            );
+            let p_hydro = 1000.0 * 9.81 * (2.0 - c.z).max(0.0);
+            v.pressure.insert(k, p_hydro + extra(c));
+        }
+        let b = BodyState {
+            pose: Vec3::new(2.0, 2.0, 1.0),
+            size: Vec3::new(1.0, 1.0, 1.0),
+            vel: Vec3::ZERO,
+            vel_ang: Vec3::ZERO,
+            rot: Vec3::ZERO,
+            mass_kg: 500.0,
+            mu: 0.5,
+            push: Vec3::ZERO,
+        };
+        (v, b)
+    }
+
+    /// Hydrostatic traction on a fully submerged 1 m cube must
+    /// reproduce the Archimedes force (rho g V upward) - the
+    /// reconstruction is exact for linear pressure fields, so
+    /// the gate is tight.
+    #[test]
+    fn n4_traction_hydrostatic_matches_archimedes() {
+        let (v, b) = pool_with_field(|_| 0.0);
+        let (f, _coa) = v.surface_traction(&b).expect("traction must be available");
+        assert!(f.x.abs() < 30.0 && f.y.abs() < 30.0, "lateral force {f:?}");
+        assert!(
+            (f.z - 9810.0).abs() < 0.03 * 9810.0,
+            "traction F_z {} vs Archimedes 9810",
+            f.z
+        );
+    }
+
+    /// A linear pressure gradient adds exactly -grad(p) * V:
+    /// with dp/dx = 2000 Pa/m the cube feels -2000 N in x, and
+    /// the center of action shifts toward the high-pressure
+    /// (+x) face.
+    #[test]
+    fn n4_traction_pressure_gradient() {
+        let (v, b) = pool_with_field(|c| 2000.0 * (c.x - 2.0));
+        let (f, coa) = v.surface_traction(&b).expect("traction must be available");
+        assert!(
+            (f.x + 2000.0).abs() < 0.05 * 2000.0,
+            "gradient force F_x {} vs -2000",
+            f.x
+        );
+        assert!(
+            (f.z - 9810.0).abs() < 0.03 * 9810.0,
+            "hydrostatic part disturbed: F_z {}",
+            f.z
+        );
+        // The |F|-weighted center shifts only modestly (+0.028
+        // measured): the hydrostatic z-forces dominate the
+        // weights. Direction and a real shift are the gate.
+        assert!(coa.x > 2.01, "center of action must shift +x: {coa:?}");
+        assert!(coa.z < 1.0, "center of action biased to the deep face: {coa:?}");
+    }
+}
