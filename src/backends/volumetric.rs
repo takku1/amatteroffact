@@ -50,6 +50,8 @@ pub struct VolumetricSparse {
     responses: std::collections::BTreeMap<u32, (PhaseResponse, f64)>,
     liquid_box: Option<Aabb>,
     projection_errors: (f64, f64),
+    boundary_impulse: Vec3,
+    boundary_energy_j: f64,
     rigid_plane: Option<(Vec3, Vec3)>,
     gravity: Vec3, // arbitrary accel vector (default -z 9.81); no hard-coded axis
     particles: Vec<crate::particles::Particle>, // MPM particle state (integrated cycle)
@@ -97,6 +99,8 @@ impl VolumetricSparse {
             liquid_box: None,
             responses: Default::default(),
             projection_errors: (0., 0.),
+            boundary_impulse: Vec3::ZERO,
+            boundary_energy_j: 0.,
             rigid_plane: None,
             gravity,
             particles: vec![],
@@ -155,6 +159,8 @@ impl VolumetricSparse {
             angular_momentum: Vec3::ZERO,
             kinetic_j: 0.0,
             elastic_j: 0.0,
+            boundary_impulse: self.boundary_impulse,
+            boundary_energy_j: self.boundary_energy_j,
             gravitational_j: 0.0,
             sensible_j: 0.0,
             latent_j: 0.,
@@ -334,7 +340,15 @@ impl VolumetricSparse {
         // positions are clamped to it and the outward wall-normal
         // velocity component is removed.
         if let Some(b) = self.liquid_box {
+            // Boundary accounting (P3): what the wall removes is
+            // measured, not silently dropped — impulse delivered by
+            // the wall and kinetic energy dissipated by clamping
+            // accumulate into the totals.
+            let mut imp = Vec3::ZERO;
+            let mut e_removed = 0.0f64;
             for p in &mut self.particles {
+                let v_before = p.vel;
+                let pos_before = p.pos;
                 if p.pos.x < b.min.x {
                     p.pos.x = b.min.x;
                     if p.vel.x < 0.0 {
@@ -383,7 +397,15 @@ impl VolumetricSparse {
                         p.vel.z = 0.0;
                     }
                 }
+                if p.pos != pos_before {
+                    imp = imp.add(p.vel.sub(v_before).scale(p.mass));
+                    e_removed += 0.5
+                        * p.mass
+                        * (v_before.dot(v_before) - p.vel.dot(p.vel));
+                }
             }
+            self.boundary_impulse = self.boundary_impulse.add(imp);
+            self.boundary_energy_j += e_removed;
         }
         self.rebuild_voxels_from_particles();
     }
@@ -1970,5 +1992,49 @@ mod p6_elasticity_gates {
         let expect = crate::constitutive::elastic_energy_density(v.particles()[0].f, mu, lam) * (43.2 / rho);
         let got = v.matter_totals().elastic_j;
         assert!((got - expect).abs() < 1e-6 * expect, "totals {got} vs direct {expect}");
+    }
+}
+
+#[cfg(test)]
+mod p3_boundary_gate {
+    use super::*;
+    use crate::particles::Particle;
+
+    /// P3: wall containment is metered. A 2 kg particle fired at
+    /// the floor at 3 m/s must record exactly the impulse the wall
+    /// delivered (m * dv = +6 z) and the kinetic energy it removed
+    /// (9 J) in the totals — the boundary terms of the energy
+    /// budget that used to vanish silently.
+    #[test]
+    fn p3_wall_clamp_is_metered() {
+        let mut v = VolumetricSparse::new(1.0);
+        v.set_gravity(Vec3::ZERO);
+        v.set_liquid_box(Aabb::new(Vec3::ZERO, Vec3::new(2., 2., 2.))).unwrap();
+        let p = Particle::new(2.0, Vec3::new(1., 1., 0.6), Vec3::new(0., 0., -3.))
+            .with_mat(v.materials(), 1)
+            .unwrap();
+        v.particles = vec![p];
+        v.step_mpm(0.25);
+        let t = v.matter_totals();
+        assert!((t.boundary_impulse.z - 6.0).abs() < 1e-9, "impulse {:?}", t.boundary_impulse);
+        assert!((t.boundary_energy_j - 9.0).abs() < 1e-9, "energy {}", t.boundary_energy_j);
+        assert_eq!(v.particles()[0].pos.z, 0.0);
+        assert_eq!(v.particles()[0].vel.z, 0.0);
+    }
+
+    /// Control: motion that never touches a wall records nothing.
+    #[test]
+    fn p3_no_contact_no_accounting() {
+        let mut v = VolumetricSparse::new(1.0);
+        v.set_gravity(Vec3::ZERO);
+        v.set_liquid_box(Aabb::new(Vec3::ZERO, Vec3::new(4., 4., 4.))).unwrap();
+        let p = Particle::new(2.0, Vec3::new(2., 2., 2.), Vec3::new(0.1, 0., 0.))
+            .with_mat(v.materials(), 1)
+            .unwrap();
+        v.particles = vec![p];
+        v.step_mpm(0.25);
+        let t = v.matter_totals();
+        assert_eq!(t.boundary_energy_j, 0.0);
+        assert_eq!(t.boundary_impulse, Vec3::ZERO);
     }
 }

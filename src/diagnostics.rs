@@ -87,6 +87,13 @@ pub struct MatterTotals {
     pub angular_momentum: crate::foundation::Vec3,
     pub kinetic_j: f64,
     pub elastic_j: f64,
+    /// Cumulative impulse delivered BY the liquid-box walls to the
+    /// matter (the reaction the wall absorbs is the negative).
+    pub boundary_impulse: crate::foundation::Vec3,
+    /// Cumulative kinetic energy removed by liquid-box wall
+    /// clamping — the boundary dissipation term of the energy
+    /// budget, previously invisible.
+    pub boundary_energy_j: f64,
     pub gravitational_j: f64,
     pub sensible_j: f64,
     pub latent_j: f64,
