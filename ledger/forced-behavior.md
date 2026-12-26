@@ -41,3 +41,9 @@ Scope is the production path at the start of the consolidation, HEAD 9d4b384 plu
 * **Unsupported mechanism.** Explicit arbitrary boundary geometry, general traction and rigid contact, calibrated nonlocal granular flow, fracture, reactive species, latent heat evolution, gas EOS, capillarity, coupled pore pressure and GPU equivalence lack verified production implementations. See [catalog](catalog.md).
 
 For closure, record the replacement revision and compare enabled and disabled responses at equal physical duration. Include independent momentum and energy differences, h and Δt refinement, and links to actual runs. Retain the original finding for regression review.
+
+## Disposition at 622eb45
+
+Removed cell gravity and transport, independent cell stress, reseeding, whole-cell removal estimates, guessed ground, volume buoyancy, footprint reactions, spawn impulses, artificial hardening and synthetic energy and momentum CSV rows. Geometry now requires explicit boundaries. Pressure acts on liquid motion. See [the solver record](pressure.md) for retained approximations. The earlier duplicate-state findings describe intake only.
+
+Remaining implementation limitations include universal water heat capacity, friction-derived stiffness, unregistered-volume fallback, pure-liquid default when phase is omitted, binary full-liquid projection, dissipation from velocity averaging, single-feature contact, approximate rotation and lack of a complete work budget. The one-million-intersection limit per insertion bounds a single allocation request. It is a numerical resource limit with no material meaning.

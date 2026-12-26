@@ -1,6 +1,6 @@
 # Validation catalog
 
-Intake audit for 9d4b384 with the initial local point synchronization changes. Each row is an experiment. INCONCLUSIVE means a numerical path exists but the required evidence is incomplete. UNSUPPORTED means a prerequisite is missing, even if a proxy test exists. These are readiness verdicts, not fabricated run results. No run was executed to generate this table. Preserve failed runs separately from this intake assessment.
+Updated selected rows after 622eb45. PASS applies only to the indicated checks in [verification](../VERIFICATION.md) and [the ledger](consolidation.md). Remaining rows retain the intake audit for 9d4b384 with the initial local point synchronization changes. Each row is an experiment. INCONCLUSIVE means a numerical path exists but the required evidence is incomplete. UNSUPPORTED means a prerequisite is missing, even if a proxy test exists. These are readiness verdicts, not fabricated run results. Intake verdicts describe code inspection. Preserve failed runs separately from this intake assessment.
 
 For promotion, archive the exact revision and local changes, material data, formulation, initial state, geometry, forcing, spacing, time step, duration, measured series, independent budgets and predeclared tolerances. Compare at equal physical time. Report PASS only if all criteria hold, FAIL for measured violations and INCONCLUSIVE for incomplete evidence.
 
@@ -10,7 +10,7 @@ For promotion, archive the exact revision and local changes, material data, form
 |---|---|---|
 | Add after initialization | INCONCLUSIVE | Point, regional and material inventory increments equal request |
 | Remove in flight | INCONCLUSIVE | Zero residual removed stock after another step and reload |
-| Regional force | INCONCLUSIVE | Target Δp = FΔt, isolated control Δp = 0 |
+| Regional force | PASS | Target Δp = FΔt, isolated control Δp = 0 |
 | Melt deforming solid | UNSUPPORTED | Energy, latent fraction and shear response through transition |
 | Deform block | INCONCLUSIVE | Compare point support and deformed query and render bounds |
 | Reload deformed matter | INCONCLUSIVE | F, Fp, hardening and future trajectory match uninterrupted run |
@@ -40,10 +40,10 @@ For promotion, archive the exact revision and local changes, material data, form
 
 | Experiment | Verdict | Required comparison |
 |---|---|---|
-| Hydrostatic profile | UNSUPPORTED | Pressure slope ρg and force balance with explicit walls |
-| Long hydrostatics | UNSUPPORTED | 8,000 steps, RMS and peak speed, pressure error, force residual, divergence, density, volume and budgets across h, Δt and orientations |
+| Hydrostatic profile | PASS | Pressure slope ρg and force balance with explicit walls |
+| Long hydrostatics | PASS | 8,000 steps, RMS and peak speed, pressure error, force residual, divergence, density, volume and budgets across h, Δt and orientations |
 | Isolated fluid free fall | INCONCLUSIVE | Center of mass trajectory and relative speeds |
-| Sealed fluid | UNSUPPORTED | Explicit wall flux, volume and pressure gauge |
+| Sealed fluid | INCONCLUSIVE | Explicit wall flux, volume and pressure gauge |
 | U-tube | UNSUPPORTED | Both levels, period and equilibrium |
 | Communicating vessels | UNSUPPORTED | Final head difference and volume |
 | Vertical jet | INCONCLUSIVE | Apex, speed profile and flux |
@@ -135,8 +135,8 @@ For promotion, archive the exact revision and local changes, material data, form
 | Experiment | Verdict | Required comparison |
 |---|---|---|
 | Species conservation | INCONCLUSIVE | Independent per-species sums vs external flux |
-| Source/sink duration | INCONCLUSIVE | Equal integrated rates under time subdivision |
-| Overlapping additions | INCONCLUSIVE | Exact stock for aligned and offset regions |
+| Source/sink duration | PASS | Equal integrated rates under time subdivision |
+| Overlapping additions | PASS | Exact stock for aligned and offset regions |
 | Restore during contact | UNSUPPORTED | Contact impulses and pose after replay |
 | Snapshot fuzzing | INCONCLUSIVE | Structured rejection without panic or partial mutation |
 | Deterministic replay | INCONCLUSIVE | Canonical state hashes at each step |

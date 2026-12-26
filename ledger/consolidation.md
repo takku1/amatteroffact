@@ -11,3 +11,7 @@ The explicit rigid plane uses one supporting-feature centroid with normal impuls
 Snapshot v3 rejects v2. It stores point state, rigid state, external inputs, configuration, time debt and pending edits. Reads stage into a temporary backend. Query cells are rebuilt. Events are not replayed. Rates cover simulated substeps in a host advance. Re-stage for subsequent calls, including time debt.
 
 Windows native Cargo 1.100.1 with RUSTC_WRAPPER unset. cargo test --no-fail-fast -- --nocapture exited 0. Tests/authority covers overlap, removal, a 20 N s impulse, cell crossing, truncation, deformed continuation, rates (10 ms at 10/5/2.5 ms, 1.95 and 0.10 kg), and solid versus shear-disabled relative speed (0.0499062514 versus 0.05 m/s at 1 ms). The 8000-step cycle test is unconfined fall. No evidence for a chunk allocator, renderer, melting or moving fluid contact. Test audit and catalog describe intake, not promotion decisions.
+
+## Coupled pressure checkpoint
+
+622eb45 supersedes the v3 checkpoint with v4 snapshots, pressure observations and explicit liquid boundaries. The ablation now uses identical solid inputs and disables only the stress branch in a backend unit test. Switching to a liquid had confounded the comparison by activating the new projection. The controlled result remains 0.0499062514 versus 0.05 m/s. The shared predictor precedes liquid projection even when a distant solid is present. See [measured results](../VERIFICATION.md) and [remaining work](../STATUS.md).

@@ -1,27 +1,24 @@
-# MatterBaby architecture (backend-independent, volumetric destination)
+# MatterBaby architecture
 
-## Identity
-General-purpose volumetric matter simulation library — host-independent, composition-aware, conservation-driven, GPU-oriented (via Compute trait), scientifically validated. Legacy columns = compatibility backend / regression oracle. Target = full volumetric 3D. Validation = Watch3D. Consumer = Gaia.
+The host stages edits on World and advances a bounded interval. World splits time at dt_max, reports unprocessed time and queues observations. An addition or removal executes once. A rate, heat or acceleration command applies to all simulated substeps in that call. Further calls require fresh commands. A body push persists until changed.
 
-## Host contract (survives backend swap)
-- Full 3D everywhere: `Vec3`/Aabb XYZ, voxel grids X/Y/Z, `project/advect/contact` along all axes. `query_point` and `region_query` test z as a real axis (inside vs. air above). No heightfield, columns, or `[f64; 2]` anywhere in this repo. The former `legacy/` 2.5D verbatim tree is removed; oracle behavior is preserved via `oracle3d` volumetric tests.
-- Material occupancy + composition; state + force fields; spatial/boundary queries; conserved quantities + diagnostics.
-- Buffered edits (add/source/sink/remove/force/heat/body/weather); polled events; explicit numerical capabilities.
-- Opaque generational `Handle{index,generation}`; stale rejected; no layout exposure.
-- Point queries without full readback (`query_point`/`region_query` single-cell); full readback only via explicit snapshot.
-- Time split: host `advance(requested)` vs internal `step(dt)` with adaptive substeps, `TickReport{simulated,unprocessed,substeps,stable,budget_over,internal_dt}`.
-- Snapshots: backend/formulation/precision/material-DB/feature/format version mandatory; cross-backend restore `Unsupported` unless demonstrated.
+## Ownership
 
-## Modules (logical, not crate-per-dir)
-- `foundation` math/units/IDs/errors, determinism policy
-- `materials` composition/microstructure/phase + per-property models (additive mass, volume-mixture density, Voigt/Reuss/Hill, interface friction, phase-equilibrium data)
-- `backends::legacy` volumetric oracle (same API, 3D voxel storage, ledger/limits names)
-- `backends::volumetric` sparse voxel/MPM scaffold (projection, Signorini-Coulomb, NGF/enthalpy/Biot routing)
-- `world` host contract + capabilities
-- `storage` versioned snapshots; `diagnostics` conservation/limits/technique table
+| Quantity | Persistent owner | Derived or transient |
+|---|---|---|
+| Continuum inventory | Point stock by material handle and matching mass | Per-material totals, mixture samples and density per query volume |
+| Motion | Point position and velocity | Momentum, orbital angular momentum, kinetic and gravitational energy |
+| Solid mechanics | F, Fp and accumulated plastic strain | Elastic distortion, stress, quadrature volume and nodal impulses |
+| Thermal and composition | Point temperature, specified liquid fraction, porosity and material identity | Water-reference sensible energy and mass-weighted sample fields |
+| Rigid motion | Body pose, size, mass, velocity, rotation, angular velocity, friction and push | Contact impulse on an optional static plane |
+| Geometry and time | Explicit liquid box, rigid plane, gravity, configuration, clock, debt and pending commands | Rebuilt cell index, transient nodes, faces and linear system |
 
-## Better math (2024–25 integrated, doc 28)
-SIMPLE+omega+jv-closure projection (compatible div/grad adjoint Poisson, Jacobi/PCG; Tait only where compressible; 2024 mixed u-p MPM for locking) · Signorini-Coulomb friction cone + torque ∫r×σn shared with pressure (StiffGIPC/Implicit-Contact-Model refs; No-Free-Slide caveat) · μ(I)+NGF ḡ=Ad²∇²g−(g−g_loc)/t₀ with ξ · objective F=FeFp return-mapping J-library · enthalpy h(T,f)+L Stefan · Biot σ′=σ−αpI + Darcy FV-MPM two-velocity · balanced-force VOF/PLIC Laplace 72 Pa · phase-field Griffith G≥Gc · AMReX-style AMR with conservation gates. Neural constitutive = offline discovery rig only, never runtime.
+A point represents material integrated over a volume. Samples bin point centers. Current query geometry does not reconstruct the deformed material surface. Damage, chemical inventories, latent energy and independent spin are absent.
 
-## Why not column-centered
-Columns are a storage choice, not what matter is (STATUS). Public API carries no `LAYERS`, `Column`, page, or tile concepts. Legacy knowledge stays behind `BackendKind::LegacyColumns`.
+## Integration
+
+The CPU backend applies source and sink transfers, distributes heat by selected mass and adds external velocity increments. The shared material-point solve transfers momentum, predicts velocity gradients and solid stress, applies internal impulses and interpolates motion back. Fully liquid points then undergo [staggered projection](ledger/pressure.md). Every point moves once. Queries aggregate the result. No query cell evolves separately. Bodies integrate with an optional rigid plane. Fluid traction on bodies remains unsupported.
+
+World snapshot format 4 and behavior version 4 use the MBP4 backend payload. Versions 2 and 3 are rejected. The payload includes last pressure samples and projection diagnostics for immediate observation. They never seed the next solve. World configuration, material version and pending edits surround the backend payload. A failed backend decode leaves the live backend unchanged. Past events are cleared on successful restore.
+
+The historical column adapter delegates to the volumetric backend. It is not an independent numerical reference. See the [implementation ledger](ledger/consolidation.md).

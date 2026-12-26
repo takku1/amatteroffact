@@ -1,15 +1,12 @@
-# MatterBaby: status
+# Current status
 
-**Last Updated:** 25 December 2026
+The CPU reference advances persistent matter points and derives spatial queries. Explicit rigid-plane contact and grid-aligned liquid boxes are separate boundary models. The narrow equilibrium result is recorded in [verification](VERIFICATION.md). Read [promotion decisions](PROMOTION.md) before using historical claims.
 
-**Current Phase:** Rebuilt component v0.2.0 — host-independent contract + both backends live; volumetric scaffold under validation.
+## Unresolved work
 
-**Active Focus:** All F-fixtures promoted; MPM cycle hardened. Next: global traction certification, GPU, compressible EOS.
+- Point and material-handle conservation checks cover selected trajectories. No elemental chemistry or complete energy and boundary-work budget exists.
+- Projection assumes full liquid cells. Point scatter and resampling dissipate motion. Dynamic interfaces, deformation-aware geometry, fluid traction, arbitrary contact and full angular conservation need further work.
+- Elastic and plastic parameters remain proxies. Hardening, granular fluidity, fracture, damage, poromechanics, compressible gases, phase change and reactive transport lack validated production coupling.
+- Watch3D, GPU equivalence, million-element performance and the full [experiment catalog](ledger/catalog.md) remain open. The new hydro runner writes quantitative records without rendering.
 
-**Architecture Summary:** Backend-independent host API over sparse-voxel volumetric backend (destination) with legacy column backend preserved as regression oracle. Composition-aware materials with per-property models, generational handles, buffered edits/polled events, point queries, separated host/integration time, versioned snapshots.
-
-**Key Decisions:** Not a clone — rebuilt; columns not the foundation; diamond/graphite structure rule; no universal combine law; bit-identity only for relocation; gases architectural not current; validated evidence supersedes stale docs.
-
-**Deprecated/Legacy:** Column solver = compatibility only; scalar-threshold fracture, teleport contact, imposed buoyancy, stiff-EOS pressure retired per ledger.
-
-**Last Updated:** 2026-12-25
+The next priority is a moving-interface transfer test with independent boundary and energy budgets, followed by conservative local traction. Environmental scenes belong in validation.
