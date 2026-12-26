@@ -341,3 +341,88 @@ production implementation — Drucker-Prager covers the yield
 cap, not the rheology), F7 (liquid projection remains
 cell-marker), F9 (snapshot determinism gate is narrow),
 production compressible flow, general surface traction, GPU.
+
+---
+
+## Addendum 2026-12-26 (later still): the N-cycle (N1-N8)
+
+Second development cycle from the follow-up external audit
+(based on b8686ed, 169 tests visible to it; local verified
+baseline at cycle start was 172). All work executed and
+verified on the PC tree; suite at cycle end: **188 passed /
+0 failed** (baseline-n8final.txt). Commits: b1d42cd (N1),
+a849c25 (N2), b224ce3 (N3), d512061 + f3906fd (N4), cf7cb6f
+(N5), 979ef2f (N6), edd285f (N7), plus the N8 commit.
+
+- **N1 transfers**: direct MLS gradient REJECTED by
+  measurement (exact for linear fields but injected 22x
+  energy growth by breaking the gradient/divergence adjoint
+  pairing). Adopted instead: centroid-corrected nodal field -
+  every pinned fidelity configuration improved (worst case
+  0.26 -> 0.46, most > 0.9). APIC remains open.
+- **N2 budgets**: totals now include rigid bodies (spin via
+  the box inertia convention); projection impulse metered at
+  its source; all counters persist (behavior v9). The
+  momentum budget closes to < 1e-9 relative in the pool
+  scenario - the metering is complete, not sampled.
+- **N3 plasticity**: sand's 20 kPa intercept was the DP
+  pressure term at 1 m overburden mislabeled as cohesion -
+  corrected to a 500 Pa floor, honestly labeled. Plastic
+  dissipation is now metered exactly (yield_eff * d_gamma)
+  and persisted (v10), not thermalized. mu(I) is in
+  production for sand (Jop et al. values, labeled); the gate
+  observes dissipation, because under steady imposed flow
+  pbar is kinematically fixed (measured ratio 1.000 - a
+  caught error in the original gate design). F2 is CLOSED.
+- **N4 traction**: the solved pressure is true Pa (verified
+  from the projection scaling). A face-patch traction
+  integrator with gradient reconstruction is exact against
+  hydrostatic and linear-gradient fields (gates at 3%/5%).
+  Production applies the coupling impulse at the traction
+  center of action; applying the raw traction force was
+  tried and REJECTED (coarse-resolution solver noise
+  perturbed calibrated draft trajectories). Skin friction
+  added (C_F 0.004). The cycle also caught a real momentum
+  leak: the step loop applied only the FIRST coupling
+  impulse per body (find) while all reactions applied -
+  fixed to apply all, caught by the N2 budget gates.
+- **N5 compressible**: Tait-EOS pressure path in production;
+  dry air added as wire 10 (B = p0 reproduces ideal-gas
+  acoustics at reference). BUT coherent wave propagation is
+  NOT achieved: a Riemann step thermalizes into grid-scale
+  null modes of the linear-kernel stress operator (same
+  defect measured in an elastic bar). Characterized in
+  research/compressible_propagation.md; the fix family is
+  quadratic B-splines / APIC.
+- **N6 damage**: scalar damage with (1-d) modulus
+  degradation, sourced onset/failure strains for intact
+  rock, metered dissipation with an exact energy identity
+  gate, fracture separation verified against an intact
+  control. Poromechanics and multiphase: full requirements
+  analysis in research/poromechanics_multiphase.md, no
+  stubs; both remain Unsupported, honestly.
+- **N7 historical benchmarks**: dam-break depth profile
+  tracks Ritter (0.09 m mean error, gated) but the front
+  runs at 0.38x Ritter - the same slow-wave factor as N5.
+  Angle of repose NOT met: the pile slumps and spreads but
+  never relaxes to the friction cone on laboratory
+  timescales (return-mapping creep + resolution). Both
+  pinned as characterizations in
+  research/historical_benchmarks.md; repose stays OPEN.
+- **N8 performance/GPU**: step cost ~2.7-6 us per particle
+  per step, near-linear to 64k (research/performance.md).
+  GPU readiness: formulation portable, data structures not;
+  FP64 is the first blocker (consumer GPUs at 1/64 rate make
+  a naive port slower than CPU), then the HashMap grid, the
+  CG, and ordering determinism. Phased plan in
+  research/gpu_readiness.md. No GPU code written.
+
+Cross-cycle theme, stated plainly: the engine's constitutive
+layer is now substantially real (pressure-dependent yield,
+mu(I), damage, EOS, traction), and its remaining deficits
+have converged on ONE root - the transfer discretization
+(linear kernels, 1 particle/cell quadrature, cell-marker
+liquid velocities) transports waves and sustained granular
+flow at a fraction of physical rates. The next cycle's
+highest-leverage item is the transfer upgrade (quadratic
+B-splines, then APIC), not more constitutive breadth.
