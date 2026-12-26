@@ -321,6 +321,58 @@ impl VolumetricSparse {
         for p in &mut self.particles {
             p.pos = p.pos.add(p.vel.scale(dt));
         }
+        // Liquid-box wall closure (2026-12-26, lab investigation):
+        // the projection closes the box's boundary FACES, but
+        // particles inherit whole-cell velocities (cell-marker
+        // assignment), so a bottom-layer particle can hold a small
+        // wall-normal velocity the face field does not have at the
+        // wall, and unconstrained advection carried it through the
+        // floor — every recorded lab escape was exactly this
+        // (z = -0.00015..-0.0004 m, small downward velocity, mass
+        // conserved). The box is a hard container everywhere else in
+        // the design (step() refuses outside matter), so advected
+        // positions are clamped to it and the outward wall-normal
+        // velocity component is removed.
+        if let Some(b) = self.liquid_box {
+            for p in &mut self.particles {
+                if p.pos.x < b.min.x {
+                    p.pos.x = b.min.x;
+                    if p.vel.x < 0.0 {
+                        p.vel.x = 0.0;
+                    }
+                }
+                if p.pos.x > b.max.x {
+                    p.pos.x = b.max.x;
+                    if p.vel.x > 0.0 {
+                        p.vel.x = 0.0;
+                    }
+                }
+                if p.pos.y < b.min.y {
+                    p.pos.y = b.min.y;
+                    if p.vel.y < 0.0 {
+                        p.vel.y = 0.0;
+                    }
+                }
+                if p.pos.y > b.max.y {
+                    p.pos.y = b.max.y;
+                    if p.vel.y > 0.0 {
+                        p.vel.y = 0.0;
+                    }
+                }
+                if p.pos.z < b.min.z {
+                    p.pos.z = b.min.z;
+                    if p.vel.z < 0.0 {
+                        p.vel.z = 0.0;
+                    }
+                }
+                if p.pos.z > b.max.z {
+                    p.pos.z = b.max.z;
+                    if p.vel.z > 0.0 {
+                        p.vel.z = 0.0;
+                    }
+                }
+            }
+        }
         self.rebuild_voxels_from_particles();
     }
 

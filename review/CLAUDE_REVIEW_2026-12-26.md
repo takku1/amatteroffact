@@ -200,3 +200,42 @@ Full suite at this checkpoint: **160 passed / 0 failed**
   above), brandnewworld/gamematerialtest assertion audit (Dillon
   section 4 — not yet done), storage/diagnostics/foundation/rules
   internals not yet inspected.
+
+---
+
+## Addendum (2026-12-26, later): lab domain escapes — classified and fixed; F12 opened
+
+An external audit of the pushed checkpoint asked why all six
+dynamic lab scenarios report matter outside the configured
+domain. Reproduced deterministically (identical stop steps and
+counts), then inspected the escaping particles directly:
+
+- Every escape is through the FLOOR (z < 0) by 0.15–0.37 mm, with
+  small downward velocity, mass error exactly 0. Not outflow (the
+  tank is sealed by design), not a configuration error, not mass
+  leakage. Classification: **boundary-advection defect**. The
+  projection closes the box's boundary faces, but particles
+  inherit whole-cell velocities (the F7 cell-marker assignment),
+  so a bottom-layer particle can hold a downward velocity the face
+  field does not have at the wall, and unconstrained advection
+  carried it through.
+- Fix: after advection, positions are clamped to the liquid box
+  and the outward wall-normal velocity component is removed — the
+  box is a hard container everywhere else in the design (step()
+  refuses outside matter). All seven lab cases now run the full
+  1.5 s with outside = 0 and mass error 0; runs/lab data and
+  summary.csv regenerated from the fixed code (videos and the
+  review page predate the fix and were not re-rendered).
+
+**F12 (new, open): whirlpool pressure-solve non-convergence.**
+With containment fixed, whirlpool completes but reports
+converged=false on 58 of 300 steps during its forced phase
+(steps ~103–180): CG fails to reach the 1e-10 tolerance within
+512 iterations, residuals up to ~71, worst divergence 1.47 /s.
+Raising the budget to 2048 did NOT help (64 bad steps — the
+trajectory is chaotic, but non-convergence persists), so this is
+conditioning or a solver defect, not a budget problem. Mass is
+conserved and nothing escapes; the solve reports its failure
+honestly. Root cause not yet established — candidates: free-
+surface face-mobility conditioning, CG breakdown on near-empty
+cells. The tolerance was NOT loosened to make the check pass.
