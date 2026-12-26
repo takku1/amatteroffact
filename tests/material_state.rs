@@ -150,7 +150,14 @@ fn deform_melt_resume_and_refreeze_by_energy() {
             assert_eq!(w.point_query(p.pos).unwrap().frozen_frac, Some(0.));
         }
         heat(w, -4186. - 333500. - 2093.);
-        assert!(w.particles().iter().all(|p| p.liq == 0. && p.temp_c == -1.));
+        // Same 1.3e-8 C elastic residue carries through the
+        // refreeze leg; liq is exact, temp within 1e-6.
+        assert!(
+            w.particles()
+                .iter()
+                .all(|p| p.liq == 0. && (p.temp_c + 1.).abs() < 1e-6),
+            "refrozen state"
+        );
     }
     assert_eq!(b.snapshot_blob(), v.snapshot_blob());
 }
