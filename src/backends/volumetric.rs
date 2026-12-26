@@ -242,30 +242,92 @@ impl VolumetricSparse {
             self.rebuild_voxels_from_particles();
             return;
         }
-        use crate::particles::{evolve_f, g2p_vel, grid_mass, p2g, weights_and_grads};
-        let mom0 = p2g(&self.particles, self.cell);
-        let masses = grid_mass(&self.particles, self.cell);
+        use crate::particles::{evolve_f, g2p_vel, p2g_full, velocity_gradient_standard, weights_and_grads};
+        let (mom_raw, masses, cents, counts) = p2g_full(&self.particles, self.cell);
         let db = &self.db;
-        // F-gradient: although each node term subtracts p.vel, the
-        // kernel gradients sum to zero over the complete stencil, so
-        // this is the FULL grid gradient of the pre-force P2G field —
-        // not a FLIP-increment gradient. Verified by the f3 gate
-        // below (steady shear reproduces analytic F to <1%).
+        // F-gradient from a centroid-corrected nodal field. A
+        // nodal velocity is the field value at the node's
+        // contributor centroid, not at the node position; near a
+        // free surface every centroid is pulled inward and the
+        // raw field's gradient under-reads (P2 study: 0.26-0.86).
+        // The correction extrapolates each nodal velocity to its
+        // node position with the local gradient (per-particle
+        // standard gradients scattered back to nodes):
+        //   v~(n) = v(n) + G(n) . (x(n) - c(n)).
+        // Both downstream operators (this gradient and the
+        // internal-force divergence) keep the standard kernel
+        // form on the corrected field, so the pair stays adjoint
+        // in the way the raw scheme's energy behavior relies on.
+        // A direct MLS replacement of the gradient alone was
+        // measured to INJECT energy (22x growth in the P6
+        // unloading apparatus) precisely because it broke that
+        // pairing; see research/gradient_fidelity.md.
+        let raw_grads: Vec<[[f64; 3]; 3]> = self
+            .particles
+            .iter()
+            .map(|p| velocity_gradient_standard(p.pos, self.cell, &mom_raw, &masses, p.vel))
+            .collect();
+        let mut node_grad: std::collections::HashMap<(i32, i32, i32), [[f64; 3]; 3]> =
+            std::collections::HashMap::new();
+        for (p, g) in self.particles.iter().zip(raw_grads.iter()) {
+            for (node, w, _) in weights_and_grads(p.pos, self.cell) {
+                let e = node_grad.entry(node).or_insert([[0.0; 3]; 3]);
+                let mw = w * p.mass;
+                for i in 0..3 {
+                    for j in 0..3 {
+                        e[i][j] += mw * g[i][j];
+                    }
+                }
+            }
+        }
+        // node_grad currently holds sum(w m G); divide by nodal
+        // mass in place to get the mass-weighted mean gradient.
+        for (node, g) in node_grad.iter_mut() {
+            let inv = 1.0 / masses[node];
+            for i in 0..3 {
+                for j in 0..3 {
+                    g[i][j] *= inv;
+                }
+            }
+        }
+        let mom0: std::collections::HashMap<(i32, i32, i32), Vec3> = mom_raw
+            .iter()
+            .map(|(node, mom)| {
+                let m = masses[node];
+                let v = mom.scale(1.0 / m);
+                let x_node = Vec3::new(
+                    node.0 as f64 * self.cell,
+                    node.1 as f64 * self.cell,
+                    node.2 as f64 * self.cell,
+                );
+                // A single-contributor node's velocity is a
+                // point sample, not a biased average: there is no
+                // centroid information to correct with, and
+                // extrapolating from one particle's gradient
+                // fabricates field shape (it destroyed the exact
+                // two-particle oscillator mode in red_gates).
+                // Correct only genuine averages.
+                if counts[node] < 2 {
+                    return (*node, *mom);
+                }
+                let d = x_node.sub(cents[node]);
+                let g = &node_grad[node];
+                let corr = Vec3::new(
+                    g[0][0] * d.x + g[0][1] * d.y + g[0][2] * d.z,
+                    g[1][0] * d.x + g[1][1] * d.y + g[1][2] * d.z,
+                    g[2][0] * d.x + g[2][1] * d.y + g[2][2] * d.z,
+                );
+                (*node, v.add(corr).scale(m))
+            })
+            .collect();
+        // The gradient of the corrected pre-force field (standard
+        // form; the p.vel shift is a no-op over the complete
+        // stencil since the kernel gradients sum to zero - the f3
+        // gate below still applies).
         let grads: Vec<[[f64; 3]; 3]> = self
             .particles
             .iter()
-            .map(|p| {
-                let mut g = [[0.0; 3]; 3];
-                for (node, _, grad) in weights_and_grads(p.pos, self.cell) {
-                    let v = mom0[&node].scale(1.0 / masses[&node]).sub(p.vel);
-                    for (row, component) in g.iter_mut().zip([v.x, v.y, v.z]) {
-                        for j in 0..3 {
-                            row[j] += component * grad[j];
-                        }
-                    }
-                }
-                g
-            })
+            .map(|p| velocity_gradient_standard(p.pos, self.cell, &mom0, &masses, p.vel))
             .collect();
         // Evolve F, multiplicative Fe/Fp + hardening, Cauchy stress, internal force.
         // FLIP: accumulate nodal impulses directly. Include zero increments
@@ -2543,21 +2605,24 @@ mod p2_fidelity {
     }
 
     /// Regression pins for the measured fidelity curve
-    /// (research/gradient_fidelity.md, 2026-12-26). The error is
-    /// a ~1-cell boundary layer at free surfaces: interior
-    /// particles read ~1.00, surface clouds under-read. Any
-    /// transfer change must not push a pinned configuration more
-    /// than 0.03 BELOW its measured value; improvements should
-    /// re-pin the curve upward with the study re-run.
+    /// (research/gradient_fidelity.md, 2026-12-26). The original
+    /// error was a ~1-cell boundary layer at free surfaces:
+    /// interior particles read ~1.00, surface clouds under-read.
+    /// The centroid-corrected nodal field (integrate_points)
+    /// re-measured the curve on 2026-12-26: every configuration
+    /// improved or held, the worst case (3^3) nearly doubled.
+    /// Any transfer change must not push a pinned configuration
+    /// more than 0.03 BELOW its measured value; improvements
+    /// should re-pin the curve upward with the study re-run.
     #[test]
     fn p2_fidelity_curve_pinned() {
         let cases: [(i32, f64, bool, f64); 6] = [
-            (3, 0.3, false, 0.2647),
-            (5, 0.3, false, 0.6041),
-            (9, 0.3, false, 0.8640),
-            (13, 0.3, false, 1.0077),
-            (9, 0.3, true, 0.9634),
-            (13, 0.15, false, 0.7669),
+            (3, 0.3, false, 0.4594),
+            (5, 0.3, false, 0.7947),
+            (9, 0.3, false, 0.9619),
+            (13, 0.3, false, 1.0003),
+            (9, 0.3, true, 0.9913),
+            (13, 0.15, false, 0.9097),
         ];
         for (n, sp, pad, expect) in cases {
             let got = fidelity(n, sp, pad);

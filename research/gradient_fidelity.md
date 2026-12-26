@@ -59,3 +59,48 @@ rewrite is ever undertaken for other reasons. Until then the
 measured curve is pinned by the regression gate
 p2_fidelity_curve_pinned: no transfer change may push a pinned
 configuration more than 0.03 below these values.
+
+## Addendum 2026-12-26 (later): correction implemented
+
+Two corrections were tried against this study's diagnosis.
+
+**Direct MLS gradient — REJECTED by measurement.** Replacing
+the F-evolution gradient with a moving-least-squares fit over
+(contributor centroid, nodal velocity) samples is exact for
+linear fields on any coverage (the 3^3 case read 1.0000), but
+paired with the unchanged standard force divergence it
+INJECTS energy: the P6 spontaneous-unloading apparatus grew
+its elastic energy 22x in 80 steps at a CFL-compliant
+timestep, where the standard pair decays monotonically. The
+discrete gradient and divergence must stay adjoint in the way
+the original pair is; a one-sided replacement breaks the
+exchange balance between kinetic and elastic energy.
+
+**Centroid-corrected nodal field — ADOPTED.** Each nodal
+velocity is extrapolated from its contributor centroid to the
+node position using the local gradient (per-particle standard
+gradients scattered back to nodes, mass-weighted):
+v~(n) = v(n) + G(n)·(x(n) − c(n)). Nodes with a single
+contributor are left uncorrected: a point sample carries no
+centroid information, and extrapolating it destroyed the
+exact two-particle oscillator mode (tests/red_gates.rs) —
+with the contributor rule that mode is preserved exactly.
+Both downstream operators keep the standard kernel form on
+the corrected field, so the adjoint pairing survives.
+
+Re-measured fidelity curve (same harness):
+
+| Config | Before | After |
+| --- | --- | --- |
+| 3^3, spacing 0.3 | 0.2647 | 0.4594 |
+| 5^3, spacing 0.3 | 0.6041 | 0.7947 |
+| 9^3, spacing 0.3 | 0.8640 | 0.9619 |
+| 13^3, spacing 0.3 | 1.0077 | 1.0003 |
+| 9^3 + halo | 0.9634 | 0.9913 |
+| 13^3, spacing 0.15 | 0.7669 | 0.9097 |
+
+The residual deficit concentrates in clouds smaller than a
+cell (3^3 = a 0.9 m cloud in a 1 m cell), where the sampled
+field is barely defined. APIC remains the open stronger
+option; it changes both transfers and the snapshot format
+(per-particle affine state) and is a project of its own.

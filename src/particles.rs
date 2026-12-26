@@ -200,6 +200,84 @@ pub fn g2p_vel(
     }
 }
 
+/// Single P2G scatter producing nodal momentum, nodal mass, and
+/// the mass-weighted centroid of the particles contributing to
+/// each node. The centroid records where a node's momentum
+/// actually came from; the nodal-field correction in the
+/// volumetric backend uses it to remove the reconstruction bias
+/// the nominal node positions introduce
+/// (measured in research/gradient_fidelity.md: nodal velocities
+/// are field values at their contributor centroids, not at the
+/// node, and near a free surface every centroid is pulled
+/// inward, which is exactly where the standard gradient
+/// under-reads).
+pub fn p2g_full<S>(
+    particles: &[Particle<S>],
+    cell: f64,
+) -> (
+    HashMap<(i32, i32, i32), Vec3>,
+    HashMap<(i32, i32, i32), f64>,
+    HashMap<(i32, i32, i32), Vec3>,
+    HashMap<(i32, i32, i32), u32>,
+) {
+    let mut mom: HashMap<(i32, i32, i32), Vec3> = HashMap::new();
+    let mut mass: HashMap<(i32, i32, i32), f64> = HashMap::new();
+    let mut mpos: HashMap<(i32, i32, i32), Vec3> = HashMap::new();
+    let mut count: HashMap<(i32, i32, i32), u32> = HashMap::new();
+    for p in particles {
+        let (bx, wx) = w3(p.pos.x / cell);
+        let (by, wy) = w3(p.pos.y / cell);
+        let (bz, wz) = w3(p.pos.z / cell);
+        for i in 0..2 {
+            for j in 0..2 {
+                for k in 0..2 {
+                    let w = wx[i] * wy[j] * wz[k];
+                    if w == 0.0 {
+                        continue;
+                    }
+                    let key = (bx + i as i32, by + j as i32, bz + k as i32);
+                    *count.entry(key).or_insert(0) += 1;
+                    let mw = p.mass * w;
+                    *mass.entry(key).or_insert(0.0) += mw;
+                    let e = mom.entry(key).or_insert(Vec3::ZERO);
+                    *e = e.add(p.vel.scale(mw));
+                    let c = mpos.entry(key).or_insert(Vec3::ZERO);
+                    *c = c.add(p.pos.scale(mw));
+                }
+            }
+        }
+    }
+    let cent = mpos
+        .into_iter()
+        .map(|(k, s)| (k, s.scale(1.0 / mass[&k])))
+        .collect();
+    (mom, mass, cent, count)
+}
+
+/// Standard velocity gradient at a particle: sum over stencil
+/// nodes of (v_node - v_p) outer grad(w). Exact for a linear
+/// field only when the nodal samples sit at their nominal
+/// positions with symmetric coverage; near free surfaces it
+/// under-reads (the P2 study measured 0.26-0.86).
+pub fn velocity_gradient_standard(
+    pos: Vec3,
+    cell: f64,
+    mom: &HashMap<(i32, i32, i32), Vec3>,
+    masses: &HashMap<(i32, i32, i32), f64>,
+    pvel: Vec3,
+) -> [[f64; 3]; 3] {
+    let mut g = [[0.0; 3]; 3];
+    for (node, _, grad) in weights_and_grads(pos, cell) {
+        let v = mom[&node].scale(1.0 / masses[&node]).sub(pvel);
+        for (row, component) in g.iter_mut().zip([v.x, v.y, v.z]) {
+            for j in 0..3 {
+                row[j] += component * grad[j];
+            }
+        }
+    }
+    g
+}
+
 /// F evolution: F += dt * grad(v) · F (first-order, explicit).
 pub fn evolve_f(f: [[f64; 3]; 3], grad: [[f64; 3]; 3], dt: f64) -> [[f64; 3]; 3] {
     let mut out = [[0.0; 3]; 3];
