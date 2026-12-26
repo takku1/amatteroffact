@@ -3454,3 +3454,154 @@ mod n6_damage {
         assert_eq!(w.matter_totals().damage_dissipation_j, 123.5);
     }
 }
+
+
+#[cfg(test)]
+mod n7_benchmarks {
+    use super::*;
+    use crate::backends::Backend;
+    use crate::particles::Particle;
+
+    /// Inherited benchmark 1 (legacy gamematerialtest
+    /// physics.rs, P8 audit): Ritter's exact dam break. The
+    /// legacy column solver matched the analytic DEPTH PROFILE
+    /// to <1% mean error. The volumetric solver's profile
+    /// behind the front tracks Ritter (measured mean error
+    /// 0.09 m over the first five columns at t = 1 s), but the
+    /// whole evolution runs slow: the front reaches only
+    /// ~0.38x the Ritter position (3.11 m vs 8.26 m at t = 1).
+    /// Both numbers are pinned as characterizations - the
+    /// profile as a gate, the front as a no-regression pin
+    /// with the shortfall documented in
+    /// research/historical_benchmarks.md.
+    #[test]
+    fn n7_dam_break_profile_and_front() {
+        let mut v = VolumetricSparse::new(0.25);
+        v.set_liquid_box(Aabb::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(8.0, 1.0, 1.25))).unwrap();
+        let mut ps = vec![];
+        for i in 0..8 {
+            for j in 0..4 {
+                for k in 0..4 {
+                    let pos = Vec3::new(0.125 + 0.25 * i as f64, 0.125 + 0.25 * j as f64, 0.125 + 0.25 * k as f64);
+                    let p = Particle::new(15.625, pos, Vec3::ZERO)
+                        .with_mat(v.materials(), 4)
+                        .unwrap();
+                    ps.push(p);
+                }
+            }
+        }
+        v.particles = ps;
+        let dt = 1.0 / 240.0;
+        for _ in 0..240 {
+            Backend::step(&mut v, dt).unwrap();
+        }
+        // Depth profile at t = 1 over the established region.
+        let c0 = (9.81f64).sqrt();
+        let mut err = 0.0;
+        for c in 0..5 {
+            let xc = 0.25 + 0.5 * c as f64;
+            let mut top = 0.0f64;
+            for p in v.particles.iter() {
+                if (p.pos.x - xc).abs() < 0.25 {
+                    top = top.max(p.pos.z + 0.125);
+                }
+            }
+            let sv = (xc - 2.0) / 1.0;
+            let want = if sv < -c0 { 1.0 } else if sv > 2.0 * c0 { 0.0 } else { (2.0 * c0 - sv).powi(2) / (9.0 * 9.81) };
+            err += (top - want).abs();
+        }
+        err /= 5.0;
+        assert!(err < 0.12, "dam-break profile mean error {err:.3} m");
+        let front = v.particles.iter().map(|p| p.pos.x).fold(0.0f64, f64::max);
+        let ratio = front / (2.0 + 2.0 * c0);
+        assert!(
+            ratio > 0.30 && ratio < 0.50,
+            "front characterization changed: {front:.2} m (ratio {ratio:.2}); see research/historical_benchmarks.md"
+        );
+    }
+
+    /// Inherited benchmark 2: angle of repose. The legacy
+    /// solver's piles settle with steepest slope inside
+    /// [0.6, 1.1] x the friction coefficient. The volumetric
+    /// plasticity does NOT relax to the cone on laboratory
+    /// timescales: a cylindrical pile slumps (center of mass
+    /// drops, mean radius grows) but keeps slopes far above
+    /// the friction band - the explicit return mapping creeps
+    /// too slowly at near-cap stress states, and a 3-layer
+    /// pile is barely a continuum. This gate pins the verified
+    /// behavior (slumping + spreading + persistent steep
+    /// slopes) so a future granular-flow improvement must
+    /// update it deliberately. Full record:
+    /// research/historical_benchmarks.md.
+    #[test]
+    fn n7_repose_characterization() {
+        let mut v = VolumetricSparse::new(0.25);
+        let mut ps = vec![];
+        for i in 0..12 {
+            for j in 0..12 {
+                for k in 0..2 {
+                    let pos = Vec3::new(0.125 + 0.25 * i as f64, 0.125 + 0.25 * j as f64, 0.125 + 0.25 * k as f64);
+                    let p = Particle::new(1600.0 * 0.015625, pos, Vec3::ZERO)
+                        .with_mat(v.materials(), 1)
+                        .unwrap();
+                    ps.push(p);
+                }
+            }
+        }
+        let n_floor = ps.len();
+        for i in 0..12 {
+            for j in 0..12 {
+                for k in 0..3 {
+                    let x = 0.125 + 0.25 * i as f64;
+                    let y = 0.125 + 0.25 * j as f64;
+                    if (x - 1.5).hypot(y - 1.5) > 0.75 {
+                        continue;
+                    }
+                    let pos = Vec3::new(x, y, 0.625 + 0.25 * k as f64);
+                    let p = Particle::new(1600.0 * 0.015625, pos, Vec3::ZERO)
+                        .with_mat(v.materials(), 1)
+                        .unwrap();
+                    ps.push(p);
+                }
+            }
+        }
+        let (n_pile, z0, r0) = {
+            let n = (ps.len() - n_floor) as f64;
+            let z: f64 = ps.iter().skip(n_floor).map(|p| p.pos.z).sum::<f64>() / n;
+            let r: f64 = ps.iter().skip(n_floor).map(|p| (p.pos.x - 1.5).hypot(p.pos.y - 1.5)).sum::<f64>() / n;
+            (n, z, r)
+        };
+        v.particles = ps;
+        let dt = 1.0 / 480.0;
+        for _ in 0..1200 {
+            Backend::step(&mut v, dt).unwrap();
+            for p in v.particles.iter_mut().take(n_floor) {
+                p.vel = Vec3::ZERO;
+            }
+        }
+        let z1: f64 = v.particles.iter().skip(n_floor).map(|p| p.pos.z).sum::<f64>() / n_pile;
+        let r1: f64 = v.particles.iter().skip(n_floor).map(|p| (p.pos.x - 1.5).hypot(p.pos.y - 1.5)).sum::<f64>() / n_pile;
+        assert!(z1 < z0 - 0.03, "pile must slump: mean z {z0:.3} -> {z1:.3}");
+        assert!(r1 > r0 + 0.05, "pile must spread: mean r {r0:.3} -> {r1:.3}");
+        let mut h = [[0.0f64; 12]; 12];
+        for p in v.particles.iter().skip(n_floor) {
+            let ix = ((p.pos.x / 0.25) as i32).clamp(0, 11) as usize;
+            let iy = ((p.pos.y / 0.25) as i32).clamp(0, 11) as usize;
+            h[iy][ix] = h[iy][ix].max(p.pos.z);
+        }
+        let mut steepest = 0.0f64;
+        for y in 1..11 {
+            for x in 1..11 {
+                if h[y][x] > 0.55 {
+                    let sx = (h[y][x + 1] - h[y][x - 1]) / 0.5;
+                    let sy = (h[y + 1][x] - h[y - 1][x]) / 0.5;
+                    steepest = steepest.max(sx.hypot(sy));
+                }
+            }
+        }
+        assert!(
+            steepest > 0.66,
+            "characterization changed: steepest slope {steepest:.2} entered the legacy repose band [0.36, 0.66] - update research/historical_benchmarks.md and this gate deliberately"
+        );
+    }
+}
