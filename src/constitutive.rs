@@ -2,10 +2,11 @@
 //! stress path of the particle solver (neo-Hookean Fe/Fp return
 //! mapping with optional data-driven hardening), and
 //! elastic_energy_density/elastic_part serve production energy
-//! accounting. The remaining functions (eos_linear, eos_tait,
-//! stress_trace, mu_i) are bench/reference formulas: unit-pinned,
-//! honestly labeled, and NOT wired into the solver — mu(I) in
-//! particular has no production caller yet (granular gap, F2).
+//! accounting. mu_i has a production caller since N3: materials
+//! carrying mu(I) facts get a rate-dependent Drucker-Prager
+//! slope evaluated per particle in the volumetric backend. The
+//! remaining functions (eos_linear, eos_tait, stress_trace) are
+//! bench/reference formulas: unit-pinned and honestly labeled.
 
 /// Linear EOS pressure p = K * (J - 1) with density coupling (MPa scale).
 pub fn eos_linear(j: f64, bulk_pa: f64) -> f64 { bulk_pa * (j - 1.0).max(-0.9) }
@@ -107,7 +108,7 @@ pub fn polar(f: [[f64; 3]; 3]) -> ([[f64; 3]; 3], [[f64; 3]; 3]) {
 /// Isotropic hardening: effective yield grows with accumulated plastic strain pbar.
 /// Returns (Fp_new, Fe_new, Cauchy stress via neo-Hookean, pbar_new).
 pub fn return_mapping_mult(f: [[f64; 3]; 3], fp: [[f64; 3]; 3], mu: f64, lam: f64, yield_stress: f64) -> ([[f64; 3]; 3], [[f64; 3]; 3], [[f64; 3]; 3]) {
-    let (fp2, fe2, s2, _p) = return_mapping_mult_h(f, fp, mu, lam, yield_stress, 0.0, 0.0, 0.0);
+    let (fp2, fe2, s2, _p, _d) = return_mapping_mult_h(f, fp, mu, lam, yield_stress, 0.0, 0.0, 0.0);
     (fp2, fe2, s2)
 }
 
@@ -119,8 +120,14 @@ pub fn return_mapping_mult(f: [[f64; 3]; 3], fp: [[f64; 3]; 3], mu: f64, lam: f6
 /// Mohr-Coulomb triaxial match M = 6 sin(phi) / (3 - sin(phi)),
 /// phi = atan(friction) — see materials::dp_slope_for_index.
 /// Tension never strengthens.
-pub fn return_mapping_mult_h(f: [[f64; 3]; 3], fp: [[f64; 3]; 3], mu: f64, lam: f64, yield0: f64, hardening: f64, pbar: f64, dp_slope: f64) -> ([[f64; 3]; 3], [[f64; 3]; 3], [[f64; 3]; 3], f64) {
-    let fp_inv = match inv3(fp) { Some(i) => i, None => return (fp, f, [[0.0; 3]; 3], pbar) };
+///
+/// The fifth return value is the plastic dissipation density
+/// (per unit reference volume) of this return: in this
+/// normalization the von Mises stress at yield and the
+/// equivalent plastic strain increment combine to exactly
+/// yield_eff * d_gamma, with d_gamma the pbar increment.
+pub fn return_mapping_mult_h(f: [[f64; 3]; 3], fp: [[f64; 3]; 3], mu: f64, lam: f64, yield0: f64, hardening: f64, pbar: f64, dp_slope: f64) -> ([[f64; 3]; 3], [[f64; 3]; 3], [[f64; 3]; 3], f64, f64) {
+    let fp_inv = match inv3(fp) { Some(i) => i, None => return (fp, f, [[0.0; 3]; 3], pbar, 0.0) };
     let fe = mat_mul(f, fp_inv);
     let (r, s_mat) = polar(fe);
     // Principal stretches from symmetric S eigen frame via SVD of S (diag of sig of fe).
@@ -150,13 +157,13 @@ pub fn return_mapping_mult_h(f: [[f64; 3]; 3], fp: [[f64; 3]; 3], mu: f64, lam: 
     for i in 0..3 { for j2 in 0..3 {
         sig_c[i][j2] = (mu * (feft[i][j2] - if i == j2 { 1.0 } else { 0.0 }) + lam * j.ln() * if i == j2 { 1.0 } else { 0.0 }) / j;
     } }
-    let fe_inv = match inv3(fe_new) { Some(i) => i, None => return (fp, fe_new, sig_c, pbar) };
+    let fe_inv = match inv3(fe_new) { Some(i) => i, None => return (fp, fe_new, sig_c, pbar, 0.0) };
     let fp_new = mat_mul(fe_inv, f);
     let _ = s_mat;
     // Accumulated plastic strain from projected deviatoric adjustment.
     let d_gamma = (n - n * scale).max(0.0) / 1.5;
     let pbar_new = pbar + d_gamma;
-    (fp_new, fe_new, sig_c, pbar_new)
+    (fp_new, fe_new, sig_c, pbar_new, yield_eff * d_gamma)
 }
 
 #[inline] fn e_new_gauss(k: usize, e: [f64; 3]) -> f64 { e[k].exp() }

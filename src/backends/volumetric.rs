@@ -53,6 +53,7 @@ pub struct VolumetricSparse {
     boundary_impulse: Vec3,
     boundary_energy_j: f64,
     projection_impulse: Vec3,
+    plastic_dissipation_j: f64,
     rigid_plane: Option<(Vec3, Vec3)>,
     gravity: Vec3, // arbitrary accel vector (default -z 9.81); no hard-coded axis
     particles: Vec<crate::particles::Particle>, // MPM particle state (integrated cycle)
@@ -103,6 +104,7 @@ impl VolumetricSparse {
             boundary_impulse: Vec3::ZERO,
             boundary_energy_j: 0.,
             projection_impulse: Vec3::ZERO,
+            plastic_dissipation_j: 0.,
             rigid_plane: None,
             gravity,
             particles: vec![],
@@ -164,6 +166,7 @@ impl VolumetricSparse {
             boundary_impulse: self.boundary_impulse,
             boundary_energy_j: self.boundary_energy_j,
             projection_impulse: self.projection_impulse,
+            plastic_dissipation_j: self.plastic_dissipation_j,
             gravitational_j: 0.0,
             sensible_j: 0.0,
             latent_j: 0.,
@@ -382,12 +385,51 @@ impl VolumetricSparse {
             // plasticity (no Earth-preset material carries one yet).
             let h = crate::materials::hardening_for_index(db, p.mat).unwrap_or(0.0);
             // Drucker-Prager pressure dependence from the friction
-            // fact; absent friction data = constant cap.
-            let slope = crate::materials::dp_slope_for_index(db, p.mat).unwrap_or(0.0);
-            let (fp_new, _fe, sig, pbar_new) =
+            // fact; absent friction data = constant cap. A
+            // material carrying mu(I) facts instead gets a
+            // rate-dependent slope: the inertial number
+            // I = gamma_dot * d / sqrt(p_conf / rho) is evaluated
+            // from this step's (corrected) velocity gradient and
+            // the particle's current elastic confinement, and
+            // mu(I) replaces the static friction coefficient.
+            let slope = match crate::materials::mu_i_for_index(db, p.mat) {
+                Some((mu_s, mu_2, i0, grain_d)) => {
+                    let g = grad;
+                    let mut dd = [[0.0; 3]; 3];
+                    for i in 0..3 {
+                        for j in 0..3 {
+                            dd[i][j] = 0.5 * (g[i][j] + g[j][i]);
+                        }
+                    }
+                    let gamma_dot = (2.0
+                        * dd.iter().flatten().map(|x| x * x).sum::<f64>())
+                    .sqrt();
+                    let k_bulk = lam + 2.0 * mu / 3.0;
+                    let p_conf = crate::constitutive::elastic_part(p.f, p.fp)
+                        .map(|fe| {
+                            let j = crate::constitutive::det3(fe);
+                            if j > 0.0 && j < 1.0 { -k_bulk * j.ln() } else { 0.0 }
+                        })
+                        .unwrap_or(0.0);
+                    let mu_eff = if p_conf > 0.0 {
+                        let i_num = gamma_dot * grain_d / (p_conf / rho).sqrt();
+                        crate::constitutive::mu_i(i_num, mu_s, mu_2, i0)
+                    } else {
+                        mu_2
+                    };
+                    crate::materials::dp_slope_from_friction(mu_eff)
+                }
+                None => crate::materials::dp_slope_for_index(db, p.mat).unwrap_or(0.0),
+            };
+            let (fp_new, _fe, sig, pbar_new, diss_density) =
                 crate::constitutive::return_mapping_mult_h(f_new, p.fp, mu, lam, y, h, p.pbar, slope);
             new_fp[i] = fp_new;
             new_pbar[i] = pbar_new;
+            // Plastic work is dissipated (it becomes heat in
+            // reality; it is metered here, not thermalized -
+            // routing it into particle temperature is a modeling
+            // decision that changes phase behavior).
+            self.plastic_dissipation_j += diss_density * (p.mass / rho);
             let v_p = p.mass / rho * crate::constitutive::det3(f_new);
             for (node, _w, gw) in weights_and_grads(p.pos, self.cell) {
                 let mut imp = [0.0; 3];
@@ -1551,6 +1593,7 @@ impl Backend for VolumetricSparse {
         vector(&mut out, self.boundary_impulse);
         out.extend_from_slice(&self.boundary_energy_j.to_le_bytes());
         vector(&mut out, self.projection_impulse);
+        out.extend_from_slice(&self.plastic_dissipation_j.to_le_bytes());
         out
     }
     fn restore(&mut self, blob: &[u8]) -> Result<()> {
@@ -1776,6 +1819,7 @@ impl VolumetricSparse {
         self.boundary_impulse = r.vector()?;
         self.boundary_energy_j = r.f()?;
         self.projection_impulse = r.vector()?;
+        self.plastic_dissipation_j = r.f()?;
         if r.off != blob.len() {
             return Err(Error::Snapshot("trailing bytes".into()));
         }
@@ -2217,8 +2261,8 @@ mod f11_engagement_gate {
     /// strain (pbar > 0) under an imposed shear — the production
     /// behavior that was impossible while moduli and yield lived
     /// on disjoint preset materials. Snow yields at 50 Pa and sand
-    /// at ~2e4 Pa (Drucker-Prager at 1 m overburden), so a 0.5 /s
-    /// shear reaches both caps quickly.
+    /// at its 500 Pa cohesion floor plus the Drucker-Prager
+    /// pressure term, so a 0.5 /s shear reaches both caps quickly.
     #[test]
     fn f11_preset_snow_and_sand_accumulate_pbar() {
         for (wire, rho) in [(5u32, 300.0f64), (1, 1600.0)] {
@@ -2451,7 +2495,7 @@ mod p5_dp_gate {
     /// P5: yield is pressure-dependent now. Two preset-sand blocks
     /// get the same shear; the one first compressed hydrostatically
     /// (J ~ 0.74, confining pressure ~1.9 MPa, Drucker-Prager cap
-    /// raised by ~2.4 MPa over the 2e4 Pa intercept) must
+    /// raised by ~2.4 MPa over the 500 Pa intercept) must
     /// accumulate far less plastic strain. Before P5 the cap was
     /// constant and both blocks yielded identically.
     #[test]
@@ -2724,3 +2768,137 @@ mod n2_budgets {
         assert_eq!(t.projection_impulse, Vec3::new(-7.0, 8.0, -9.0));
     }
 }
+
+#[cfg(test)]
+mod n3_plasticity {
+    use super::*;
+    use crate::particles::Particle;
+
+    /// Dissipation identity: with no hardening and no pressure
+    /// slope, the returned dissipation density is exactly
+    /// yield0 * (pbar increment); an elastic trial dissipates 0.
+    #[test]
+    fn n3_dissipation_identity() {
+        let ident = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+        let f = [[1.1, 0.2, 0.0], [0.0, 0.95, 0.0], [0.0, 0.0, 1.0]];
+        let (_fp, _fe, _sig, pbar, diss) =
+            crate::constitutive::return_mapping_mult_h(f, ident, 1.0e7, 2.0e7, 1.0e5, 0.0, 0.0, 0.0);
+        assert!(pbar > 0.0, "apparatus must yield: pbar {pbar}");
+        assert!(
+            (diss - 1.0e5 * pbar).abs() < 1e-6 * 1.0e5 * pbar,
+            "dissipation {diss} vs yield0 * pbar {}",
+            1.0e5 * pbar
+        );
+        let f_small = [[1.001, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+        let (_fp, _fe, _sig, pbar2, diss2) =
+            crate::constitutive::return_mapping_mult_h(f_small, ident, 1.0e7, 2.0e7, 1.0e9, 0.0, 0.0, 0.0);
+        assert_eq!(pbar2, 0.0);
+        assert_eq!(diss2, 0.0);
+    }
+
+    /// Production metering: pure compression (no deviatoric
+    /// trial) dissipates exactly zero; shear past the cap
+    /// dissipates a positive, totals-visible amount.
+    #[test]
+    fn n3_dissipation_metered_in_production() {
+        let mut v = VolumetricSparse::new(1.0);
+        v.set_gravity(Vec3::ZERO);
+        let mut p = Particle::new(43.2, Vec3::new(0.5, 0.5, 0.5), Vec3::ZERO)
+            .with_mat(v.materials(), 1)
+            .unwrap();
+        p.f = [[0.99, 0.0, 0.0], [0.0, 0.99, 0.0], [0.0, 0.0, 0.99]];
+        v.particles = vec![p];
+        for _ in 0..5 {
+            v.step_mpm(1.0 / 240.0);
+        }
+        assert_eq!(v.matter_totals().plastic_dissipation_j, 0.0);
+
+        let mut v2 = VolumetricSparse::new(1.0);
+        v2.set_gravity(Vec3::ZERO);
+        let mut p2 = Particle::new(43.2, Vec3::new(0.5, 0.5, 0.5), Vec3::ZERO)
+            .with_mat(v2.materials(), 1)
+            .unwrap();
+        p2.f = [[1.0, 0.3, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+        v2.particles = vec![p2];
+        v2.step_mpm(1.0 / 240.0);
+        assert!(
+            v2.matter_totals().plastic_dissipation_j > 0.0,
+            "shear past the cap must dissipate"
+        );
+    }
+
+    fn preloaded_block(wire: u32, rho: f64) -> VolumetricSparse {
+        let mut v = VolumetricSparse::new(1.0);
+        v.set_gravity(Vec3::ZERO);
+        let mut ps = vec![];
+        for i in 0..9 {
+            for j in 0..9 {
+                for k in 0..9 {
+                    let pos = Vec3::new(0.83 + 0.3 * i as f64, 0.83 + 0.3 * j as f64, 0.83 + 0.3 * k as f64);
+                    let mut p = Particle::new(rho * 0.027, pos, Vec3::ZERO)
+                        .with_mat(v.materials(), wire)
+                        .unwrap();
+                    let s = 0.9997;
+                    p.f = [[s, 0.0, 0.0], [0.0, s, 0.0], [0.0, 0.0, s]];
+                    ps.push(p);
+                }
+            }
+        }
+        v.particles = ps;
+        v
+    }
+
+    /// Impose simple shear v_x = rate * (z - c) kinematically for
+    /// a fixed TOTAL strain of 0.3 (12 steps at every rate, so
+    /// only the rate - and therefore the inertial number -
+    /// differs between runs). Returns (sum pbar, dissipation J).
+    fn shear_run(wire: u32, rho: f64, rate: f64) -> (f64, f64) {
+        let mut v = preloaded_block(wire, rho);
+        let dt = 0.3 / (rate * 12.0);
+        let c = 0.83 + 0.3 * 4.0;
+        for _ in 0..12 {
+            for p in &mut v.particles {
+                let z = p.pos.z;
+                p.vel = Vec3::new(rate * (z - c), 0.0, 0.0);
+            }
+            v.step_mpm(dt);
+        }
+        (
+            v.particles.iter().map(|p| p.pbar).sum(),
+            v.matter_totals().plastic_dissipation_j,
+        )
+    }
+
+    /// mu(I) in production. The observable is the DISSIPATION,
+    /// not pbar: under steady imposed strain-rate flow the
+    /// accumulated plastic strain is kinematically determined
+    /// (each step projects the same imposed increment; the cap
+    /// sets the retained elastic strain, and the two cancel in
+    /// pbar - measured: fast/slow pbar ratio was 1.000). The
+    /// dissipation rate is flow_stress x plastic_strain_rate,
+    /// and mu(I) raises the flow stress with rate: at fixed
+    /// total strain and confinement, the transitional-regime
+    /// run (I ~ 0.47) must dissipate substantially more than
+    /// the quasi-static run (I ~ 0.005). Predicted ratio from
+    /// the yield values: ~1.36. Two quasi-static rates must
+    /// agree (apparatus control: the split must come from
+    /// mu(I), not from the timestep).
+    #[test]
+    fn n3_mu_i_rate_split() {
+        let (_pa, slow_a) = shear_run(1, 1600.0, 3.0);
+        let (_pb, slow_b) = shear_run(1, 1600.0, 30.0);
+        let (_pf, fast) = shear_run(1, 1600.0, 3000.0);
+        assert!(slow_b > 0.0, "apparatus must dissipate: {slow_b}");
+        let control = slow_a / slow_b;
+        assert!(
+            control > 0.95 && control < 1.05,
+            "quasi-static control split: {slow_a} vs {slow_b} (ratio {control:.3})"
+        );
+        let ratio = fast / slow_b;
+        assert!(
+            ratio > 1.15,
+            "mu(I) rate split missing: fast dissipation {fast} vs slow {slow_b} (ratio {ratio:.3})"
+        );
+    }
+}
+

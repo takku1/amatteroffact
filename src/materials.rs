@@ -430,10 +430,33 @@ pub fn elastic_for_index(db: &MaterialDb, index: u32) -> Option<(f64, f64, f64)>
 /// (Mohr-Coulomb matched in triaxial compression). None when the
 /// material carries no friction measurement: its yield then stays
 /// pressure-independent rather than borrowing a slope.
+/// Drucker-Prager slope from a friction coefficient
+/// (tan(phi)): M = 6 sin(phi) / (3 - sin(phi)), the
+/// Mohr-Coulomb triaxial-compression match.
+pub fn dp_slope_from_friction(fr: f64) -> f64 {
+    let sin_phi = fr / (1.0 + fr * fr).sqrt();
+    6.0 * sin_phi / (3.0 - sin_phi)
+}
+
 pub fn dp_slope_for_index(db: &MaterialDb, index: u32) -> Option<f64> {
     let fr = db.resolve(index)?.value("friction")?;
-    let sin_phi = fr / (1.0 + fr * fr).sqrt();
-    Some(6.0 * sin_phi / (3.0 - sin_phi))
+    Some(dp_slope_from_friction(fr))
+}
+
+/// mu(I) rheology parameters for a material, when it carries
+/// them: (mu_static, mu_dynamic, I0, grain_diameter_m). The
+/// production plasticity path evaluates mu(I) per particle from
+/// the local shear rate and confining pressure and converts it
+/// to a Drucker-Prager slope; materials without these facts use
+/// their static friction slope (or none).
+pub fn mu_i_for_index(db: &MaterialDb, index: u32) -> Option<(f64, f64, f64, f64)> {
+    let d = db.resolve(index)?;
+    Some((
+        d.value("mu_i_static")?,
+        d.value("mu_i_dynamic")?,
+        d.value("mu_i_i0")?,
+        d.value("grain_diameter")?,
+    ))
 }
 
 pub fn hardening_for_index(db: &MaterialDb, index: u32) -> Option<f64> {
@@ -674,9 +697,21 @@ pub fn earth_db() -> MaterialDb {
             f("cement_strength", 5e6, "Pa"),
             f("breaking_slip", 0.05, "m"),
             ]);
-            v.push(sf("yield_stress", 2.0e4, "Pa", Basis::Derived,
-                "Zero-pressure intercept of the Drucker-Prager cap: q = 6 sin(phi)/(3 - sin(phi)) * p with phi = atan(0.6) from this material's friction fact, evaluated at p = rho g (1 m) = 15.7 kPa self-overburden when the fact was set. Production now applies the pressure-dependent form directly (slope from dp_slope_for_index); this value is the p = 0 intercept (cohesion-like term)",
+            v.push(sf("yield_stress", 500.0, "Pa", Basis::Assumed,
+                "Loose dry quartz sand is cohesionless: its true Drucker-Prager intercept is ~0 and the cap is carried by the pressure slope. 500 Pa is an upper-bound residual (literature reports 0-1 kPa apparent cohesion for dry sand) and a numerical floor for the return mapping, NOT a measured cohesion. The previous 2.0e4 Pa value was the pressure term M*p evaluated at 1 m of self-overburden (M = 1.24, p = 15.7 kPa) mislabeled as an intercept - it double-counted confinement once the slope was applied in production (audit finding, 2026-12-26).",
                 "Loose fine sand; intercept of the pressure-dependent cap"));
+            v.push(sf("mu_i_static", 0.38, "1", Basis::Derived,
+                "mu(I) rheology (Jop, Forterre & Pouliquen, Nature 2006): mu_s = 0.38 measured for dry glass beads; dry quartz sand reports 0.35-0.40. Adopted as the I -> 0 friction limit for loose fine sand.",
+                "Dry loose fine sand, quasi-static limit"));
+            v.push(sf("mu_i_dynamic", 0.64, "1", Basis::Derived,
+                "mu(I) rheology (Jop, Forterre & Pouliquen, Nature 2006): mu_2 = 0.64 for dry glass beads, the I -> infinity friction limit. Adopted for loose fine sand pending a sand-specific measurement.",
+                "Dry loose fine sand, rapid-flow limit"));
+            v.push(sf("mu_i_i0", 0.279, "1", Basis::Derived,
+                "mu(I) rheology (Jop, Forterre & Pouliquen, Nature 2006): I_0 = 0.279 for dry glass beads, the inertial-number scale of the static-dynamic transition.",
+                "Dry granular flow"));
+            v.push(sf("grain_diameter", 3.0e-4, "m", Basis::Assumed,
+                "Fine sand grade is 0.2-0.4 mm (Wentworth scale); mid-range 0.3 mm. Sets the inertial number I = gamma_dot * d / sqrt(p / rho).",
+                "Loose fine sand"));
             v
         },
     ))

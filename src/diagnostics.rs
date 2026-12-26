@@ -106,6 +106,11 @@ pub struct MatterTotals {
     /// no-through-flow enforcement, not separable further at
     /// this metering point.
     pub projection_impulse: crate::foundation::Vec3,
+    /// Cumulative plastic dissipation: the mechanical work the
+    /// return mapping has irreversibly converted out of elastic
+    /// energy, summed over particles (yield_eff * d_gamma per
+    /// unit reference volume). Metered, not thermalized.
+    pub plastic_dissipation_j: f64,
     pub gravitational_j: f64,
     pub sensible_j: f64,
     pub latent_j: f64,
