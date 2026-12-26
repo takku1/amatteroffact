@@ -1,0 +1,20 @@
+warning: field `n_cols` is never read
+  --> src\backends\legacy.rs:14:5
+   |
+12 | pub struct LegacyColumns {
+   |            ------------- field in this struct
+13 |     inner: VolumetricSparse,
+14 |     n_cols: u32, // retained for new() signature compatibility; storage is volumetric
+   |     ^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `matterbaby` (lib) generated 1 warning
+    Finished `release` profile [optimized] target(s) in 0.04s
+control checks=true
+dam_breach checks=true
+waterfall checks=true
+flash_flood checks=true
+tidal_bore checks=true
+whirlpool checks=true
+raindrop_splash checks=true

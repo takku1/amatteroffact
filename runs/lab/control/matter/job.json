@@ -1,7 +1,7 @@
 {
   "root": "runs/lab",
   "case": null,
-  "simulate": false,
+  "simulate": true,
   "mode": "matter",
   "step": null,
   "bounds": [
@@ -930,6 +930,12 @@
       99,
       100,
       100
-    ]
+    ],
+    "sha256": {
+      "particles.csv": "83534251294f10b0e8cdffffd92cde6424652f58656dc558d2a6a20f1292a697",
+      "series.csv": "086f30ae24989cc205056319cf661a26562bc017f7f03c46f1b3ca04429f4b51",
+      "render.py": "9537fcf3047c137c21cf2b24229fde48e38cd2a63e81ed95f20bdde2a14fae8b",
+      "cycles_lab.py": "4684f695b064dedcfb2ef830d3c7cf34671341717303c6f3859fe802d75d41f9"
+    }
   }
 }

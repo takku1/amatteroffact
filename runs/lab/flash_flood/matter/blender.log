@@ -1,53 +1,207 @@
-Z:\matterbaby\examples\phenomena\cycles_lab.py:64: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
+Z:\matterbaby\examples\phenomena\cycles_lab.py:72: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
   mat.use_nodes = True
-00:03.391  cycles           | WARNING Could not create directory: "C:\Users\dcarn\AppData\Local/NVIDIA/OptixCache" Storing optix7cache.db in the current working directory.
-00:03.422  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:05.766  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\0.png'
-00:05.813  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:07.032  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\1.png'
-00:07.078  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:08.282  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\2.png'
-00:08.328  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:09.532  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\3.png'
-00:09.563  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:10.813  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\4.png'
-00:10.875  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:12.672  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\5.png'
-00:12.735  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:14.110  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\6.png'
-00:14.157  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:15.375  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\7.png'
-00:15.422  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:16.657  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\8.png'
-00:16.703  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:17.907  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\9.png'
-00:17.938  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:19.157  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\10.png'
-00:19.188  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:20.407  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\11.png'
-00:20.438  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:21.703  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\12.png'
-00:21.750  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:22.938  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\13.png'
-00:22.985  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:24.188  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\14.png'
-00:24.235  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:25.485  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\15.png'
-00:25.532  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:26.719  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\16.png'
-00:26.766  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:27.985  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\17.png'
-00:28.032  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:29.516  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\18.png'
-00:29.578  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:30.766  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\19.png'
-00:30.797  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:31.969  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\20.png'
-00:32.016  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:33.219  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\21.png'
-00:33.266  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:34.485  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\22.png'
-Extensions: writing cache failed ([WinError 5] Access is denied: 'C:\\Users\\dcarn\\AppData\\Roaming\\Blender Foundation\\Blender\\5.3').
+00:02.407  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:04.110  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\0.png'
+00:04.157  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:05.454  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\1.png'
+00:05.500  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:06.766  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\2.png'
+00:06.813  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:08.079  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\3.png'
+00:08.110  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:09.407  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\4.png'
+00:09.438  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:10.719  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\5.png'
+00:10.750  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:12.032  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\6.png'
+00:12.063  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:13.313  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\7.png'
+00:13.360  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:14.657  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\8.png'
+00:14.704  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:15.985  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\9.png'
+00:16.016  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:17.266  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\10.png'
+00:17.313  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:18.579  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\11.png'
+00:18.625  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:19.907  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\12.png'
+00:19.938  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:21.204  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\13.png'
+00:21.235  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:22.500  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\14.png'
+00:22.547  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:23.797  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\15.png'
+00:23.844  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:25.094  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\16.png'
+00:25.125  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:26.375  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\17.png'
+00:26.422  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:27.688  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\18.png'
+00:27.735  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:29.000  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\19.png'
+00:29.032  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:30.297  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\20.png'
+00:30.344  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:31.610  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\21.png'
+00:31.657  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:32.969  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\22.png'
+00:33.016  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:34.344  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\23.png'
+00:34.407  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:35.688  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\24.png'
+00:35.735  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:37.016  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\25.png'
+00:37.063  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:38.329  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\26.png'
+00:38.375  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:39.641  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\27.png'
+00:39.688  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:40.938  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\28.png'
+00:40.985  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:42.235  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\29.png'
+00:42.282  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:43.532  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\30.png'
+00:43.579  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:44.844  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\31.png'
+00:44.891  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:46.157  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\32.png'
+00:46.204  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:47.454  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\33.png'
+00:47.516  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:48.782  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\34.png'
+00:48.829  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:50.079  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\35.png'
+00:50.125  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:51.391  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\36.png'
+00:51.438  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:52.735  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\37.png'
+00:52.797  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:54.047  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\38.png'
+00:54.094  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:55.375  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\39.png'
+00:55.438  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:56.704  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\40.png'
+00:56.750  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:58.016  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\41.png'
+00:58.079  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:59.344  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\42.png'
+00:59.407  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:00.672  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\43.png'
+01:00.735  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:01.985  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\44.png'
+01:02.032  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:03.297  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\45.png'
+01:03.360  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:04.610  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\46.png'
+01:04.657  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:05.938  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\47.png'
+01:05.985  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:07.235  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\48.png'
+01:07.282  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:08.547  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\49.png'
+01:08.594  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:09.844  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\50.png'
+01:09.891  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:11.141  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\51.png'
+01:11.188  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:12.438  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\52.png'
+01:12.500  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:13.750  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\53.png'
+01:13.813  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:15.079  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\54.png'
+01:15.125  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:16.407  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\55.png'
+01:16.454  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:17.704  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\56.png'
+01:17.750  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:19.016  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\57.png'
+01:19.063  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:20.313  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\58.png'
+01:20.375  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:21.641  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\59.png'
+01:21.704  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:22.938  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\60.png'
+01:22.985  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:24.250  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\61.png'
+01:24.297  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:25.579  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\62.png'
+01:25.641  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:26.922  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\63.png'
+01:26.969  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:28.250  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\64.png'
+01:28.297  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:29.563  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\65.png'
+01:29.610  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:30.860  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\66.png'
+01:30.922  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:32.188  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\67.png'
+01:32.250  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:33.516  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\68.png'
+01:33.563  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:34.844  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\69.png'
+01:34.907  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:36.204  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\70.png'
+01:36.266  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:37.547  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\71.png'
+01:37.610  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:38.875  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\72.png'
+01:38.938  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:40.219  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\73.png'
+01:40.282  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:41.547  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\74.png'
+01:41.610  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:42.891  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\75.png'
+01:42.954  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:44.219  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\76.png'
+01:44.266  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:45.532  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\77.png'
+01:45.594  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:46.829  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\78.png'
+01:46.891  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:48.157  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\79.png'
+01:48.219  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:49.469  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\80.png'
+01:49.532  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:50.782  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\81.png'
+01:50.844  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:52.094  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\82.png'
+01:52.157  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:53.407  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\83.png'
+01:53.469  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:54.735  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\84.png'
+01:54.782  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:56.047  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\85.png'
+01:56.094  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:57.344  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\86.png'
+01:57.391  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:58.657  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\87.png'
+01:58.719  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:59.969  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\88.png'
+02:00.016  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+02:01.282  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\89.png'
+02:01.344  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+02:02.610  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\90.png'
+02:02.672  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+02:03.985  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\91.png'
+02:04.047  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+02:05.375  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\92.png'
+02:05.422  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+02:06.719  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\93.png'
+02:06.766  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+02:08.032  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\94.png'
+02:08.079  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+02:09.360  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\95.png'
+02:09.422  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+02:10.704  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\96.png'
+02:10.750  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+02:12.016  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\97.png'
+02:12.079  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+02:13.313  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\98.png'
+02:13.360  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+02:14.625  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\99.png'
+02:14.672  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+02:15.922  render           | Saved: 'Z:\matterbaby\runs\lab\flash_flood\matter\100.png'
 Blender 5.3.1 (hash 6dba84d904e6 built 2026-12-08 02:50:58)
 
 Blender quit

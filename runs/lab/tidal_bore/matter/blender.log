@@ -1,99 +1,207 @@
-Z:\matterbaby\examples\phenomena\cycles_lab.py:64: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
+Z:\matterbaby\examples\phenomena\cycles_lab.py:72: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
   mat.use_nodes = True
-00:02.969  cycles           | WARNING Could not create directory: "C:\Users\dcarn\AppData\Local/NVIDIA/OptixCache" Storing optix7cache.db in the current working directory.
-00:03.000  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:05.125  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\0.png'
-00:05.188  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:06.375  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\1.png'
-00:06.422  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:07.610  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\2.png'
-00:07.657  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:08.844  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\3.png'
-00:08.891  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:10.078  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\4.png'
-00:10.125  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:11.391  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\5.png'
-00:11.438  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:12.610  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\6.png'
-00:12.657  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:13.844  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\7.png'
-00:13.891  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:15.110  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\8.png'
-00:15.157  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:16.375  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\9.png'
-00:16.438  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:17.641  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\10.png'
-00:17.688  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:18.860  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\11.png'
-00:18.907  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:20.110  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\12.png'
-00:20.157  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:21.344  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\13.png'
-00:21.391  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:22.594  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\14.png'
-00:22.641  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:23.828  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\15.png'
-00:23.875  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:25.063  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\16.png'
-00:25.110  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:26.375  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\17.png'
-00:26.422  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:27.703  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\18.png'
-00:27.766  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:28.953  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\19.png'
-00:29.000  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:30.203  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\20.png'
-00:30.250  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:31.422  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\21.png'
-00:31.469  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:32.688  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\22.png'
-00:32.735  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:33.953  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\23.png'
+00:02.406  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:04.171  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\0.png'
+00:04.218  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:05.546  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\1.png'
+00:05.593  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:06.906  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\2.png'
+00:06.968  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:08.250  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\3.png'
+00:08.312  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:09.593  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\4.png'
+00:09.656  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:10.921  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\5.png'
+00:11.000  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:12.296  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\6.png'
+00:12.359  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:13.671  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\7.png'
+00:13.718  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:15.031  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\8.png'
+00:15.093  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:16.406  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\9.png'
+00:16.468  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:17.796  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\10.png'
+00:17.843  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:19.156  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\11.png'
+00:19.203  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:20.515  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\12.png'
+00:20.562  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:21.859  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\13.png'
+00:21.921  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:23.234  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\14.png'
+00:23.281  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:24.578  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\15.png'
+00:24.640  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:25.953  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\16.png'
+00:26.015  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:27.296  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\17.png'
+00:27.343  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:28.656  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\18.png'
+00:28.703  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:29.984  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\19.png'
+00:30.031  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:31.312  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\20.png'
+00:31.359  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:32.625  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\21.png'
+00:32.671  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:33.953  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\22.png'
 00:34.000  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:35.172  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\24.png'
-00:35.219  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:36.407  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\25.png'
-00:36.453  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:37.641  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\26.png'
-00:37.688  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:38.922  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\27.png'
-00:38.969  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:40.235  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\28.png'
-00:40.297  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:41.469  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\29.png'
-00:41.516  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:42.703  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\30.png'
-00:42.766  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:43.953  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\31.png'
-00:44.000  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:45.172  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\32.png'
-00:45.219  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:46.391  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\33.png'
-00:46.438  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:47.594  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\34.png'
-00:47.641  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:48.813  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\35.png'
-00:48.860  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:50.032  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\36.png'
-00:50.063  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:51.282  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\37.png'
-00:51.328  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:52.516  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\38.png'
-00:52.547  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:53.719  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\39.png'
-00:53.766  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:54.922  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\40.png'
-00:54.969  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:56.110  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\41.png'
-00:56.172  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:57.328  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\42.png'
-00:57.375  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:58.516  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\43.png'
-00:58.563  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:59.719  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\44.png'
-00:59.766  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-01:00.907  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\45.png'
-Extensions: writing cache failed ([WinError 5] Access is denied: 'C:\\Users\\dcarn\\AppData\\Roaming\\Blender Foundation\\Blender\\5.3').
+00:35.312  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\23.png'
+00:35.359  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:36.625  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\24.png'
+00:36.671  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:37.968  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\25.png'
+00:38.015  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:39.281  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\26.png'
+00:39.328  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:40.593  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\27.png'
+00:40.640  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:41.937  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\28.png'
+00:41.984  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:43.296  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\29.png'
+00:43.343  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:44.609  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\30.png'
+00:44.671  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:45.937  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\31.png'
+00:46.000  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:47.281  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\32.png'
+00:47.328  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:48.562  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\33.png'
+00:48.609  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:49.843  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\34.png'
+00:49.906  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:51.156  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\35.png'
+00:51.203  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:52.500  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\36.png'
+00:52.562  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:53.859  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\37.png'
+00:53.906  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:55.187  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\38.png'
+00:55.234  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:56.500  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\39.png'
+00:56.562  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:57.890  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\40.png'
+00:57.937  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:59.203  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\41.png'
+00:59.265  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:00.562  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\42.png'
+01:00.609  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:01.906  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\43.png'
+01:01.968  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:03.265  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\44.png'
+01:03.312  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:04.593  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\45.png'
+01:04.640  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:05.937  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\46.png'
+01:05.984  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:07.265  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\47.png'
+01:07.328  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:08.625  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\48.png'
+01:08.671  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:09.968  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\49.png'
+01:10.031  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:11.312  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\50.png'
+01:11.375  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:12.656  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\51.png'
+01:12.718  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:14.000  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\52.png'
+01:14.046  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:15.328  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\53.png'
+01:15.375  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:16.656  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\54.png'
+01:16.718  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:17.984  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\55.png'
+01:18.046  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:19.359  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\56.png'
+01:19.406  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:20.687  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\57.png'
+01:20.750  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:22.046  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\58.png'
+01:22.093  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:23.390  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\59.png'
+01:23.453  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:24.750  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\60.png'
+01:24.796  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:26.078  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\61.png'
+01:26.140  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:27.453  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\62.png'
+01:27.500  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:28.781  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\63.png'
+01:28.843  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:30.140  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\64.png'
+01:30.203  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:31.484  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\65.png'
+01:31.546  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:32.843  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\66.png'
+01:32.906  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:34.171  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\67.png'
+01:34.218  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:35.500  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\68.png'
+01:35.546  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:36.812  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\69.png'
+01:36.875  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:38.156  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\70.png'
+01:38.218  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:39.468  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\71.png'
+01:39.515  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:40.796  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\72.png'
+01:40.843  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:42.125  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\73.png'
+01:42.187  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:43.453  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\74.png'
+01:43.500  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:44.765  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\75.png'
+01:44.812  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:46.078  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\76.png'
+01:46.125  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:47.390  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\77.png'
+01:47.453  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:48.718  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\78.png'
+01:48.781  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:50.031  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\79.png'
+01:50.093  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:51.359  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\80.png'
+01:51.406  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:52.718  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\81.png'
+01:52.781  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:54.078  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\82.png'
+01:54.140  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:55.406  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\83.png'
+01:55.468  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:56.765  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\84.png'
+01:56.828  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:58.093  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\85.png'
+01:58.140  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:59.421  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\86.png'
+01:59.468  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+02:00.734  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\87.png'
+02:00.796  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+02:02.078  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\88.png'
+02:02.140  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+02:03.406  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\89.png'
+02:03.453  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+02:04.750  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\90.png'
+02:04.796  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+02:06.078  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\91.png'
+02:06.125  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+02:07.406  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\92.png'
+02:07.453  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+02:08.718  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\93.png'
+02:08.781  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+02:10.046  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\94.png'
+02:10.109  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+02:11.375  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\95.png'
+02:11.437  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+02:12.718  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\96.png'
+02:12.781  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+02:14.062  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\97.png'
+02:14.125  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+02:15.421  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\98.png'
+02:15.484  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+02:16.781  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\99.png'
+02:16.843  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+02:18.125  render           | Saved: 'Z:\matterbaby\runs\lab\tidal_bore\matter\100.png'
 Blender 5.3.1 (hash 6dba84d904e6 built 2026-12-08 02:50:58)
 
 Blender quit

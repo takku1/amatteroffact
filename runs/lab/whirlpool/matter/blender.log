@@ -1,71 +1,207 @@
 Z:\matterbaby\examples\phenomena\cycles_lab.py:72: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
   mat.use_nodes = True
-00:02.984  cycles           | WARNING Could not create directory: "C:\Users\dcarn\AppData\Local/NVIDIA/OptixCache" Storing optix7cache.db in the current working directory.
-00:03.031  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:05.187  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\0.png'
-00:05.234  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:06.422  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\1.png'
-00:06.469  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:07.656  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\2.png'
-00:07.703  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:08.890  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\3.png'
-00:08.937  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:10.125  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\4.png'
-00:10.172  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:11.344  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\5.png'
-00:11.390  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:12.609  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\6.png'
-00:12.656  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:13.828  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\7.png'
-00:13.875  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:15.031  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\8.png'
-00:15.078  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:16.250  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\9.png'
-00:16.297  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:17.469  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\10.png'
-00:17.515  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:18.687  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\11.png'
-00:18.734  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:20.000  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\12.png'
-00:20.047  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:21.297  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\13.png'
-00:21.344  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:22.515  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\14.png'
-00:22.578  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:23.781  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\15.png'
-00:23.828  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:25.031  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\16.png'
-00:25.078  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:26.234  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\17.png'
-00:26.297  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:27.453  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\18.png'
-00:27.515  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:28.687  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\19.png'
-00:28.734  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:29.906  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\20.png'
-00:29.969  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:31.203  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\21.png'
-00:31.265  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:32.453  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\22.png'
-00:32.500  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:33.859  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\23.png'
-00:33.906  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:35.109  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\24.png'
-00:35.172  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:36.375  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\25.png'
-00:36.422  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:37.640  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\26.png'
-00:37.703  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:38.859  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\27.png'
-00:38.906  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:40.078  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\28.png'
-00:40.125  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:41.312  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\29.png'
-00:41.375  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:42.609  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\30.png'
-00:42.672  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
-00:43.922  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\31.png'
-Extensions: writing cache failed ([WinError 5] Access is denied: 'C:\\Users\\dcarn\\AppData\\Roaming\\Blender Foundation\\Blender\\5.3').
+00:02.359  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:04.125  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\0.png'
+00:04.172  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:05.453  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\1.png'
+00:05.500  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:06.781  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\2.png'
+00:06.843  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:08.125  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\3.png'
+00:08.187  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:09.453  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\4.png'
+00:09.500  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:10.797  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\5.png'
+00:10.843  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:12.109  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\6.png'
+00:12.156  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:13.453  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\7.png'
+00:13.500  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:14.765  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\8.png'
+00:14.812  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:16.078  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\9.png'
+00:16.125  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:17.390  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\10.png'
+00:17.437  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:18.718  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\11.png'
+00:18.765  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:20.078  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\12.png'
+00:20.125  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:21.422  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\13.png'
+00:21.468  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:22.750  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\14.png'
+00:22.797  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:24.078  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\15.png'
+00:24.125  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:25.390  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\16.png'
+00:25.437  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:26.750  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\17.png'
+00:26.812  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:28.078  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\18.png'
+00:28.140  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:29.437  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\19.png'
+00:29.484  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:30.750  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\20.png'
+00:30.812  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:32.140  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\21.png'
+00:32.187  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:33.468  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\22.png'
+00:33.515  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:34.812  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\23.png'
+00:34.875  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:36.156  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\24.png'
+00:36.218  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:37.500  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\25.png'
+00:37.562  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:38.875  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\26.png'
+00:38.937  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:40.218  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\27.png'
+00:40.281  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:41.578  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\28.png'
+00:41.625  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:42.937  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\29.png'
+00:43.000  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:44.297  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\30.png'
+00:44.359  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:45.672  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\31.png'
+00:45.734  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:47.000  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\32.png'
+00:47.062  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:48.375  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\33.png'
+00:48.437  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:49.781  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\34.png'
+00:49.828  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:51.125  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\35.png'
+00:51.187  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:52.484  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\36.png'
+00:52.547  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:53.843  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\37.png'
+00:53.906  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:55.172  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\38.png'
+00:55.250  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:56.515  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\39.png'
+00:56.609  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:57.890  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\40.png'
+00:57.953  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+00:59.218  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\41.png'
+00:59.297  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:00.578  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\42.png'
+01:00.625  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:01.906  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\43.png'
+01:01.968  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:03.250  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\44.png'
+01:03.312  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:04.609  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\45.png'
+01:04.672  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:05.937  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\46.png'
+01:06.000  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:07.265  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\47.png'
+01:07.328  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:08.609  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\48.png'
+01:08.672  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:09.984  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\49.png'
+01:10.047  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:11.359  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\50.png'
+01:11.422  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:12.687  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\51.png'
+01:12.750  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:14.031  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\52.png'
+01:14.093  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:15.390  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\53.png'
+01:15.453  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:16.781  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\54.png'
+01:16.843  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:18.109  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\55.png'
+01:18.172  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:19.422  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\56.png'
+01:19.484  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:20.781  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\57.png'
+01:20.828  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:22.109  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\58.png'
+01:22.172  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:23.468  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\59.png'
+01:23.531  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:24.812  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\60.png'
+01:24.875  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:26.172  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\61.png'
+01:26.234  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:27.500  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\62.png'
+01:27.562  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:28.859  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\63.png'
+01:28.922  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:30.203  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\64.png'
+01:30.265  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:31.531  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\65.png'
+01:31.593  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:32.859  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\66.png'
+01:32.906  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:34.187  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\67.png'
+01:34.250  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:35.515  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\68.png'
+01:35.578  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:36.859  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\69.png'
+01:36.922  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:38.187  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\70.png'
+01:38.250  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:39.531  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\71.png'
+01:39.593  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:40.859  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\72.png'
+01:40.922  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:42.218  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\73.png'
+01:42.265  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:43.547  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\74.png'
+01:43.609  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:44.875  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\75.png'
+01:44.937  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:46.203  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\76.png'
+01:46.265  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:47.547  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\77.png'
+01:47.609  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:48.890  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\78.png'
+01:48.953  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:50.218  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\79.png'
+01:50.281  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:51.562  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\80.png'
+01:51.625  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:52.906  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\81.png'
+01:52.968  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:54.218  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\82.png'
+01:54.281  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:55.547  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\83.png'
+01:55.609  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:56.875  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\84.png'
+01:56.937  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:58.218  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\85.png'
+01:58.281  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+01:59.547  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\86.png'
+01:59.593  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+02:00.875  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\87.png'
+02:00.937  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+02:02.234  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\88.png'
+02:02.297  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+02:03.547  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\89.png'
+02:03.609  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+02:04.875  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\90.png'
+02:04.937  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+02:06.187  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\91.png'
+02:06.250  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+02:07.500  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\92.png'
+02:07.562  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+02:08.828  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\93.png'
+02:08.875  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+02:10.140  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\94.png'
+02:10.203  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+02:11.484  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\95.png'
+02:11.547  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+02:12.812  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\96.png'
+02:12.875  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+02:14.140  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\97.png'
+02:14.187  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+02:15.453  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\98.png'
+02:15.515  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+02:16.750  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\99.png'
+02:16.812  cycles           | WARNING Maximum number of closures exceeded: 76 > 64
+02:18.078  render           | Saved: 'Z:\matterbaby\runs\lab\whirlpool\matter\100.png'
 Blender 5.3.1 (hash 6dba84d904e6 built 2026-12-08 02:50:58)
 
 Blender quit
