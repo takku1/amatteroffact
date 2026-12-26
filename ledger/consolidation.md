@@ -15,3 +15,9 @@ Windows native Cargo 1.100.1 with RUSTC_WRAPPER unset. cargo test --no-fail-fast
 ## Coupled pressure checkpoint
 
 622eb45 supersedes the v3 checkpoint with v4 snapshots, pressure observations and explicit liquid boundaries. The ablation now uses identical solid inputs and disables only the stress branch in a backend unit test. Switching to a liquid had confounded the comparison by activating the new projection. The controlled result remains 0.0499062514 versus 0.05 m/s. The shared predictor precedes liquid projection even when a distant solid is present. See [measured results](../VERIFICATION.md) and [remaining work](../STATUS.md).
+
+## Transfer repair, behavior version 5
+
+The counterflow regression at h=1 m initially measured K=500 J and Lz=-1000 kg m^2/s instead of 2000 and -2000 after one 10 ms step. The shared node received two opposing tangential velocities. Absolute PIC interpolation returned their mean despite zero internal force. The FLIP update now adds sum_i w_ip delta(momentum_i)/m_i to each point. All mass-bearing nodes participate, including zero increments. The face projection still uses absolute normal velocities. This is a transfer change only, with no scene or material check. For method background see [Jiang et al., comparison of PIC, FLIP and APIC](https://www.sciencedirect.com/science/article/pii/S0021999117301535).
+
+With h=1 and 0.5 m, cargo test --test shear_transport -- --nocapture reports K=2000 J and Lz=-2000 kg m^2/s at steps 1 and 100. Net momentum remains below 1e-8 kg m/s. The same-solver stress ablation now gives 0.0999062514 against 0.1 m/s. FLIP can retain unresolved noise. The liquid face transfer can still dissipate motion and general angular conservation is unproven. Schema remains 4. Behavior version 5 rejects previous continuations.

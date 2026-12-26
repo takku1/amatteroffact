@@ -12,7 +12,7 @@ fn main() {
         "--porcelain",
         "--",
         "src",
-        "examples",
+        "examples/hydro.rs",
         "Cargo.toml",
     ])
     .is_empty();
@@ -46,7 +46,7 @@ fn main() {
         fs::create_dir_all(&path).unwrap();
         fs::write(format!("{path}/initial-state.bin"), v.snapshot_blob()).unwrap();
         let db = matterbaby::materials::earth_db().version;
-        fs::write(format!("{path}/manifest.json"),format!(r#"{{"commit":"{commit}","dirty":{dirty},"method":"MAC half-cell PIC CG","db":"{db}","h_m":{h},"dt_s":{dt},"duration_s":8,"steps":{steps},"gravity":{g:?},"box_max":{high:?},"initial":"unit cube at origin, 1000 kg water at rest, 20 C, slip walls and atmospheric free surface","limits":"max abs by series column excluding step, 1e-6 Pa, 1e-6 N/m3, 1e-8 m/s RMS and peak, 1e-8 /s divergence, 1e-7 /s^2 algebraic, 1e-8 kg/m3, 1e-10 m3, 1e-8 m, 1e-8 kg, 1e-6 kg m/s, 1e-6 J mechanical, 1e-6 J sensible"}}"#)).unwrap();
+        fs::write(format!("{path}/manifest.json"),format!(r#"{{"commit":"{commit}","dirty":{dirty},"method":"MPM FLIP then MAC half-cell PIC CG","db":"{db}","h_m":{h},"dt_s":{dt},"duration_s":8,"steps":{steps},"gravity":{g:?},"box_max":{high:?},"initial":"unit cube at origin, 1000 kg water at rest, 20 C, slip walls and atmospheric free surface","limits":"max abs by series column excluding step, 1e-6 Pa, 1e-6 N/m3, 1e-8 m/s RMS and peak, 1e-8 /s divergence, 1e-7 /s^2 algebraic, 1e-8 kg/m3, 1e-10 m3, 1e-8 m, 1e-8 kg, 1e-6 kg m/s, 1e-6 J mechanical, 1e-6 J sensible"}}"#)).unwrap();
         let mut series = fs::File::create(format!("{path}/series.csv")).unwrap();
         writeln!(series,"step,pressure_error,force_density_error,rms_speed,peak_speed,divergence,residual,density_error,volume_error,drift,mass_error,momentum,mechanical_error,sensible_error").unwrap();
         let start = v.matter_totals();

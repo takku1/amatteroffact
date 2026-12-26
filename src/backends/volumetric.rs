@@ -177,7 +177,12 @@ impl VolumetricSparse {
             })
             .collect();
         // Evolve F, multiplicative Fe/Fp + hardening, Cauchy stress, internal force.
-        let mut mom = mom0.clone();
+        // FLIP: accumulate nodal impulses directly. Include zero increments
+        // on every mass-bearing node so interpolation retains its full support.
+        let mut impulse = mom0;
+        for x in impulse.values_mut() {
+            *x = Vec3::ZERO;
+        }
         let mut new_fp = self.particles.iter().map(|p| p.fp).collect::<Vec<_>>();
         let mut new_pbar = self.particles.iter().map(|p| p.pbar).collect::<Vec<_>>();
         for (i, (p, grad)) in self.particles.iter().zip(grads.iter()).enumerate() {
@@ -209,7 +214,7 @@ impl VolumetricSparse {
                         imp[a] += sig[a][b] * gw[b];
                     }
                 }
-                let e = mom.entry(node).or_insert(Vec3::ZERO);
+                let e = impulse.entry(node).or_insert(Vec3::ZERO);
                 *e = Vec3::new(
                     e.x - v_p * imp[0] * dt,
                     e.y - v_p * imp[1] * dt,
@@ -217,10 +222,10 @@ impl VolumetricSparse {
                 );
             }
         }
-        // G2P with stress-corrected grid momentum, then advect + commit F/Ep.
+        // Uniform motion and force-free tangential slip survive the round trip.
         for p in &mut self.particles {
-            let v = g2p_vel(p.pos, &mom, &masses, self.cell);
-            p.vel = v;
+            let dv = g2p_vel(p.pos, &impulse, &masses, self.cell);
+            p.vel = p.vel.add(dv);
         }
         for (i, (p, grad)) in self.particles.iter_mut().zip(grads.iter()).enumerate() {
             if p.liq == 1.0 {
