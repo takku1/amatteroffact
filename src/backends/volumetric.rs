@@ -1801,3 +1801,53 @@ mod f5_elastic_gate {
         );
     }
 }
+
+#[cfg(test)]
+mod f11_engagement_gate {
+    use super::*;
+    use crate::particles::Particle;
+
+    /// F11 engagement gate: preset snow (wire 5) and preset sand
+    /// (wire 1), with NO fixture facts, must accumulate plastic
+    /// strain (pbar > 0) under an imposed shear — the production
+    /// behavior that was impossible while moduli and yield lived
+    /// on disjoint preset materials. Snow yields at 50 Pa and sand
+    /// at ~2e4 Pa (Drucker-Prager at 1 m overburden), so a 0.5 /s
+    /// shear reaches both caps quickly.
+    #[test]
+    fn f11_preset_snow_and_sand_accumulate_pbar() {
+        for (wire, rho) in [(5u32, 300.0f64), (1, 1600.0)] {
+            let mut v = VolumetricSparse::new(1.0);
+            v.set_gravity(Vec3::ZERO);
+            let mut ps = vec![];
+            for i in 0..13 {
+                for j in 0..13 {
+                    for k in 0..13 {
+                        let pos = Vec3::new(
+                            0.83 + 0.3 * i as f64,
+                            0.83 + 0.3 * j as f64,
+                            0.83 + 0.3 * k as f64,
+                        );
+                        let p = Particle::new(
+                            rho * 0.027,
+                            pos,
+                            Vec3::new(0.5 * (pos.z - 2.63), 0.0, 0.0),
+                        )
+                        .with_mat(v.materials(), wire)
+                        .unwrap();
+                        ps.push(p);
+                    }
+                }
+            }
+            v.particles = ps;
+            for _ in 0..12 {
+                v.step_mpm(1.0 / 120.0);
+            }
+            let max_pbar = v.particles.iter().map(|p| p.pbar).fold(0.0f64, f64::max);
+            assert!(
+                max_pbar > 0.0,
+                "wire {wire}: preset material must plastically deform in production now (max pbar {max_pbar})"
+            );
+        }
+    }
+}

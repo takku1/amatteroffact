@@ -259,3 +259,22 @@ condition directly. Verified: all seven lab cases pass every
 check, zero unconverged steps in the regenerated summary
 (whirlpool peak divergence 2.7e-13, was 0.61), full suite green.
 The tolerance was never loosened; the operator was wrong.
+
+**F11 CLOSED (2026-12-26).** Every solid Earth-preset material now
+carries moduli + yield with per-fact provenance: sand yield 2e4 Pa
+(Drucker-Prager conversion of its own FHWA friction fact at 1 m
+self-overburden, Basis::Derived, constant-yield approximation
+flagged); snow E 5 MPa / nu 0.25 (Mellor 1975 band at rho 300);
+mud E 5e4 Pa (soft-clay E ~ 250*su correlation), nu 0.45; rubble
+E 5e7 Pa (rockfill range) with its legacy cement_strength carried
+as yield; the four rocks gained density (2650/2500/2400/2200) and
+Hoek-Diederichs (2006) rock-mass moduli at GSI 85/55/35/15
+(46/20/5.7/1.8 GPa) with their legacy strength values carried as
+yield caps, labeled as identifications, not measurements. Lava
+and water correctly remain non-elastic. Gates: data completeness
++ physical ordering (tests/f11_materials.rs) and production
+engagement — preset snow and sand now accumulate pbar under
+shear through step_mpm (in-crate f11_engagement_gate), the
+behavior that was impossible before. Remaining known weakness:
+several values are Derived/Assumed placeholders pending real
+calibration data; the basis labels say which.

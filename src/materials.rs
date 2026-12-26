@@ -412,6 +412,19 @@ pub fn yield_for_index(db: &MaterialDb, index: u32) -> Option<f64> {
 /// one yet: production hardening is 0 (perfect plasticity) until
 /// measured data is added — the value comes from data, never a
 /// hardcoded constant at the call site.
+/// (mu, lambda, density) for a material index when it carries the
+/// full elastic fact set — the same triple the production stress
+/// path requires (mirrors Particle::elastic_parameters).
+pub fn elastic_for_index(db: &MaterialDb, index: u32) -> Option<(f64, f64, f64)> {
+    let d = db.resolve(index)?;
+    let e = d.value("young_modulus")?;
+    let nu = d.value("poisson_ratio")?;
+    let mu = e / (2. * (1. + nu));
+    let lam = 2. * mu * nu / (1. - 2. * nu);
+    let rho = d.value("density")?;
+    Some((mu, lam, rho))
+}
+
 pub fn hardening_for_index(db: &MaterialDb, index: u32) -> Option<f64> {
     db.resolve(index)?.value("hardening_modulus")
 }
@@ -431,6 +444,17 @@ pub fn earth_db() -> MaterialDb {
             source: Some("earth.toml (legacy)".into()),
             uncertainty: None,
             valid: None,
+        }
+    }
+    fn sf(n: &str, v: f64, u: &str, basis: Basis, source: &str, valid: &str) -> Fact {
+        Fact {
+            name: n.to_string(),
+            value: v,
+            unit: u.to_string(),
+            basis,
+            source: Some(source.into()),
+            uncertainty: None,
+            valid: Some(valid.into()),
         }
     }
     fn comp(
@@ -596,6 +620,15 @@ pub fn earth_db() -> MaterialDb {
             f("seepage", 1e-2, "m/s"),
             f("cement_strength", 5e6, "Pa"),
             f("breaking_slip", 0.05, "m"),
+            sf("young_modulus", 5.0e7, "Pa", Basis::Assumed,
+                "Rockfill/rubble-fill modulus range 20-100 MPa; mid-range placeholder",
+                "Angular cemented rubble, small strain"),
+            sf("poisson_ratio", 0.30, "1", Basis::Assumed,
+                "Typical granular rockfill 0.25-0.35",
+                "Angular cemented rubble"),
+            sf("yield_stress", 5e6, "Pa", Basis::Assumed,
+                "Legacy cement_strength value carried as the constant yield cap (identification, not a measurement)",
+                "Cemented rubble"),
         ],
     ))
     .expect("unique built-in material");
@@ -619,7 +652,8 @@ pub fn earth_db() -> MaterialDb {
                 gas: 0.0,
             },
         ),
-        loose_quartz(vec![
+        {
+            let mut v = loose_quartz(vec![
             f("density", 1600.0, "kg/m3"),
             f("friction", 0.6, ""),
             f("porosity", 0.4, ""),
@@ -628,7 +662,12 @@ pub fn earth_db() -> MaterialDb {
             f("settling_speed", 0.1, "m/s"),
             f("cement_strength", 5e6, "Pa"),
             f("breaking_slip", 0.05, "m"),
-        ]),
+            ]);
+            v.push(sf("yield_stress", 2.0e4, "Pa", Basis::Derived,
+                "Drucker-Prager triaxial match to Mohr-Coulomb: q = 6 sin(phi)/(3 - sin(phi)) * p with phi = atan(0.6) from this material's friction fact and p = rho g (1 m) = 15.7 kPa self-overburden. Constant-yield approximation of a pressure-dependent criterion (granular gap F2)",
+                "Loose fine sand near 1 m overburden"));
+            v
+        },
     ))
     .expect("unique built-in material");
     db.register(mk(
@@ -658,6 +697,12 @@ pub fn earth_db() -> MaterialDb {
             f("bond_strength", 400.0, "Pa"),
             f("breaking_slip", 0.2, "m"),
             f("healing", 2e-3, "1/s"),
+            sf("young_modulus", 5.0e4, "Pa", Basis::Derived,
+                "Soft-clay correlation E ~ 250 * su with su = 200 Pa (this material's yield_stress); order-of-magnitude, pending calibration",
+                "Soft saturated clay paste, small strain"),
+            sf("poisson_ratio", 0.45, "1", Basis::Assumed,
+                "Saturated soft paste, near-incompressible",
+                "Soft saturated clay paste"),
         ],
     ))
     .expect("unique built-in material");
@@ -742,14 +787,23 @@ pub fn earth_db() -> MaterialDb {
                 gas: 0.0,
             },
         ),
-        ice_water_facts(vec![
+        {
+            let mut v = ice_water_facts(vec![
             f("density", 300.0, "kg/m3"),
             f("friction", 0.45, ""),
             f("yield_stress", 50.0, "Pa"),
             f("bond_strength", 1000.0, "Pa"),
             f("breaking_slip", 0.01, "m"),
             f("healing", 1e-4, "1/s"),
-        ]),
+            ]);
+            v.push(sf("young_modulus", 5.0e6, "Pa", Basis::Derived,
+                "Mellor (1975) quasi-static band E = 0.2-20 MPa for snow density 100-350 kg/m3 (via van Herwijnen et al. 2016, J. Glaciol. 62(236)); mid-band at rho = 300 kg/m3",
+                "Sintered snow near 300 kg/m3, quasi-static small strain"));
+            v.push(sf("poisson_ratio", 0.25, "1", Basis::Derived,
+                "Mellor (1975): snow nu in 0.2-0.33; conventional 0.25",
+                "Sintered snow near 300 kg/m3"));
+            v
+        },
     ))
     .expect("unique built-in material");
     db.register(mk(
@@ -772,7 +826,19 @@ pub fn earth_db() -> MaterialDb {
                 gas: 0.0,
             },
         ),
-        vec![f("strength", 1e7, "Pa")],
+        vec![
+            f("strength", 1e7, "Pa"),
+            f("density", 2650.0, "kg/m3"),
+            sf("young_modulus", 4.6e10, "Pa", Basis::Derived,
+                "Hoek-Diederichs (2006) rock-mass modulus from intact granite Ei = 50 GPa at GSI 85: factor 0.93",
+                "Silicate rock mass at GSI 85; placeholder pending site data"),
+            sf("poisson_ratio", 0.25, "1", Basis::Derived,
+                "Hoek-Diederichs (2006) rock-mass Poisson relation nu = 0.32 - 0.0015 * GSI at GSI 85 (intact granite conventionally 0.25)",
+                "Silicate rock mass at GSI 85"),
+            sf("yield_stress", 1e7, "Pa", Basis::Assumed,
+                "Legacy strength value carried as the constant yield cap (identification, not a measurement)",
+                "Silicate rock mass at GSI 85"),
+        ],
     ))
     .expect("unique built-in material");
     db.register(mk(
@@ -795,7 +861,19 @@ pub fn earth_db() -> MaterialDb {
                 gas: 0.0,
             },
         ),
-        vec![f("strength", 3e5, "Pa")],
+        vec![
+            f("strength", 3e5, "Pa"),
+            f("density", 2500.0, "kg/m3"),
+            sf("young_modulus", 2.0e10, "Pa", Basis::Derived,
+                "Hoek-Diederichs (2006) rock-mass modulus from intact granite Ei = 50 GPa at GSI 55: factor 0.41",
+                "Silicate rock mass at GSI 55; placeholder pending site data"),
+            sf("poisson_ratio", 0.24, "1", Basis::Derived,
+                "Hoek-Diederichs (2006) rock-mass Poisson relation nu = 0.32 - 0.0015 * GSI at GSI 55 (intact granite conventionally 0.25)",
+                "Silicate rock mass at GSI 55"),
+            sf("yield_stress", 3e5, "Pa", Basis::Assumed,
+                "Legacy strength value carried as the constant yield cap (identification, not a measurement)",
+                "Silicate rock mass at GSI 55"),
+        ],
     ))
     .expect("unique built-in material");
     db.register(mk(
@@ -818,7 +896,19 @@ pub fn earth_db() -> MaterialDb {
                 gas: 0.0,
             },
         ),
-        vec![f("strength", 5e4, "Pa")],
+        vec![
+            f("strength", 5e4, "Pa"),
+            f("density", 2400.0, "kg/m3"),
+            sf("young_modulus", 5.7e9, "Pa", Basis::Derived,
+                "Hoek-Diederichs (2006) rock-mass modulus from intact granite Ei = 50 GPa at GSI 35: factor 0.11",
+                "Silicate rock mass at GSI 35; placeholder pending site data"),
+            sf("poisson_ratio", 0.27, "1", Basis::Derived,
+                "Hoek-Diederichs (2006) rock-mass Poisson relation nu = 0.32 - 0.0015 * GSI at GSI 35 (intact granite conventionally 0.25)",
+                "Silicate rock mass at GSI 35"),
+            sf("yield_stress", 5e4, "Pa", Basis::Assumed,
+                "Legacy strength value carried as the constant yield cap (identification, not a measurement)",
+                "Silicate rock mass at GSI 35"),
+        ],
     ))
     .expect("unique built-in material");
     db.register(mk(
@@ -841,7 +931,19 @@ pub fn earth_db() -> MaterialDb {
                 gas: 0.0,
             },
         ),
-        vec![f("strength", 4.6e3, "Pa")],
+        vec![
+            f("strength", 4.6e3, "Pa"),
+            f("density", 2200.0, "kg/m3"),
+            sf("young_modulus", 1.8e9, "Pa", Basis::Derived,
+                "Hoek-Diederichs (2006) rock-mass modulus from intact granite Ei = 50 GPa at GSI 15: factor 0.036",
+                "Silicate rock mass at GSI 15; placeholder pending site data"),
+            sf("poisson_ratio", 0.30, "1", Basis::Derived,
+                "Hoek-Diederichs (2006) rock-mass Poisson relation nu = 0.32 - 0.0015 * GSI at GSI 15 (intact granite conventionally 0.25)",
+                "Silicate rock mass at GSI 15"),
+            sf("yield_stress", 4.6e3, "Pa", Basis::Assumed,
+                "Legacy strength value carried as the constant yield cap (identification, not a measurement)",
+                "Silicate rock mass at GSI 15"),
+        ],
     ))
     .expect("unique built-in material");
     db
