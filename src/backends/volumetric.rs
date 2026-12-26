@@ -313,6 +313,94 @@ impl VolumetricSparse {
     fn rebuild_voxels_from_particles(&mut self) {
         self.voxels = self.aggregate(false);
     }
+    /// Conservative Archimedes coupling between rigid bodies and the
+    /// fluid aggregate (v1, 2026-12-26). For each body: displaced fluid
+    /// mass is integrated over the voxel cells its axis-aligned bounds
+    /// overlap (overlap volume x cell density x liquid fraction), the
+    /// buoyancy impulse J = -g * m_displaced * dt is returned for
+    /// application at the displaced-mass centroid (so torque follows
+    /// from geometry), and the equal/opposite impulse is distributed
+    /// to the fluid particles in the overlapped cells in proportion to
+    /// their share of the displaced mass. Momentum is conserved by
+    /// construction and measured by tests/red_f2_momentum.rs.
+    /// Limitations: body rotation is not accounted in the submerged
+    /// geometry (bounds are pose +/- size/2); the reaction is spread
+    /// over whole cells, not a surface integral; no drag.
+    fn fluid_coupling(&mut self, dt: f64) -> Vec<(Handle, Vec3, Vec3)> {
+        if self.bodies.is_empty() {
+            return vec![];
+        }
+        let cell = self.cell;
+        let mut cell_disp: Vec<(Handle, VoxelCoord, f64)> = vec![];
+        let mut totals: Vec<(Handle, f64, Vec3)> = vec![];
+        let mut keys: Vec<_> = self.bodies.keys().copied().collect();
+        keys.sort_by_key(|h| h.index());
+        for h in keys {
+            let b = &self.bodies[&h];
+            let lo = b.pose.sub(b.size.scale(0.5));
+            let hi = b.pose.add(b.size.scale(0.5));
+            let mut total = 0.0;
+            let mut cs = Vec3::ZERO;
+            for (k, v) in &self.voxels {
+                let clo = Vec3::new(k.x as f64 * cell, k.y as f64 * cell, k.z as f64 * cell);
+                let chi = clo.add(Vec3::new(cell, cell, cell));
+                let ox = (hi.x.min(chi.x) - lo.x.max(clo.x)).max(0.0);
+                let oy = (hi.y.min(chi.y) - lo.y.max(clo.y)).max(0.0);
+                let oz = (hi.z.min(chi.z) - lo.z.max(clo.z)).max(0.0);
+                if ox <= 0.0 || oy <= 0.0 || oz <= 0.0 {
+                    continue;
+                }
+                let dm = ox * oy * oz * v.density * v.phase_liquid;
+                if dm <= 0.0 {
+                    continue;
+                }
+                let center = Vec3::new(
+                    (lo.x.max(clo.x) + hi.x.min(chi.x)) * 0.5,
+                    (lo.y.max(clo.y) + hi.y.min(chi.y)) * 0.5,
+                    (lo.z.max(clo.z) + hi.z.min(chi.z)) * 0.5,
+                );
+                total += dm;
+                cs = cs.add(center.scale(dm));
+                cell_disp.push((h, *k, dm));
+            }
+            if total > 0.0 {
+                totals.push((h, total, cs.scale(1.0 / total)));
+            }
+        }
+        if totals.is_empty() {
+            return vec![];
+        }
+        let pcells: Vec<VoxelCoord> = self.particles.iter().map(|p| self.vox(p.pos)).collect();
+        for (h, total, _) in &totals {
+            let j = self.gravity.scale(-total * dt);
+            for (_, k, dm) in cell_disp.iter().filter(|(bh, _, _)| bh == h) {
+                let mut wsum = 0.0;
+                for (p, c) in self.particles.iter().zip(&pcells) {
+                    if c == k {
+                        wsum += p.mass * p.liq;
+                    }
+                }
+                if wsum <= 0.0 {
+                    continue;
+                }
+                let cell_impulse = j.scale(-dm / total);
+                for (p, c) in self.particles.iter_mut().zip(&pcells) {
+                    if c == k {
+                        let w = p.mass * p.liq;
+                        if w > 0.0 {
+                            let imp = cell_impulse.scale(w / wsum);
+                            p.vel = p.vel.add(imp.scale(1.0 / p.mass));
+                        }
+                    }
+                }
+            }
+        }
+        self.rebuild_voxels_from_particles();
+        totals
+            .iter()
+            .map(|(h, total, c)| (*h, self.gravity.scale(-total * dt), *c))
+            .collect()
+    }
     fn aggregate(&self, liquid_only: bool) -> HashMap<VoxelCoord, Voxel> {
         let ps = self
             .particles
@@ -413,9 +501,10 @@ impl Backend for VolumetricSparse {
     fn material_db_version(&self)->&str{&self.db.version}
     fn capabilities(&self) -> Capabilities {
         let mut c = Capabilities::volumetric_scaffold();
-        if self.liquid_box.is_some() {
-            c.hydrostatics = crate::world::Support::Approximate;
-        }
+        // Particle hydrostatics via the pressure projection and body
+        // buoyancy via the Archimedes coupling both exist; both are
+        // approximate (cell resolution, no dynamic surface integral).
+        c.hydrostatics = crate::world::Support::Approximate;
         c
     }
     fn apply_edit(&mut self, e: &Edit) -> Result<()> {
@@ -731,10 +820,14 @@ impl Backend for VolumetricSparse {
         self.pending_fields.clear();
         self.step_mpm(dt);
         let converged = self.projection_errors.0 <= 1e-8 && self.projection_errors.1 <= 1e-7;
+        let buoy = self.fluid_coupling(dt);
         let mut keys: Vec<_> = self.bodies.keys().copied().collect();
         keys.sort_by_key(|h| h.index());
         for h in keys {
             let b = self.bodies.get_mut(&h).unwrap();
+            if let Some((_, j, at)) = buoy.iter().find(|(bh, _, _)| *bh == h) {
+                b.apply_impulse_at(*j, *at);
+            }
             let dv = self.gravity.add(b.push.scale(1.0 / b.mass_kg)).scale(dt);
             let travel = b.vel.add(dv.scale(0.5)).scale(dt);
             b.vel = b.vel.add(dv);
@@ -1170,6 +1263,34 @@ impl VolumetricSparse {
 }
 
 impl BodyState {
+    /// Apply an impulse at a world-space point: linear response plus
+    /// angular response through the box inertia tensor (same axes and
+    /// inertia formulas as plane_impulse).
+    fn apply_impulse_at(&mut self, impulse: Vec3, at: Vec3) {
+        let (sx, cx) = self.rot.x.sin_cos();
+        let (sy, cy) = self.rot.y.sin_cos();
+        let (sz, cz) = self.rot.z.sin_cos();
+        let axes = [
+            Vec3::new(cz * cy, sz * cy, -sy),
+            Vec3::new(cz * sy * sx - sz * cx, sz * sy * sx + cz * cx, cy * sx),
+            Vec3::new(cz * sy * cx + sz * sx, sz * sy * cx - cz * sx, cy * cx),
+        ];
+        let lengths = [self.size.x, self.size.y, self.size.z];
+        let mass = self.mass_kg;
+        let r = at.sub(self.pose);
+        let ang = {
+            let v = r.cross(impulse);
+            let mut w = Vec3::ZERO;
+            for i in 0..3 {
+                let inertia =
+                    mass * (lengths[(i + 1) % 3].powi(2) + lengths[(i + 2) % 3].powi(2)) / 12.0;
+                w = w.add(axes[i].scale(v.dot(axes[i]) / inertia));
+            }
+            w
+        };
+        self.vel = self.vel.add(impulse.scale(1.0 / mass));
+        self.vel_ang = self.vel_ang.add(ang);
+    }
     // Single contact at the centroid of the supporting feature. First-order
     // speculative contact, zero restitution. No positional projection.
     fn plane_impulse(&mut self, point: Vec3, n: Vec3, travel: Vec3) -> Option<(Vec3, bool)> {

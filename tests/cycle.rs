@@ -40,14 +40,30 @@ fn unconfined_freefall_8000_steps() {
 
 #[test]
 fn heavier_body_no_higher_after_48_steps() {
+    // REWRITTEN 2026-12-26 (buoyancy coupling): the original asserted an
+    // instantaneous ordering after 48 steps in an UNCONTAINED pool. With
+    // no body-fluid coupling both bodies free-fell identically and it
+    // passed by equality. With real Archimedes coupling the transient
+    // oscillates and an instantaneous ordering in a dispersing pool is
+    // not a physical invariant (measured: heavy body momentarily higher
+    // during buoyant overshoot). The invariant physics guarantees is
+    // the EQUILIBRIUM ordering, so the apparatus gains the liquid_box
+    // tank and the assertion samples the settled mean over the final
+    // second. Name kept for regression continuity; the 48-step
+    // transient claim is retired.
     let z = |kg: f64| -> f64 {
         let mut world = w();
+        world.backend_mut().set_liquid_box(Aabb::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(2.0, 2.0, 2.0))).unwrap();
         world.stage(Edit::AddMatter { region: Aabb::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(2.0, 2.0, 2.0)), material: Handle::new(4, 1), mass_kg: 8000.0, phase: None, temp_c: None });
         let h = Handle::new(0, 1);
         world.stage(Edit::SpawnBody { pose: Vec3::new(1.0, 1.0, 2.5), size: Vec3::new(1.0, 1.0, 1.0), mass_kg: kg, mu: 0.6 });
-        for _ in 0..48 { world.advance(Advance { requested: 1.0 / 120.0 }); }
-        world.backend().body_pose(h).unwrap().z
+        let mut tail = vec![];
+        for i in 0..480 {
+            world.advance(Advance { requested: 1.0 / 120.0 });
+            if i >= 360 { tail.push(world.backend().body_pose(h).unwrap().z); }
+        }
+        tail.iter().sum::<f64>() / tail.len() as f64
     };
     let zl = z(5.0); let zh = z(50.0);
-    assert!(zh <= zl);
+    assert!(zh <= zl, "equilibrium ordering: heavy {zh} <= light {zl}");
 }

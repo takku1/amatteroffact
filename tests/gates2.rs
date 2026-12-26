@@ -18,15 +18,27 @@ fn freefall_velocity_after_200_steps() {
 
 #[test]
 fn body_pose_ordering() {
+    // REWRITTEN 2026-12-26 with the buoyancy coupling: the original
+    // sampled an instantaneous ordering after 48 steps in an
+    // UNCONTAINED pool, which passed by free-fall equality before any
+    // coupling existed and is not a physical invariant during the
+    // buoyant transient. This is now the equilibrium ordering in the
+    // liquid_box tank, sampled as the settled mean over the final
+    // second — the same apparatus as tests/red_f2_draft.rs.
     let z = |kg: f64| -> f64 {
         let mut world = w();
+        world.backend_mut().set_liquid_box(Aabb::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(2.0, 2.0, 2.0))).unwrap();
         world.stage(Edit::AddMatter { region: Aabb::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(2.0, 2.0, 2.0)), material: Handle::new(4, 1), mass_kg: 8000.0, phase: None, temp_c: None });
         let h = Handle::new(0, 1);
         world.stage(Edit::SpawnBody { pose: Vec3::new(1.0, 1.0, 2.5), size: Vec3::new(1.0, 1.0, 1.0), mass_kg: kg, mu: 0.6 });
-        for _ in 0..48 { world.advance(Advance { requested: 1.0 / 120.0 }); }
-        world.backend().body_pose(h).unwrap().z
+        let mut tail = vec![];
+        for i in 0..720 {
+            world.advance(Advance { requested: 1.0 / 120.0 });
+            if i >= 600 { tail.push(world.backend().body_pose(h).unwrap().z); }
+        }
+        tail.iter().sum::<f64>() / tail.len() as f64
     };
-    assert!(z(50.0) <= z(5.0) + 1e-9);
+    assert!(z(50.0) <= z(5.0) + 1e-9, "equilibrium ordering: heavy {} <= light {}", z(50.0), z(5.0));
 }
 
 #[test]

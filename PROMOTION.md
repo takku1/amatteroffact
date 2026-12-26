@@ -5,7 +5,7 @@ Supersedes the F1 through F5 promotions at 9d4b384. Historical fixtures remain r
 | Mechanism | Current decision |
 |---|---|
 | Hydrostatics | PASS for [the five aligned equilibrium runs](VERIFICATION.md). General moving interfaces and compressible EOS remain open. |
-| Buoyancy | UNSUPPORTED. Prescribed support and footprint reactions removed. Red gate recorded 2026-12-26: `tests/red_f2_draft.rs` (2 tests failing on the current code — body free-falls identically with and without a pool). Green requires conservative fluid traction on bodies. |
+| Buoyancy | CONSERVATIVE ARCHIMEDES COUPLING (v1, 2026-12-26): displaced-mass integral over the voxel aggregate, impulse applied at the displaced-mass centroid, equal/opposite reaction distributed to the fluid particles in the overlapped cells. Momentum conservation measured (`tests/red_f2_momentum.rs`); equilibrium draft and ordering gates green (`tests/red_f2_draft.rs`). Limitations: axis-aligned submerged geometry (body rotation not accounted), cell-spread reaction rather than a surface integral, no drag — violent entries oscillate for >12 s. General dynamic traction remains open. |
 | Rigid drop | Limited to free fall and an explicitly configured stationary plane. General torque and contact remain INCONCLUSIVE. |
 | Granular flow | UNSUPPORTED as a calibrated nonlocal production model. |
 | Solid mechanics | INCONCLUSIVE. Stress changes relative speed in an ablation. Recovery, dissipation and material calibration remain open. |
