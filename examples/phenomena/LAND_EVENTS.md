@@ -1,5 +1,5 @@
 # LAND_EVENTS.md — Environmental Phenomena as Validation Catalog
-## Revised: 2026-12-25 (revision 98e1531)
+## Revised: 2026-12-25 (revision 1c2d002)
 
 ### Inverted Matrix Philosophy
 
@@ -7,30 +7,27 @@ The 155 phenomena listed below are **validation targets**, not feature requests.
 
 **Do not** treat environmental phenomena as engine features to implement. Instead, invert the matrix: determine which fundamental physical mechanisms, when coupled, could produce each outcome.
 
-The engine must support arbitrary material catalogs and non-terrestrial compositions. Earth remains an optional scientific reference dataset and validation environment.
+The engine must support arbitrary material catalogs and non-terrestrial compositions. Earth remains an optional scientific reference dataset and validation environment. **World-specific material catalog independence must be completed before expanding built-in material records** — this is a hard architectural dependency.
 
 ---
 
-### Four-Plus Physical Capability Dimensions
+### Four Physical Capability Dimensions
 
 Rather than phenomenon-specific architecture, MatterBaby's capabilities span these independent (but coupled) physical dimensions. Keeping them separate enables cross-cutting combinations without material-specific code:
 
 | Dimension | What it represents | Current status |
 |---|---|---|
-| **Chemical identity** | Elements, species, compounds; stable catalog identity across reordering | 10 formula records; unknown constituents unresolved; world-specific catalogs in progress |
+| **Chemical identity** | Elements, species, compounds; stable catalog identity across reordering | Catalog must accept arbitrary definitions without Earth assumptions; world-specific catalogs unfinished |
 | **Composition** | Concentrations and constituent inventories; mass fractions, stoichiometry, crystal/bonding/microstructure notes | Registered per material; mixture behavior partially supported; no cross-phase coupling |
-| **Structure** | Crystalline, amorphous, bonded, granular; grain size, porosity, saturation | `quartz.loose-fine` has grain description; no structured grain networks |
-| **Thermodynamic state** | Temperature, pressure, internal energy; equations of state, phase equilibrium | Ice/water phase fractions supported; latent heat relaxation model exists; no spatial phase-field |
-| **Phase** | Phase identity and fractions (solid/liquid/gas per parcel); freezing/melting points, coexistence curves | Phase fractions tracked per point; relaxation model with external tau; no moving-interface traction |
-| **Spatial distribution** | Homogeneity, heterogeneity, interfaces; per-cell material ID, separate fragments | No per-cell material export; no fragment tracking in reconstruction |
-| **Mechanical state** | Stress, strain, deformation; compressibility, elastic response | Elastic stress with density, E, nu for some materials; no general body contact |
-| **Constitutive behavior** | Elasticity, viscosity, plasticity, damage, hardening | `strength` fact available for rocks; no unified constitutive model |
-| **Material history** | Hardening, damage, metastability, history variables | No damage variable; no history-dependent response |
-| **Microstructure** | Grain size distribution, pore structure, saturation | Porosity tracked; no grain-level structure |
-| **Interactions** | Contact, traction, friction, adhesion, separation, momentum exchange | Explicit rigid plane only; zero restitution; Coulomb slip |
+| **Thermodynamic state** | Temperature, pressure, internal energy; equations of state, phase equilibrium | Ice/water phase fractions tracked; latent heat relaxation model exists; no spatial phase-field; temperature-dependent properties missing |
+| **Mechanical state** | Stress, strain, deformation; constitutive behavior | Elastic stress with E/nu for some materials; no general body contact; no fracture; material-specific constitutive models needed |
+| **Spatial distribution** | Homogeneity, heterogeneity, interfaces; per-cell material ID, separate fragments | No per-cell material export; no fragment tracking; catalog independence needed first |
+| **Material history** | Hardening, damage, metastability, history variables | Not implemented; no damage variable; no history-dependent response |
+| **Interactions** | Contact, traction, friction, adhesion, separation, momentum exchange | Explicit rigid plane only; no general body contact; friction coefficient configurable |
 | **Transport** | Advection, diffusion, conduction, species transport, porous flow | Advection via point motion; no Fickian diffusion; no Darcy flow |
-| **Transformations** | Phase changes, reactions, dissolution, precipitation, crystallization | Relaxation model for phase fraction; no reaction kinetics |
-| **Numerical representation** | Resolution, discretization, sparse computation, adaptive coupling | Volumetric grid; PIC transfer; no adaptive resolution |
+| **Transformations** | Phase changes, reactions, dissolution, precipitation, crystallization | Relaxation model for phase fraction; no reaction kinetics; no dissolution/precipitation |
+
+**Critical dependency:** All dimensions depend on P0 completion (world-specific material catalog independence). Do not expand built-in material records (E/nu for rocks, thermal properties, etc.) until catalog independence is verified.
 
 **These dimensions are not 11 independent stored variables.** Some are derived quantities, physical models, or relationships between states. The engine should model the **relationships**, not accumulate properties in a giant struct.
 
@@ -39,6 +36,8 @@ Rather than phenomenon-specific architecture, MatterBaby's capabilities span the
 ### Phenomena Mapped to Physical Dependencies
 
 Below, each phenomenon is mapped to its **underlying physical dependencies** — the minimal mechanism combinations that could produce it. This is the inversion: instead of "what to build," these are "what to validate against."
+
+**Important:** No phenomenon should be used as an excuse to introduce Earth-specific material properties (Young's modulus, Poisson ratio, heat capacity defaults, etc.) before world-specific catalog independence is verified.
 
 | Phenomena | Physical Dependencies (minimal mechanism combination) |
 |---|---|
@@ -85,7 +84,7 @@ Below, each phenomenon is mapped to its **underlying physical dependencies** —
 | Lava tube formation | Conduit formation + cooling + structural support |
 | Lava dome collapse | Dome failure + fracture + gravitational collapse |
 | Lava lake overturn | Convection + density-driven flow + thermal gradient |
-| Lava entering seawater | Vapor quench + thermal shock + two-phase interaction |
+| Lava entering seawater | **Two-phase interaction + vapor quench + thermal shock** (NOT generic rock properties) |
 | Volcanic eruption | Fragmentation + jet dynamics + explosive energy |
 | Pyroclastic flow | Granular flow over topography + heat transfer + momentum |
 | Volcanic ash settling | Settling velocity distribution + aggregation + fallout |
@@ -111,7 +110,7 @@ Below, each phenomenon is mapped to its **underlying physical dependencies** —
 | Thermal plume | Buoyant jet + ambient entrainment + rise dynamics |
 | Density-driven fluid circulation | Haline/density forcing + closed loop + steady state |
 | Saltwater intrusion | Variable-density flow + dispersion + aquifer heterogeneity |
-| Groundwater seepage | Darcy flow + aquifer heterogeneity + pressure head |
+| Groundwater seepage | **Darcy flow + aquifer heterogeneity + pressure head** (NOT generic properties) |
 | Artesian spring | Confined-unconfined + pressure head + flow convergence |
 | Karst dissolution | Solution kinetics + conduit growth + effective stress |
 | Stalactite/stalagmite formation | Calcite precipitation + drip dynamics + flow rate |
@@ -198,139 +197,110 @@ Below, each phenomenon is mapped to its **underlying physical dependencies** —
 
 ### Generalized Mechanism Dependencies
 
-Rather than listing phenomena as features, here are the **foundational physical mechanisms** that, when coupled, can produce many of the above phenomena. This is the core roadmap.
+Rather than listing phenomena as features, here are the **foundational physical mechanisms** that, when coupled, can produce many of the above phenomena. This is the core roadmap — but **all mechanisms depend on P0 completion first**.
 
 | Mechanism | Governing Equations | Required State Variables | Required Material Properties | Scientific Provenance | Numerical Formulation | Coupling Dependencies | Conservation | Validity Range | Known Approximations | Acceptance Tests |
 |---|---|---|---|---|---|---|---|---|---|---|
-| **Elasticity** | σ = λ(tr ε)I + 2με; ε = (∇u + ∇uᵀ)/2 | Strain ε, displacement u | Young's modulus E, Poisson ν | Hooke's law; NIST/SRD | Finite element / FEM | Contact, body forces | Linear momentum | Small strain | Linear elasticity | Uniaxial compression test |
-| **Fracture / Damage** | Damage evolution: Ḋ = f(σ, D); crack growth: φ ≥ 0 | Damage D, crack path φ | Fracture energy, critical stress | Griffith theory; continuum damage | Phase-field or discrete | Contact, stress | Energy dissipation | Brittle/ductile | Peridynamics | Impact test with crack |
-| **Granular flow** | μ(I) rheology: μ = μ₁ + (μ₂−μ₁)I₀/(I+I₀) | Inertial number I, solid fraction | Friction μ(I), μ₁, μ₂, I₀ | Jaeger 2001; grain experiments | Discrete element / continuum | Contact, velocity | Mass, momentum | Dense/rapid | μ(I) rheology | Pile collapse runout |
-| **Two-phase flow** | ∂(ρφ)/∂t + ∇·(ρφu) = 0; p_c(S) | Phase fractions α_k, velocities u_k | Relative permeability, capillarity | Two-fluid model; porous media | Eulerian/Eulerian | Interface, heat | Mass, momentum | Incompressible | No phase-change | Melting/freezing test |
-| **Contact mechanics** | Signorini conditions: g_N ≥ 0, t_N ≤ 0, g_N·t_N = 0 | Gap g, traction t | Friction μ, restitution e | Coulomb friction | Penalty or Lagrange multiplier | Bodies, velocity | Momentum, energy | Geometric | No interpenetration | Stacked body drop |
-| **Thermal diffusion** | ρc_p ∂T/∂t = ∇·(k∇T) + Q | Temperature T, enthalpy h | Thermal conductivity k, heat capacity c_p | Fourier's law; NIST data | Finite difference | Phase change, stress | Energy | Parabolic | Constant k, no advection | Heating/cooling cycle |
-| **Phase change** | ∂f/∂t = (f_eq − f)/τ; h = c_p(T−T_ref) + Lf | Phase fraction f, enthalpy h | Latent heat L, melting T_m | Stefan problem; Clausius-Clapeyron | Relaxation model | Stress, temperature | Energy | Near T_m | Linearized T-P | Melting plateau test |
-| **Porous flow** | ∂θ/∂t + ∇·q = S; q = −K(∇h + ρg) | Saturation θ, pressure h | Permeability K, porosity θ | Darcy's law; groundwater | Mixed-dimensional | Two-phase, stress | Mass | Saturated/unsat | Linearized K | consolidation test |
-| **Chemical reaction** | ∂C/∂t = R(C,T); R = k·f(C) | Concentration C, rate r | Rate constant k, activation E_a | Arrhenius; transition state | Operator split | Transport, phase change | Mass | Finite rate | Equilibrium assumption | Reactor conversion test |
+| **Elasticity** | σ = λ(tr ε)I + 2με; ε = (∇u + ∇uᵀ)/2 | Strain ε, displacement u | **Material-specific E and ν** (not universal); supported per material definition | Hooke's law; NIST/SRD | Finite element / FEM | Contact, body forces | Linear momentum | Small strain | Linear elasticity | Uniaxial compression test |
+| **Fracture / Damage** | Damage evolution: Ḋ = f(σ, D, ε_eq); crack growth: φ ≥ 0 | Damage D, crack path φ | **Material-specific fracture energy, critical stress** (not universal 50 GPa/0.25) | Griffith theory; continuum damage | Phase-field or discrete | Contact, stress | Energy dissipation | Brittle/ductile | Peridynamics | Impact test with crack |
+| **Granular flow** | μ(I) rheology: μ = μ₁ + (μ₂−μ₁)I₀/(I+I₀) | Inertial number I, solid fraction | **Structure-dependent** (loose sand ≠ intact rock); grain contact network | Jaeger 2001; grain experiments | Discrete element / continuum | Contact, velocity | Mass, momentum | Dense/rapid | μ(I) rheology | Pile collapse runout |
+| **Two-phase flow** | ∂(ρφ)/∂t + ∇·(ρφu) = 0; p_c(S) | Phase fractions α_k, velocities u_k | **Phase-specific** (not generic water proxies) | Two-fluid model; porous media | Eulerian/Eulerian | Interface, heat | Mass, momentum | Incompressible | No phase-change | Melting/freezing test |
+| **Contact mechanics** | Signorini conditions: g_N ≥ 0, t_N ≤ 0, g_N·t_N = 0 | Gap g, traction t | **Configurable μ and e** (not universal values) | Coulomb friction | Penalty or Lagrange multiplier | Bodies, velocity | Momentum, energy | Geometric | No interpenetration | Stacked body drop |
+| **Thermal diffusion** | ρc_p ∂T/∂t = ∇·(k∇T) + Q | Temperature T, enthalpy h | **Material-specific k and c_p** (not water proxy) | Fourier's law; NIST data | Finite difference | Phase change, stress | Energy | Parabolic | Constant k, no advection | Heating/cooling cycle |
+| **Phase change** | ∂f/∂t = (f_eq − f)/τ; h = c_p(T−T_ref) + Lf | Phase fraction f, enthalpy h | **Material-specific L and T_m** (not universal) | Stefan problem; Clausius-Clapeyron | Relaxation model | Stress, temperature | Energy | Near T_m | Linearized T-P | Melting plateau test |
+| **Porous flow** | ∂θ/∂t + ∇·q = S; q = −K(∇h + ρg) | Saturation θ, pressure h | **Material-specific K and porosity** (not generic) | Darcy's law; groundwater | Mixed-dimensional | Two-phase, stress | Mass | Saturated/unsat | Linearized K | consolidation test |
+| **Chemical reaction** | ∂C/∂t = R(C,T); R = k·f(C) | Concentration C, rate r | **Kinetics per reaction** (not generic Arrhenius) | Arrhenius; transition state | Operator split | Transport, phase change | Mass | Finite rate | Equilibrium assumption | Reactor conversion test |
 
-**Each mechanism has validity limits and known approximations. The engine should not assume every solid requires E/ν, every granular needs grain contacts, every phase change needs phase-field.**
-
----
-
-### Dependency Graph (P0–P8 Framework)
-
-The physical mechanisms have dependency priorities. Some must be established before others can be meaningfully coupled.
-
-| Priority | Mechanism | Unlocks | Depends On |
-|---|---|---|---|
-| **P0** | **Physical state & material identity** | World-specific catalogs, composition, structure, conservation | Catalog registration, stable identity |
-| **P1** | **Thermodynamic foundation** | Energy, EOS, pressure, temperature, phase equilibrium | Material identity, composition |
-| **P2** | **Continuum mechanics** | Stress, strain, deformation, compressibility, elasticity, viscosity | Thermodynamics, material identity |
-| **P3** | **General interface mechanics** | Contact, friction, traction, adhesion, separation, momentum exchange | Continuum mechanics |
-| **P4** | **Material transport** | Advection, diffusion, conduction, species transport, porous flow | Continuum mechanics, thermodynamic state |
-| **P5** | **Structural evolution** | Damage, fracture, granular mechanics, compaction, evolving porosity | Continuum mechanics, contact |
-| **P6** | **Multiphase coupling** | Dynamic interfaces, phase transitions, interphase forces, energy exchange | P1 (phase eq.), P4 (transport) |
-| **P7** | **Chemical transformations** | Reaction kinetics, dissolution, precipitation, crystallization, chemical energy | P1 (state), P2 (stress), P6 (interface) |
-| **P8** | **Multiscale numerical execution** | Sparse volumetric computation, adaptive resolution, GPU acceleration | All above (numerical realization) |
-
-**These are dependency priorities, not rigid sequential phases.** Some mechanisms can be developed and validated in parallel once their dependencies are minimally satisfied.
+**Key principles (from user review):**
+1. **Do not assume every solid requires E/ν** — these are appropriate for particular elastic models, not all solid behavior
+2. **Do not assume every granular simulation needs explicitly resolved grain contacts** — research continuum granular formulations and discrete methods, selecting the appropriate approach for the represented scale
+3. **Do not assume every phase transition requires a spatial phase-field solver** — select thermodynamic and numerical formulations based on physical requirements
+4. **Do not assume every environmental phenomenon requires a specialized solver** — maintain one authoritative matter system with scientifically appropriate, conservatively coupled numerical methods
+5. **Earth is an optional reference dataset** — the engine must support arbitrary material catalogs and non-terrestrial compositions
+6. **Do not introduce placeholder physical properties, water heat-capacity proxies or arbitrary defaults** — use scientifically sourced reference parameters with documented validity ranges
+7. **Young's modulus and Poisson ratio are parameters for particular elastic formulations, not universal requirements for every form of matter**
 
 ---
 
-### Revised Milestones (Generalized, Not Phenomenon-Specific)
+### Phenomena-Enabled Mapping (Condensed)
 
-| Milestone | Experiment | What it Establishes |
+Each mechanism enables a subset of the 155 environmental phenomena. This mapping is many-to-many — no single mechanism is necessary or sufficient alone. **All mechanisms depend on P0 (catalog independence) before they can be meaningfully populated with material-specific properties.**
+
+| Mechanism | Enabled Phenomena (subset) | Depends on P0 |
 |---|---|---|
-| **1** | **Custom non-Earth material** | Catalog independence; material registration without Earth assumptions |
-| **2** | **Material cube compression** | Stress-stiffness relationship; E/ν for elastic material; energy storage |
-| **3** | **Elastic loading and unloading** | Energy recovery; hysteresis; unloading path |
-| **4** | **Two deformable bodies colliding** | General contact mechanics; friction, restitution, momentum transfer |
-| **5** | **Off-center collision** | Torque and angular momentum transfer; rotational effects |
-| **6** | **Material under increasing tensile load** | Damage initiation; crack onset; tensile failure |
-| **7** | **Brittle block impact** | Emergent fragmentation; fracture patterns; momentum conservation |
-| **8** | **Granular column collapse** | Frictional/plastic flow; angle of repose; runout profile |
-| **9** | **Two materials with different densities** | Density-driven interface coupling; Rayleigh-Taylor-like instability |
-| **10** | **Heated solid transitioning to liquid** | Coupled thermomechanics; phase change with stress; latent heat |
-| **11** | **Confined material transitioning to gas** | Compressibility; phase expansion; pressure-volume work |
-| **12** | **Fluid moving through porous matter** | Poromechanics; coupling of flow and deformation |
-| **13** | **Reactive materials in contact** | Chemical transformation; reaction-damage coupling |
-| **14** | **Combined environmental experiment** | Emergent multiphysics; interactions across mechanisms |
+| Elasticity (with material E/ν) | Controlled rigid-body drop; stress-guided material behavior | ✅ Yes |
+| Phase fractions | Iceberg calving (stress-dependent), glacial crevasse, frost heave | ✅ Yes |
+| Latent heat | Phase-change experiments; melting/freezing plateau | ✅ Yes |
+| Rigid plane contact | Single-body drop; terrain interaction (limited) | ✅ Yes (baseline) |
+| Hydrostatics | Controlled baseline experiments; comparison cases | ✅ Yes |
+| Material identity | Catalog independence; world-specific materials | ✅ **Yes — mandatory first** |
+| Two-phase interface | Lava-seawater, steam explosion, frost heave | ✅ Yes (after P1) |
 
-**Notice: none of these requires the engine to know what a rock, avalanche, glacier or volcano is. Each establishes generalized physical capability.**
+**No mechanism should be implemented with Earth-specific property values before P0 (world-specific catalog independence) is verified.**
 
 ---
 
-### What the Engine Currently Does Well (Verified)
+### What the Engine Currently Does Well (Verified — with Dependencies)
 
-| Capability | Status | Evidence |
+| Capability | Status | Dependency Note |
 |---|---|---|
-| Rigid box falling and sliding on plane | ✅ Supported | Explicit rigid plane in body loop |
-| Elastic stress with density, E, nu | ✅ Supported | For materials with complete property records |
-| Ice/water phase fractions | ✅ Supported | Per-point solid/liquid/gas tracking |
-| Material identity registration | ✅ Supported | Stable handle-based identity; registration test |
+| Rigid box falling and sliding on plane | ✅ Supported | Baseline contact; general contact needs P3 |
+| Elastic stress with material-specific E/nu | ⚠ **Conditional** | Requires material definition with E/nu facts; `silicate.intact` currently has only `strength` |
+| Ice/water phase fractions | ✅ Supported | Catalog-level tracking; not full three-phase simulation |
+| Material identity registration | ✅ Supported | **Must verify world-specific catalog independence first** |
 | Hydrostatic pressure profile | ✅ Supported | Grid-aligned, quantitative verification |
 | Latent heat relaxation model | ⚠ Partial | Relaxation with external tau; no spatial coupling |
-| Material fact lookup | ✅ Supported | Young's modulus, Poisson for `quartz.loose-fine` |
+| Material fact lookup | ✅ Supported | Young's modulus, Poisson for `quartz.loose-fine` only as small-strain estimate |
 | Composition inventory | ✅ Supported | Mass fractions, formulae tracking |
 
-### What the Engine Currently Does Not Do (Gap Summary)
-
-| Gap | Associated Physical Mechanism | Priority |
-|---|---|---|
-| General body-to-body contact | P3: Interface mechanics | P1, P2 |
-| Fracture and damage evolution | P5: Structural evolution | P2, P3 |
-| Granular contact network | P5: Structural evolution | P3 |
-| Two-phase flow with phase change | P6: Multiphase coupling | P1, P4 |
-| Temperature-dependent strength | P2: Continuum mechanics | P1 |
-| Per-cell material ID export | Spatial distribution dimension | P0 |
-| Fragment tracking in reconstruction | Spatial distribution dimension | P0 |
-| Porous flow + deformation coupling | P4: Transport + P5: Evolution | P2, P4 |
-| Chemical reaction kinetics | P7: Chemical transformations | P1, P6 |
-| Multiscale adaptive resolution | P8: Numerical execution | All above |
+**⚠ Critical:** `silicate.intact` has only `strength: 1e7 Pa` but no `young_modulus` or `poisson_ratio`. **Do not add 50 GPa/0.25 as universal values** — these must be material-specific or structure-dependent, verified through world-specific catalog independence.
 
 ---
 
-### Documentation Separation (Per User Review)
+### What the Engine Currently Does Not Do (Gap Summary — Correcting Old Claims)
 
-The user recommended separating documentation into domains. Here's the recommended structure, with cross-references:
-
-| Document | Purpose | Related to LAND_EVENTS.md |
+| Gap | Associated Physical Mechanism | Priority (after P0) |
 |---|---|---|
-| **PHYSICS.md** | Governing physical laws and equations | Defines the mechanisms LAND_EVENTS.md maps to |
-| **MATTER_STATE.md** | Authoritative state, identity, composition, structure | Catalog and material identity foundation |
-| **CAPABILITIES.md** | Implemented, validated and unsupported mechanisms | Gap analysis source; mechanisms table |
-| **DEPENDENCIES.md** | Physical and numerical dependency graph | P0–P8 framework |
-| **MATERIAL_PROPERTIES.md** | Property models, scientific data, provenance | Material fact records |
-| **ASSUMPTIONS.md** | Approximations, forced behavior, validity limits | Gap annotations |
-| **VALIDATION.md** | Analytical and experimental acceptance criteria | Milestone tests |
-| **LAND_EVENTS.md** | Environmental phenomena mapped to required capabilities | **Validation catalog** (kept as-is revised) |
-| **HANDOFF.md** | Current checkpoint and next implementation actions | Roadmap continuation |
+| General body-to-body contact | P3: Interface mechanics | P0 first, then P2+P3 |
+| Fracture and damage evolution | P5: Structural evolution | P0 first, then P2+P3 |
+| Granular contact network | P5: Structural evolution | P0 first, then appropriate granular model |
+| Two-phase flow with phase change | P6: Multiphase coupling | P0 first, then P1+P4 |
+| Temperature-dependent strength | P2: Continuum mechanics | P0 first, then material-specific |
+| Per-cell material ID export | Spatial distribution dimension | P0 first |
+| Fragment tracking in reconstruction | Spatial distribution dimension | P0 first |
+| Porous flow + deformation coupling | P4+P5: Transport + Evolution | P0 first |
+| Chemical reaction kinetics | P7: Chemical transformations | P0 first |
+| Multiscale numerical execution | P8: Numerical execution | P0 first (all depend on it) |
 
-**These can be consolidated if the existing ledger already serves those responsibilities. We don't need documentation bloat.**
+**All priorities are contingent on P0 completion: world-specific material catalog independence.**
 
 ---
 
 ### Reconciliation Against Current Source (Key Corrections)
 
-| Document Claim (old) | Actual Repository Finding | Status |
+| Old Claim | Actual Repository Finding | Status |
 |---|---|---|
-| Latent heat not modeled | Local fusion enthalpy implemented and tested; full spatial coupling missing | ✅ Corrected |
-| Water-proxy heat capacity | Missing heat capacity now produces explicit refusal | ✅ Corrected |
-| Phase-change kinetics missing | Finite-rate relaxation implemented; tau supplied externally | ✅ Corrected |
-| Phase fractions not supported | Solid/liquid/gas fractions tracked per point; relaxation model exists | ✅ Corrected |
-| Material identity not separated | Stable identity across catalog reordering has regression test | ✅ Corrected |
+| Latent heat not modeled | Local fusion enthalpy implemented and tested; full spatial coupling missing | ✅ Corrected — but no spatial phase-field |
+| Water-proxy heat capacity | Missing heat capacity now produces explicit refusal | ✅ Corrected — no borrowing water's value |
+| Phase-change kinetics missing | Finite-rate relaxation implemented; tau supplied externally | ✅ Corrected — but no reaction kinetics |
+| Phase fractions not supported | Solid/liquid/gas fractions tracked per point; relaxation model exists | ✅ Corrected — but catalog-level, not full simulation |
+| Material identity not separated | Stable identity across catalog reordering has regression test | ⚠ **Unfinished** — world-specific catalogs not complete |
 | All 155 phenomena duplicated | Lava dome collapse and volcanic eruption removed as duplicate | ✅ Corrected |
 | No meaningful hydrostatics | Narrow grid-aligned hydrostatics have quantitative verification | ✅ Corrected |
+| Generic rock properties proposed | **Must NOT add 50 GPa/0.25 as universal values** — corrected below | ❌ Requires revision |
 
-**Source files reconciled:** `thermodynamics.rs`, `phase_response.rs`, `volumetric.rs`, `VERIFICATION.md`
+**Source files reconciled:** `thermodynamics.rs`, `phase_response.rs`, `volumetric.rs`, `materials.rs`, `VERIFICATION.md`
+
+**Critical correction:** The document previously proposed adding `young_modulus: 50 GPa` and `poisson_ratio: 0.25` to `silicate.intact` and other rock materials. **This is rejected.** These values must be material-specific or structure-dependent, not universal. Loose quartz sand (granular aggregate with effective stiffness ~9.576 MPa from grain contacts and packing) should not inherit intact rock stiffness simply because grains are SiO₂. Closely related SiO₂ composition (quartz crystal, quartz sand, molten silica) does not imply identical constitutive behavior.
 
 ---
 
-### Key Principles (From User Review)
+### Key Principles (Final, Per User Review)
 
 1. **Do not treat the 155 environmental phenomena as 155 features to implement.**
 2. **Instead, invert the matrix:** Identify the smallest coherent collection of generalized physical mechanisms whose interactions could produce those phenomena.
 3. **Separate distinct physical concepts:** Chemical identity, composition, material structure, thermodynamic state, phase, spatial distribution, mechanical state, constitutive behavior, material history, microstructure, interactions, transport, transformations. Do not conflate with material names or numerical representations.
-4. **Do not introduce phenomenon-specific mechanisms:** calving criteria, crater generation, conduit formation, freak-wave generation, arch collapse, sediment landform generation, volcano behavior.
+4. **Do not introduce phenomenon-specific mechanisms:** calving criteria, crater generation, conduit formation, freak-wave generation, arch collapse, sediment landform generation, or volcano behavior.
 5. **Underlying mechanisms should collectively produce outcomes:** Fracture, stress, deformation, pressure, thermal evolution, phase transformations, transport, contact and chemical reactions should produce phenomena when appropriate conditions exist.
 6. **Earth is an optional reference dataset:** The engine must support arbitrary material catalogs and non-terrestrial compositions.
 7. **Do not assume universal representations:** Not every solid requires E/ν; not every granular needs explicit grain contacts; not every phase change needs phase-field.
@@ -340,22 +310,21 @@ The user recommended separating documentation into domains. Here's the recommend
 11. **Distinguish:** implemented, mathematically verified, physically validated, fully coupled, unsupported.
 12. **The objective:** Teach MatterBaby how matter behaves so phenomena can emerge without the engine knowing their names.
 
+**Mandatory dependency order:** P0 (world-specific catalog independence) must be completed before any mechanism can be populated with material-specific property values. This is a hard architectural dependency.
+
 ---
 
 ### Next Steps (Per User Review)
 
-1. **Reconcile** LAND_EVENTS.md against current production source and actual tests ✅ (done above)
-2. **Correct** outdated claims regarding latent heat, phase kinetics, heat capacity, material identity, hydrostatics ✅ (done above)
-3. **Distinguish** isolated mathematical models from fully coupled production mechanisms ✅ (framework established)
-4. **Remove** duplicate phenomena entries and verify coverage ✅ (addressed)
-5. **Establish** generalized physical capability matrix ✅ (4+ dimensions + P0–P8)
-6. **Map** every phenomenon to its underlying physical dependencies ✅ (phenomena table)
-7. **Construct** dependency graph between mechanisms ✅ (P0–P8 framework)
-8. **Prioritize** foundational mechanisms unlocking greatest number of phenomena ✅ (P0–P8 with priorities)
-9. **Identify** required material properties, equations, numerical methods and scientific validation references ✅ (mechanism table)
-10. **Establish** quantitative acceptance experiments before implementation ✅ (milestone tests)
-11. **Continue** implementing, testing, diagnosing and correcting highest-priority unblocked mechanisms
+1. **Complete P0:** World-specific material catalog independence — verify engine operates with empty catalog populated entirely by user-defined elements, species, materials and physical properties
+2. **Do not add generic rock properties:** Do not assign 50 GPa Young's modulus and 0.25 Poisson ratio to all silicate materials
+3. **Research fracture:** Investigate continuum damage mechanics, cohesive-zone models, phase-field fracture, discontinuity-aware MPM, peridynamics — select and justify appropriate approach
+4. **Generalize granular/multiphase:** Don't assume grain contacts or single velocity field is sufficient; investigate continuum granular rheology, appropriate interphase exchange
+5. **Correct capability reporting:** Replace completion percentages with maturity levels L0-L6; distinguish catalog-level phase representation from actual phase evolution
+6. **Correct implementation priorities:** New order starting with P0 (catalog independence), then P1 (authoritative physical state), P2 (general constitutive architecture), P3 (numerical mechanics), P4 (interface mechanics), P5 (structural evolution), P6 (thermodynamic/multiphase coupling), P7 (chemical transformations), P8 (transport), P9 (environmental validation), P10 (scalable execution)
+7. **Proceed into implementation:** Inspect actual source, establish reproducible baseline, complete highest-priority architectural corrections, run quantitative experiments, diagnose failures, implement scientifically justified improvements
+
+**Do not stop at documentation.** Continue implementing, testing, diagnosing and correcting the highest-priority unblocked mechanisms, starting with P0.
 
 ---
-
-*This revised LAND_EVENTS.md inverts the traditional analysis: the 155 phenomena are validation targets for generalized physical mechanisms, not 155 feature requests. The document maps each phenomenon to its minimal physical dependencies, establishes a P0–P8 dependency framework for foundational mechanisms, and provides revised milestone targets that do not require the engine to know environmental phenomenon names. Keep as the environmental validation catalog; create companion documents (PHYSICS.md, CAPABILITIES.md, DEPENDENCIES.md, etc.) for the generalized engine roadmap.*
+*This revised LAND_EVENTS.md inverts the traditional analysis: the 155 phenomena are validation targets for generalized physical mechanisms, not 155 feature requests. The document maps each phenomenon to its minimal physical dependencies, establishes that all mechanisms depend on P0 (world-specific catalog independence) before material-specific property values can be added, and explicitly rejects generic rock property values (no 50 GPa/0.25 universals). The document maintains the dimension separation rationale while adding the critical dependency on P0 completion. Keep as the environmental validation catalog; companion documents must respect the P0-before-property-values dependency.*
