@@ -54,6 +54,7 @@ pub struct VolumetricSparse {
     boundary_energy_j: f64,
     projection_impulse: Vec3,
     plastic_dissipation_j: f64,
+    damage_dissipation_j: f64,
     rigid_plane: Option<(Vec3, Vec3)>,
     gravity: Vec3, // arbitrary accel vector (default -z 9.81); no hard-coded axis
     particles: Vec<crate::particles::Particle>, // MPM particle state (integrated cycle)
@@ -105,6 +106,7 @@ impl VolumetricSparse {
             boundary_energy_j: 0.,
             projection_impulse: Vec3::ZERO,
             plastic_dissipation_j: 0.,
+            damage_dissipation_j: 0.,
             rigid_plane: None,
             gravity,
             particles: vec![],
@@ -167,6 +169,7 @@ impl VolumetricSparse {
             boundary_energy_j: self.boundary_energy_j,
             projection_impulse: self.projection_impulse,
             plastic_dissipation_j: self.plastic_dissipation_j,
+            damage_dissipation_j: self.damage_dissipation_j,
             gravitational_j: 0.0,
             sensible_j: 0.0,
             latent_j: 0.,
@@ -190,8 +193,11 @@ impl VolumetricSparse {
             t.kinetic_j += 0.5 * mv.dot(p.vel);
             if let Some((mu, lam, rho)) = p.elastic_parameters(&self.db) {
                 if let Some(fe) = crate::constitutive::elastic_part(p.f, p.fp) {
-                    t.elastic_j +=
-                        crate::constitutive::elastic_energy_density(fe, mu, lam) * (p.mass / rho);
+                    // Damage degrades the stored-energy moduli
+                    // by the same (1 - dmg) factor as the stress.
+                    let keep = 1.0 - p.dmg;
+                    t.elastic_j += crate::constitutive::elastic_energy_density(fe, mu * keep, lam * keep)
+                        * (p.mass / rho);
                 }
             }
             t.gravitational_j -= p.mass * self.gravity.dot(p.pos);
@@ -375,6 +381,7 @@ impl VolumetricSparse {
         }
         let mut new_fp = self.particles.iter().map(|p| p.fp).collect::<Vec<_>>();
         let mut new_pbar = self.particles.iter().map(|p| p.pbar).collect::<Vec<_>>();
+        let mut new_dmg = self.particles.iter().map(|p| p.dmg).collect::<Vec<_>>();
         for (i, (p, grad)) in self.particles.iter().zip(grads.iter()).enumerate() {
             let f_new = evolve_f(p.f, *grad, dt);
             if !stress {
@@ -407,6 +414,9 @@ impl VolumetricSparse {
                 }
                 continue;
             };
+            // Damage (N6): moduli degrade by (1 - dmg) with the
+            // damage state at the start of the step (explicit).
+            let (mu, lam) = (mu * (1.0 - p.dmg), lam * (1.0 - p.dmg));
             let y = crate::materials::yield_for_index(db, p.mat).unwrap_or(0.0);
             // Hardening from material data; absent fact = perfect
             // plasticity (no Earth-preset material carries one yet).
@@ -457,6 +467,26 @@ impl VolumetricSparse {
             // routing it into particle temperature is a modeling
             // decision that changes phase behavior).
             self.plastic_dissipation_j += diss_density * (p.mass / rho);
+            // Damage evolution: irreversible, driven by the max
+            // principal Hencky strain of Fe against the
+            // material's onset/failure facts. The energy the
+            // softening releases is metered: stored energy is
+            // linear in the moduli, so growth dd at fixed Fe
+            // dissipates dd * U_full(fe).
+            if let Some((onset, failure)) = crate::materials::damage_for_index(db, p.mat) {
+                let (_, sv, _) = crate::constitutive::svd3(_fe);
+                let e_max = sv.iter().fold(0.0f64, |a, &x| a.max(x.ln().max(0.0)));
+                if e_max > onset && failure > onset {
+                    let target = ((e_max - onset) / (failure - onset)).clamp(0.0, 1.0);
+                    if target > p.dmg {
+                        let (mu_f, lam_f, _) = p.elastic_parameters(&self.db).unwrap();
+                        self.damage_dissipation_j += (target - p.dmg)
+                            * crate::constitutive::elastic_energy_density(_fe, mu_f, lam_f)
+                            * (p.mass / rho);
+                        new_dmg[i] = target;
+                    }
+                }
+            }
             let v_p = p.mass / rho * crate::constitutive::det3(f_new);
             for (node, _w, gw) in weights_and_grads(p.pos, self.cell) {
                 let mut imp = [0.0; 3];
@@ -485,6 +515,7 @@ impl VolumetricSparse {
             p.f = evolve_f(p.f, *grad, dt);
             p.fp = new_fp[i];
             p.pbar = new_pbar[i];
+            p.dmg = new_dmg[i];
         }
         if self.particles.iter().any(|p| p.uses_projection(&self.db)) {
             self.solve_liquid(dt, 512, 1e-10);
@@ -1691,6 +1722,7 @@ impl Backend for VolumetricSparse {
                 }
             }
             out.extend_from_slice(&p.pbar.to_le_bytes());
+            out.extend_from_slice(&p.dmg.to_le_bytes());
             out.extend_from_slice(&p.mat.to_le_bytes());
             out.extend_from_slice(&p.liq.to_le_bytes());
             out.extend_from_slice(&p.temp_c.to_le_bytes());
@@ -1766,6 +1798,7 @@ impl Backend for VolumetricSparse {
         out.extend_from_slice(&self.boundary_energy_j.to_le_bytes());
         vector(&mut out, self.projection_impulse);
         out.extend_from_slice(&self.plastic_dissipation_j.to_le_bytes());
+        out.extend_from_slice(&self.damage_dissipation_j.to_le_bytes());
         out
     }
     fn restore(&mut self, blob: &[u8]) -> Result<()> {
@@ -1888,6 +1921,7 @@ impl VolumetricSparse {
                     }
                 }
                 let pbar = r.f()?;
+                let dmg = r.f()?;
                 let mat = r.u32()?;
                 let liq = r.f()?;
                 let temp_c = r.f()?;
@@ -1898,6 +1932,7 @@ impl VolumetricSparse {
                     || !(0.0..=1.0).contains(&liq)
                     || !(0.0..=1.0).contains(&porc)
                     || pbar < 0.0
+                    || !(0.0..=1.0).contains(&dmg)
                     || [pos.x, pos.y, pos.z]
                         .iter()
                         .any(|x| (x / self.cell).abs() > i32::MAX as f64 - 2.0)
@@ -1910,6 +1945,7 @@ impl VolumetricSparse {
                 p.f = f;
                 p.fp = fp;
                 p.pbar = pbar;
+                p.dmg = dmg;
                 p.temp_c = temp_c;
                 p.porc = porc;
                 self.particles.push(p);
@@ -1992,6 +2028,7 @@ impl VolumetricSparse {
         self.boundary_energy_j = r.f()?;
         self.projection_impulse = r.vector()?;
         self.plastic_dissipation_j = r.f()?;
+        self.damage_dissipation_j = r.f()?;
         if r.off != blob.len() {
             return Err(Error::Snapshot("trailing bytes".into()));
         }
@@ -3291,3 +3328,129 @@ mod n5_compressible {
 
 
 
+
+#[cfg(test)]
+mod n6_damage {
+    use super::*;
+    use crate::particles::Particle;
+
+    fn rock(wire: u32, rho: f64, f: [[f64; 3]; 3]) -> (VolumetricSparse, f64) {
+        let mut v = VolumetricSparse::new(0.3);
+        v.set_gravity(Vec3::ZERO);
+        let mass = rho * 1.0e-3;
+        let mut p = Particle::new(mass, Vec3::new(0.15, 0.15, 0.15), Vec3::ZERO)
+            .with_mat(v.materials(), wire)
+            .unwrap();
+        p.f = f;
+        v.particles = vec![p];
+        (v, mass)
+    }
+
+    /// Damage law against intact rock (wire 6; onset 1.3e-4,
+    /// failure 2.6e-4): below onset nothing happens; at the
+    /// interval midpoint damage is exactly 1/2, the stored
+    /// elastic energy halves, and the metered dissipation is
+    /// the other half of the intact energy; hydrostatic tension
+    /// past failure (no deviatoric yield to blunt it) drives
+    /// damage to 1 and the stored energy to zero.
+    #[test]
+    fn n6_damage_thresholds_and_energy() {
+        let f_sub = [[1.0001, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+        let (mut v, _) = rock(6, 2650.0, f_sub);
+        v.step_mpm(1.0e-4);
+        assert_eq!(v.particles[0].dmg, 0.0);
+        assert_eq!(v.matter_totals().damage_dissipation_j, 0.0);
+
+        let e_mid = (1.95e-4f64).exp();
+        let f_mid = [[e_mid, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+        let (mut v, mass) = rock(6, 2650.0, f_mid);
+        let (mut vc, _) = rock(9, 2200.0, f_mid);
+        vc.step_mpm(1.0e-4);
+        let intact_j = vc.matter_totals().elastic_j * (mass / (2200.0 * 1.0e-3));
+        v.step_mpm(1.0e-4);
+        assert!(
+            (v.particles[0].dmg - 0.5).abs() < 1e-9,
+            "midpoint damage {}",
+            v.particles[0].dmg
+        );
+        let t = v.matter_totals();
+        // Stored energy at half damage is half the intact value
+        // (per unit volume; the control's moduli differ, so the
+        // identity is checked through the dissipation meter:
+        // dissipated + stored = intact at the same Fe).
+        let fe = crate::constitutive::elastic_part(
+            v.particles[0].f,
+            v.particles[0].fp,
+        )
+        .unwrap();
+        let (mu, lam, rho) = v.particles[0].elastic_parameters(v.materials()).unwrap();
+        let u_full = crate::constitutive::elastic_energy_density(fe, mu, lam) * (mass / rho);
+        assert!(
+            (t.damage_dissipation_j - 0.5 * u_full).abs() < 1e-6 * u_full,
+            "dissipation {} vs half of intact {}",
+            t.damage_dissipation_j,
+            u_full
+        );
+        assert!(
+            (t.elastic_j - 0.5 * u_full).abs() < 1e-6 * u_full,
+            "stored {} vs half of intact {}",
+            t.elastic_j,
+            u_full
+        );
+        let _ = intact_j;
+
+        let s = (3.0e-4f64).exp();
+        let f_full = [[s, 0.0, 0.0], [0.0, s, 0.0], [0.0, 0.0, s]];
+        let (mut v, _) = rock(6, 2650.0, f_full);
+        v.step_mpm(1.0e-4);
+        assert_eq!(v.particles[0].dmg, 1.0);
+        assert_eq!(v.matter_totals().elastic_j, 0.0);
+    }
+
+    /// Fracture separation: two particles in hydrostatic
+    /// tension transmit force when intact (they accelerate
+    /// toward each other) and transmit nothing when fully
+    /// damaged - the pair separates freely.
+    #[test]
+    fn n6_fracture_separation() {
+        fn pair(wire: u32, rho: f64, dmg: f64) -> f64 {
+            let mut v = VolumetricSparse::new(0.25);
+            v.set_gravity(Vec3::ZERO);
+            let s = (1.0e-4f64).exp();
+            let mut mk = |x: f64| {
+                let mut p = Particle::new(rho * 1.0e-3, Vec3::new(x, 0.125, 0.125), Vec3::ZERO)
+                    .with_mat(v.materials(), wire)
+                    .unwrap();
+                p.f = [[s, 0.0, 0.0], [0.0, s, 0.0], [0.0, 0.0, s]];
+                p.dmg = dmg;
+                p
+            };
+            v.particles = vec![mk(0.35), mk(0.55)];
+            for _ in 0..30 {
+                v.step_mpm(1.0e-4);
+            }
+            (v.particles[1].vel.x - v.particles[0].vel.x).abs()
+        }
+        let intact = pair(9, 2200.0, 0.0);
+        let damaged = pair(6, 2650.0, 1.0);
+        assert!(intact > 0.05, "intact pair must transmit tension: {intact}");
+        assert!(damaged < 0.005, "failed pair must not transmit: {damaged}");
+    }
+
+    /// Damage state persists through snapshots.
+    #[test]
+    fn n6_snapshot_preserves_damage() {
+        let mut v = VolumetricSparse::new(1.0);
+        let mut p = Particle::new(2.65, Vec3::new(0.5, 0.5, 0.5), Vec3::ZERO)
+            .with_mat(v.materials(), 6)
+            .unwrap();
+        p.dmg = 0.42;
+        v.particles = vec![p];
+        v.damage_dissipation_j = 123.5;
+        let blob = v.snapshot_blob();
+        let mut w = VolumetricSparse::new(1.0);
+        w.restore(&blob).unwrap();
+        assert_eq!(w.particles[0].dmg, 0.42);
+        assert_eq!(w.matter_totals().damage_dissipation_j, 123.5);
+    }
+}

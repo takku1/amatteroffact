@@ -443,6 +443,19 @@ pub fn dp_slope_for_index(db: &MaterialDb, index: u32) -> Option<f64> {
     Some(dp_slope_from_friction(fr))
 }
 
+/// Damage parameters for a material, when it carries them:
+/// (onset max-principal Hencky strain, failure strain). The
+/// volumetric backend grows a per-particle scalar damage
+/// toward 1 across this interval under tension and degrades
+/// the elastic moduli by (1 - dmg).
+pub fn damage_for_index(db: &MaterialDb, index: u32) -> Option<(f64, f64)> {
+    let d = db.resolve(index)?;
+    Some((
+        d.value("damage_onset_strain")?,
+        d.value("damage_failure_strain")?,
+    ))
+}
+
 /// Compressible-EOS parameters for a material, when it
 /// carries them: (reference density kg/m3, Tait B in Pa,
 /// Tait gamma). Materials with EOS facts and no elastic
@@ -903,6 +916,12 @@ pub fn earth_db() -> MaterialDb {
             sf("yield_stress", 1e7, "Pa", Basis::Assumed,
                 "Legacy strength value carried as the constant yield cap (identification, not a measurement)",
                 "Silicate rock mass at GSI 85"),
+            sf("damage_onset_strain", 1.3e-4, "1", Basis::Derived,
+                "Damage initiation at ~60% of the tensile failure strain implied by this material's own record: sigma_t/E = 1e7 / 4.6e10 = 2.2e-4. Microcrack initiation in brittle rock is typically reported at 40-70% of peak stress.",
+                "Intact silicate rock in tension"),
+            sf("damage_failure_strain", 2.6e-4, "1", Basis::Derived,
+                "Tensile failure strain: this material's yield (carried as tensile strength) over its modulus, 1e7 / 4.6e10 = 2.2e-4, rounded up to the upper end of the granite range (2-3e-4). At this max principal Hencky strain the scalar damage reaches 1 and the particle carries no stress.",
+                "Intact silicate rock in tension"),
         ],
     ))
     .expect("unique built-in material");

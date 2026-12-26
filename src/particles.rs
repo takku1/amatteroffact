@@ -11,6 +11,10 @@ pub struct Particle<S = MaterialState> {
     pub f: [[f64; 3]; 3],
     pub fp: [[f64; 3]; 3],
     pub pbar: f64,
+    /// Scalar damage (N6): 0 = intact, 1 = fully failed.
+    /// Irreversible; degrades the elastic moduli by (1 - dmg)
+    /// for materials carrying damage facts.
+    pub dmg: f64,
     state: S,
 }
 #[derive(Debug, Clone)]
@@ -41,6 +45,7 @@ impl Particle<()> {
             f: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
             fp: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
             pbar: 0.0,
+            dmg: 0.0,
             state: (),
         }
     }
@@ -55,6 +60,7 @@ impl Particle<()> {
             f: self.f,
             fp: self.fp,
             pbar: self.pbar,
+            dmg: self.dmg,
             state: MaterialState {
                 mat,
                 liq: d.composition.phase.liquid,

@@ -111,6 +111,10 @@ pub struct MatterTotals {
     /// energy, summed over particles (yield_eff * d_gamma per
     /// unit reference volume). Metered, not thermalized.
     pub plastic_dissipation_j: f64,
+    /// Cumulative damage dissipation: elastic energy released
+    /// by damage growth (softening), summed over particles.
+    /// Metered, not thermalized - same posture as plasticity.
+    pub damage_dissipation_j: f64,
     pub gravitational_j: f64,
     pub sensible_j: f64,
     pub latent_j: f64,
