@@ -239,3 +239,23 @@ conserved and nothing escapes; the solve reports its failure
 honestly. Root cause not yet established — candidates: free-
 surface face-mobility conditioning, CG breakdown on near-empty
 cells. The tolerance was NOT loosened to make the check pass.
+
+**F12 CLOSED (2026-12-26, later still).** Root cause found by
+dumping a failing system and analyzing it offline: the operator
+was NONSYMMETRIC — 4 one-way faces among 1778. A particle clamped
+exactly onto the box's max plane aggregates into the cell BEYOND
+the box; that cell became a system row, and while its faces
+toward the interior were live, the interior cells' reverse faces
+were zeroed by the box check. CG assumes symmetry: on the dumped
+system (condition number only ~50) plain CG stagnated at max
+residual 1e-3 after 512 iterations and got WORSE with 4096,
+while the symmetrized system converges in ~44 iterations.
+Fixes: (1) the max-side wall clamp now lands inside the boundary
+cell (b.max − 1e-9·cell) instead of on the plane; (2) the
+pressure system admits only cells whose center is inside the
+liquid box — outside-center cells act as atmosphere, and
+particles in them (they sit on the wall) receive the wall
+condition directly. Verified: all seven lab cases pass every
+check, zero unconverged steps in the regenerated summary
+(whirlpool peak divergence 2.7e-13, was 0.61), full suite green.
+The tolerance was never loosened; the operator was wrong.

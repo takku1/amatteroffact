@@ -342,7 +342,11 @@ impl VolumetricSparse {
                     }
                 }
                 if p.pos.x > b.max.x {
-                    p.pos.x = b.max.x;
+                    // Land inside the boundary cell, not on the
+                    // max plane itself: a particle exactly at
+                    // b.max.x belongs to the cell BEYOND the box,
+                    // which the pressure system must not see (F12).
+                    p.pos.x = b.max.x - 1e-9 * self.cell;
                     if p.vel.x > 0.0 {
                         p.vel.x = 0.0;
                     }
@@ -354,7 +358,11 @@ impl VolumetricSparse {
                     }
                 }
                 if p.pos.y > b.max.y {
-                    p.pos.y = b.max.y;
+                    // Land inside the boundary cell, not on the
+                    // max plane itself: a particle exactly at
+                    // b.max.y belongs to the cell BEYOND the box,
+                    // which the pressure system must not see (F12).
+                    p.pos.y = b.max.y - 1e-9 * self.cell;
                     if p.vel.y > 0.0 {
                         p.vel.y = 0.0;
                     }
@@ -366,7 +374,11 @@ impl VolumetricSparse {
                     }
                 }
                 if p.pos.z > b.max.z {
-                    p.pos.z = b.max.z;
+                    // Land inside the boundary cell, not on the
+                    // max plane itself: a particle exactly at
+                    // b.max.z belongs to the cell BEYOND the box,
+                    // which the pressure system must not see (F12).
+                    p.pos.z = b.max.z - 1e-9 * self.cell;
                     if p.vel.z > 0.0 {
                         p.vel.z = 0.0;
                     }

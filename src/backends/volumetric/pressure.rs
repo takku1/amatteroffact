@@ -52,7 +52,27 @@ impl VolumetricSparse {
         self.pressure.clear();
         let liquid = self.aggregate(true);
         let h = self.cell;
-        let mut cells: Vec<_> = liquid.keys().copied().collect();
+        // F12: with a liquid box, only cells whose CENTER is inside
+        // the box may be unknowns. A particle sitting on the box's
+        // max plane aggregates into the cell beyond the box; making
+        // that cell a row while the box check zeroes the reverse
+        // faces produced a NONSYMMETRIC operator (one-way faces),
+        // and CG — which assumes symmetry — stagnated on it
+        // (measured: cond ~50 yet no convergence in 4096 iterations;
+        // the symmetric system converges in ~44). Excluded cells
+        // act as atmosphere for their inside neighbors, exactly
+        // like other non-system cells.
+        let mut cells: Vec<_> = liquid
+            .keys()
+            .copied()
+            .filter(|k| {
+                self.liquid_box.is_none_or(|b| {
+                    b.contains(
+                        Vec3::new(k.x as f64 + 0.5, k.y as f64 + 0.5, k.z as f64 + 0.5).scale(h),
+                    )
+                })
+            })
+            .collect();
         cells.sort_by_key(|k| (k.x, k.y, k.z));
         let index: HashMap<_, _> = cells.iter().enumerate().map(|(i, k)| (*k, i)).collect();
         let mut rows = Vec::<[Face; 6]>::new();
@@ -144,7 +164,10 @@ impl VolumetricSparse {
                 y: (p.pos.y / h).floor() as i32,
                 z: (p.pos.z / h).floor() as i32,
             };
-            p.vel = solved[index[&k]];
+            // Particles in excluded (outside-box-center) cells sit
+            // on the wall itself; the wall condition applies to
+            // them directly.
+            p.vel = index.get(&k).map_or(Vec3::ZERO, |&i| solved[i]);
         }
         self.projection_errors = (divergence, residual);
         divergence
