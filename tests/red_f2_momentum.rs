@@ -47,6 +47,13 @@ fn body_momentum_z(v: &VolumetricSparse) -> f64 {
     BODY_M * v.body_vel(Handle::new(0, 1)).unwrap().z
 }
 
+/// Fluid-only momentum. matter_totals() deliberately includes
+/// rigid bodies since the N2 budget work (2026-12-26), so the
+/// fluid subsystem is summed from the particles directly.
+fn fluid_momentum_z(v: &VolumetricSparse) -> f64 {
+    v.particles().iter().map(|p| p.mass * p.vel.z).sum()
+}
+
 #[test]
 fn red_f2_buoyancy_acts_on_submerged_body() {
     let mut v = backend(true);
@@ -66,12 +73,12 @@ fn red_f2_buoyancy_acts_on_submerged_body() {
 fn red_f2_fluid_pays_for_buoyancy() {
     let mut wet = backend(true);
     let mut dry = backend(false);
-    let f0_wet = wet.matter_totals().momentum.z;
-    let f0_dry = dry.matter_totals().momentum.z;
+    let f0_wet = fluid_momentum_z(&wet);
+    let f0_dry = fluid_momentum_z(&dry);
     let b0 = body_momentum_z(&wet);
     wet.step(DT).unwrap();
     dry.step(DT).unwrap();
-    let d_fluid = (wet.matter_totals().momentum.z - f0_wet) - (dry.matter_totals().momentum.z - f0_dry);
+    let d_fluid = (fluid_momentum_z(&wet) - f0_wet) - (fluid_momentum_z(&dry) - f0_dry);
     let d_body = body_momentum_z(&wet) - b0 + BODY_M * G * DT; // body's gain beyond its gravity share
     let j_arch = DISPLACED_M * G * DT;
     // Existence precondition: without it this balance passes vacuously

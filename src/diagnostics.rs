@@ -67,10 +67,14 @@ impl Diagnostics {
     }
 }
 
-/// Point quadrature about the world origin. Excludes rigid bodies and
-/// sub-point spin. Elastic energy is the neo-Hookean strain energy of
-/// Fe = F Fp^-1 summed over particles with elastic parameters.
-/// Material handles identify inventories, not elements.
+/// Point quadrature about the world origin for particles, plus
+/// rigid-body totals (orbital and spin terms, box inertia) for
+/// bodies: momentum, angular momentum and kinetic energy cover
+/// BOTH subsystems so coupled budgets can close against the
+/// metered boundary/projection impulses. Elastic energy is the
+/// neo-Hookean strain energy of Fe = F Fp^-1 summed over
+/// particles with elastic parameters. Material handles identify
+/// inventories, not elements.
 #[derive(Debug, Clone)]
 pub struct MatterTotals {
     pub mass_kg: f64,
@@ -94,6 +98,14 @@ pub struct MatterTotals {
     /// clamping — the boundary dissipation term of the energy
     /// budget, previously invisible.
     pub boundary_energy_j: f64,
+    /// Cumulative momentum change delivered to projection
+    /// (liquid) particles by the pressure solve's velocity
+    /// assignment, including the wall stop for particles in
+    /// outside-box cells. This is the projection's total impulse
+    /// on the fluid: internal pressure exchange plus the box's
+    /// no-through-flow enforcement, not separable further at
+    /// this metering point.
+    pub projection_impulse: crate::foundation::Vec3,
     pub gravitational_j: f64,
     pub sensible_j: f64,
     pub latent_j: f64,

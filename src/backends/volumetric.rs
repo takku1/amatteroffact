@@ -52,6 +52,7 @@ pub struct VolumetricSparse {
     projection_errors: (f64, f64),
     boundary_impulse: Vec3,
     boundary_energy_j: f64,
+    projection_impulse: Vec3,
     rigid_plane: Option<(Vec3, Vec3)>,
     gravity: Vec3, // arbitrary accel vector (default -z 9.81); no hard-coded axis
     particles: Vec<crate::particles::Particle>, // MPM particle state (integrated cycle)
@@ -101,6 +102,7 @@ impl VolumetricSparse {
             projection_errors: (0., 0.),
             boundary_impulse: Vec3::ZERO,
             boundary_energy_j: 0.,
+            projection_impulse: Vec3::ZERO,
             rigid_plane: None,
             gravity,
             particles: vec![],
@@ -161,6 +163,7 @@ impl VolumetricSparse {
             elastic_j: 0.0,
             boundary_impulse: self.boundary_impulse,
             boundary_energy_j: self.boundary_energy_j,
+            projection_impulse: self.projection_impulse,
             gravitational_j: 0.0,
             sensible_j: 0.0,
             latent_j: 0.,
@@ -199,6 +202,34 @@ impl VolumetricSparse {
             let (sensible, latent) = law.energy(p);
             t.sensible_j += sensible;
             t.latent_j += latent;
+        }
+        // Rigid bodies: translational totals plus spin through
+        // the same box inertia convention as apply_impulse_at.
+        for b in self.bodies.values() {
+            let mv = b.vel.scale(b.mass_kg);
+            t.momentum = t.momentum.add(mv);
+            t.kinetic_j += 0.5 * b.mass_kg * b.vel.dot(b.vel);
+            // Body axes from the ZYX Euler state, the same
+            // convention as BodyState::apply_impulse_at.
+            let (sx, cx) = b.rot.x.sin_cos();
+            let (sy, cy) = b.rot.y.sin_cos();
+            let (sz, cz) = b.rot.z.sin_cos();
+            let axes = [
+                Vec3::new(cz * cy, sz * cy, -sy),
+                Vec3::new(cz * sy * sx - sz * cx, sz * sy * sx + cz * cx, cy * sx),
+                Vec3::new(cz * sy * cx + sz * sx, sz * sy * cx - cz * sx, cy * cx),
+            ];
+            let lengths = [b.size.x, b.size.y, b.size.z];
+            let mut l_spin = Vec3::ZERO;
+            for i in 0..3 {
+                let inertia =
+                    b.mass_kg * (lengths[(i + 1) % 3].powi(2) + lengths[(i + 2) % 3].powi(2)) / 12.0;
+                l_spin = l_spin.add(axes[i].scale(inertia * b.vel_ang.dot(axes[i])));
+            }
+            t.angular_momentum = t.angular_momentum.add(b.pose.cross(mv)).add(l_spin);
+            t.kinetic_j += 0.5 * b.vel_ang.dot(l_spin);
+            t.mass_kg += b.mass_kg;
+            t.gravitational_j -= b.mass_kg * self.gravity.dot(b.pose);
         }
         for (name, mass) in &t.constituent_kg {
             let Some(formula) = self.db.formulae.get(name) else {
@@ -1514,6 +1545,12 @@ impl Backend for VolumetricSparse {
             out.extend_from_slice(&h.generation().to_le_bytes());
             out.extend_from_slice(&w.to_le_bytes());
         }
+        // Budget counters (behavior v9): cumulative boundary and
+        // projection impulses persist across snapshots so a
+        // restored run keeps its budget ledger.
+        vector(&mut out, self.boundary_impulse);
+        out.extend_from_slice(&self.boundary_energy_j.to_le_bytes());
+        vector(&mut out, self.projection_impulse);
         out
     }
     fn restore(&mut self, blob: &[u8]) -> Result<()> {
@@ -1736,6 +1773,9 @@ impl VolumetricSparse {
                 list.push((region, h, rate));
             }
         }
+        self.boundary_impulse = r.vector()?;
+        self.boundary_energy_j = r.f()?;
+        self.projection_impulse = r.vector()?;
         if r.off != blob.len() {
             return Err(Error::Snapshot("trailing bytes".into()));
         }
@@ -2631,5 +2671,56 @@ mod p2_fidelity {
                 "fidelity drift: n={n} sp={sp} pad={pad}: {got:.4} vs pinned {expect}"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod n2_budgets {
+    use super::*;
+
+    /// Totals cover rigid bodies: orbital + spin angular
+    /// momentum and translational + rotational kinetic energy,
+    /// with the box inertia convention of apply_impulse_at.
+    /// Hand-computed expectations (rot = 0, axes = identity):
+    /// size (2,1,0.5), m = 100 -> I = (10.4167, 35.4167, 41.6667).
+    #[test]
+    fn n2_body_totals_spin_and_orbit() {
+        let mut v = VolumetricSparse::new(1.0);
+        v.bodies.insert(Handle::new(0, 1), BodyState {
+            pose: Vec3::new(1.0, 2.0, 3.0),
+            size: Vec3::new(2.0, 1.0, 0.5),
+            mass_kg: 100.0,
+            vel: Vec3::new(0.5, -1.0, 2.0),
+            push: Vec3::ZERO,
+            mu: 0.0,
+            rot: Vec3::ZERO,
+            vel_ang: Vec3::new(0.3, 0.0, -0.2),
+        });
+        let t = v.matter_totals();
+        assert!((t.momentum.x - 50.0).abs() < 1e-9 && (t.momentum.y + 100.0).abs() < 1e-9 && (t.momentum.z - 200.0).abs() < 1e-9, "momentum {:?}", t.momentum);
+        // orbital (700, -50, -200) + spin (3.125, 0, -8.3333)
+        assert!((t.angular_momentum.x - 703.125).abs() < 1e-6, "Lx {}", t.angular_momentum.x);
+        assert!((t.angular_momentum.y + 50.0).abs() < 1e-9, "Ly {}", t.angular_momentum.y);
+        assert!((t.angular_momentum.z + 208.3333333).abs() < 1e-6, "Lz {}", t.angular_momentum.z);
+        // KE: 262.5 translational + 1.30208 rotational
+        assert!((t.kinetic_j - 263.8020833).abs() < 1e-6, "KE {}", t.kinetic_j);
+        assert!((t.mass_kg - 100.0).abs() < 1e-9);
+    }
+
+    /// Budget counters persist through a snapshot round-trip
+    /// (behavior v9 tail fields).
+    #[test]
+    fn n2_snapshot_preserves_budget_counters() {
+        let mut v = VolumetricSparse::new(1.0);
+        v.boundary_impulse = Vec3::new(1.5, -2.5, 3.5);
+        v.boundary_energy_j = 42.25;
+        v.projection_impulse = Vec3::new(-7.0, 8.0, -9.0);
+        let blob = v.snapshot_blob();
+        let mut w = VolumetricSparse::new(1.0);
+        w.restore(&blob).unwrap();
+        let t = w.matter_totals();
+        assert_eq!(t.boundary_impulse, Vec3::new(1.5, -2.5, 3.5));
+        assert_eq!(t.boundary_energy_j, 42.25);
+        assert_eq!(t.projection_impulse, Vec3::new(-7.0, 8.0, -9.0));
     }
 }

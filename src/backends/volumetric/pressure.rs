@@ -158,6 +158,15 @@ impl VolumetricSparse {
             divergence = divergence.max(u.iter().sum::<f64>().abs() / h);
             solved.push(Vec3::new(u[1] - u[0], u[3] - u[2], u[5] - u[4]).scale(0.5));
         }
+        // Meter the projection's total impulse on the fluid:
+        // momentum of projection particles before vs after the
+        // velocity assignment (N2 budget closure).
+        let mom_before: Vec3 = self
+            .particles
+            .iter()
+            .filter(|p| p.uses_projection(&self.db))
+            .map(|p| p.vel.scale(p.mass))
+            .fold(Vec3::ZERO, |a, b| a.add(b));
         for p in self.particles.iter_mut().filter(|p| p.uses_projection(&self.db)) {
             let k = VoxelCoord {
                 x: (p.pos.x / h).floor() as i32,
@@ -169,6 +178,13 @@ impl VolumetricSparse {
             // them directly.
             p.vel = index.get(&k).map_or(Vec3::ZERO, |&i| solved[i]);
         }
+        let mom_after: Vec3 = self
+            .particles
+            .iter()
+            .filter(|p| p.uses_projection(&self.db))
+            .map(|p| p.vel.scale(p.mass))
+            .fold(Vec3::ZERO, |a, b| a.add(b));
+        self.projection_impulse = self.projection_impulse.add(mom_after.sub(mom_before));
         self.projection_errors = (divergence, residual);
         divergence
     }
