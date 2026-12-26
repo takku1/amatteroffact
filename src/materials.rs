@@ -378,6 +378,16 @@ pub fn yield_for_index(db: &MaterialDb, index: u32) -> Option<f64> {
     None
 }
 
+/// Isotropic hardening modulus H (Pa per unit accumulated plastic
+/// strain, sigma_y = sigma_y0 + H * pbar); None if the DB carries no
+/// hardening fact for the material. No Earth-preset material carries
+/// one yet: production hardening is 0 (perfect plasticity) until
+/// measured data is added — the value comes from data, never a
+/// hardcoded constant at the call site.
+pub fn hardening_for_index(db: &MaterialDb, index: u32) -> Option<f64> {
+    db.resolve(index)?.value("hardening_modulus")
+}
+
 /// A missing friction measurement is not a material property.
 pub fn friction_for_index(db: &MaterialDb, index: u32) -> Option<f64> {
     db.resolve(index)?.value("friction")

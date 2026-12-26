@@ -272,7 +272,9 @@ impl VolumetricSparse {
                 continue;
             };
             let y = crate::materials::yield_for_index(db, p.mat).unwrap_or(0.0);
-            let h = 0.0; // perfect plasticity until hardening is calibrated
+            // Hardening from material data; absent fact = perfect
+            // plasticity (no Earth-preset material carries one yet).
+            let h = crate::materials::hardening_for_index(db, p.mat).unwrap_or(0.0);
             let (fp_new, _fe, sig, pbar_new) =
                 crate::constitutive::return_mapping_mult_h(f_new, p.fp, mu, lam, y, h, p.pbar);
             new_fp[i] = fp_new;
@@ -1387,7 +1389,7 @@ mod f3_shear_gate {
     use crate::particles::Particle;
 
     /// Steady-shear gate for the F gradient (review finding F3,
-    /// RESOLVED BY MEASUREMENT 2026-12-26): a 13^3 ice lattice with
+    /// RESOLVED BY MEASUREMENT 2026-12-26): a 13^3 snow lattice with
     /// imposed v_x = 0.5 * (z - z_c) must accumulate
     /// F[0][2] = 0.5 * t. The gradient in integrate_points subtracts
     /// p.vel node-wise, which LOOKS like a FLIP-increment gradient;
@@ -1448,6 +1450,82 @@ mod f3_shear_gate {
         assert!(
             (f12 - 0.05).abs() < 0.05 * 0.05,
             "12-step shear: F[0][2] {f12:.6} vs analytic 0.05"
+        );
+    }
+}
+
+#[cfg(test)]
+mod f4_hardening_gate {
+    use super::*;
+    use crate::particles::Particle;
+
+    /// F4 gate: hardening must come from material DATA, not a
+    /// hardcoded 0.0 at the call site. Measured context (2026-12-26):
+    /// in the Earth preset, moduli and yield live on DISJOINT
+    /// materials — sand (wire 1) has Young's modulus + Poisson ratio
+    /// but no yield fact; mud/lava/snow have yield but no moduli —
+    /// so the production return-mapping path currently engages for
+    /// NO Earth material. This gate therefore uses sand plus an
+    /// explicit yield fact (the engine is general-purpose; the gate
+    /// tests its data path): with a hardening_modulus fact added,
+    /// repeated shear must accumulate plastic strain more slowly
+    /// because the effective yield grows with pbar.
+    fn shear_pbar(hardening: Option<f64>) -> f64 {
+        let mut db = crate::materials::earth_db();
+        let fact = |name: &str, value: f64| crate::materials::Fact {
+            name: name.to_string(),
+            value,
+            unit: "Pa".to_string(),
+            basis: crate::materials::Basis::Assumed,
+            source: Some("f4 gate fixture".to_string()),
+            uncertainty: None,
+            valid: None,
+        };
+        let sand = db.defs.iter_mut().find(|d| d.wire_id == 1).unwrap();
+        sand.facts.push(fact("yield_stress", 5.0e4));
+        if let Some(h) = hardening {
+            sand.facts.push(fact("hardening_modulus", h));
+        }
+        let mut v = VolumetricSparse::with_materials(1.0, db, Vec3::ZERO).unwrap();
+        let mut ps = vec![];
+        for i in 0..13 {
+            for j in 0..13 {
+                for k in 0..13 {
+                    let pos = Vec3::new(
+                        0.83 + 0.3 * i as f64,
+                        0.83 + 0.3 * j as f64,
+                        0.83 + 0.3 * k as f64,
+                    );
+                    let p = Particle::new(43.2, pos, Vec3::new(0.5 * (pos.z - 2.63), 0.0, 0.0))
+                        .with_mat(v.materials(), 1)
+                        .unwrap();
+                    ps.push(p);
+                }
+            }
+        }
+        v.particles = ps;
+        let center = 6 * 169 + 6 * 13 + 6;
+        for _ in 0..24 {
+            v.step_mpm(1.0 / 120.0);
+        }
+        v.particles[center].pbar
+    }
+
+    #[test]
+    fn f4_hardening_comes_from_material_data() {
+        let db = crate::materials::earth_db();
+        for d in &db.defs {
+            assert!(
+                crate::materials::hardening_for_index(&db, d.wire_id).is_none(),
+                "no Earth material should carry hardening data yet"
+            );
+        }
+        let soft = shear_pbar(None);
+        let hard = shear_pbar(Some(1.0e9));
+        assert!(soft > 0.0, "apparatus must actually flow plastically (pbar {soft})");
+        assert!(
+            hard < 0.5 * soft,
+            "hardening fact must slow plastic accumulation: with {hard} vs without {soft}"
         );
     }
 }

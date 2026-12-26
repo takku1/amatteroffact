@@ -124,3 +124,28 @@ stress response by one force evaluation, noted, not changed.
 
 The review's F3 severity (MAJOR, production defect) is withdrawn.
 The remaining items above are limitations, not the claimed bug.
+
+---
+
+## Addendum (2026-12-26, later): F11 — the production return-mapping path engages for no Earth-preset material
+
+Found while building the F4 gate. Measured over the whole preset
+DB (young_modulus / poisson_ratio / yield_stress per material):
+sand (wire 1) is the ONLY material with elastic moduli, and it has
+no yield fact; mud, lava and snow carry yield but no moduli; the
+four rock defs lack even density. Consequences in production code:
+
+- elastic_parameters() returns None for every material except
+  sand, so return_mapping_mult_h is never called for them.
+- For sand, yield_for_index is None -> y = 0 -> the mapping's
+  yield_eff > 0 guard means no plastic projection ever occurs and
+  pbar never accumulates. Sand runs purely neo-Hookean elastic.
+
+So the constitutive machinery that F2/F4 concern is, today,
+exercised only by unit tests with synthetic parameters — not by
+any material a user can spawn from the preset. This is a data
+completeness defect, not a solver defect: the engine's path works
+when a material carries the full fact set (the F4 gate proves it
+with sand + an explicit yield fact). Closing F11 means sourcing
+real moduli/yield pairs per material — measured data, entered as
+facts with provenance — not deriving one from the other.
