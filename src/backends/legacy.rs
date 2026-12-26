@@ -21,6 +21,7 @@ impl LegacyColumns {
 
 impl Backend for LegacyColumns {
     fn kind(&self) -> BackendKind { BackendKind::LegacyColumns }
+    fn material_db_version(&self)->&str{self.inner.material_db_version()}
     fn capabilities(&self) -> Capabilities { Capabilities::legacy_columns() }
     fn apply_edit(&mut self, e: &Edit) -> Result<()> {
         // Delegate to volumetric 3D; keep legacy rejection for bodies (oracle bookkeeping scope).

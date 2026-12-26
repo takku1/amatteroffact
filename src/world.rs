@@ -245,7 +245,7 @@ impl<B: Backend> World<B> {
     pub fn save(&self) -> crate::storage::Snapshot {
         let mut snap = crate::storage::Snapshot::new(
             self.backend.kind().id(), self.formulation(), &self.config.precision,
-            &crate::materials::earth_db().version, self.time,
+            self.backend.material_db_version(), self.time,
             self.backend.snapshot_blob(), self.backend.inventory_kg(),
         );
         snap.world = Some(crate::storage::Resume {
@@ -261,7 +261,7 @@ impl<B: Backend> World<B> {
         snap.validate_for(self.backend.kind().id())?;
         let state = snap.world.as_ref().ok_or_else(|| Error::Snapshot("missing world state".into()))?;
         if snap.header.formulation != self.formulation()
-            || snap.header.material_db_version != crate::materials::earth_db().version
+            || snap.header.material_db_version != self.backend.material_db_version()
             || state.config.precision != snap.header.precision {
             return Err(Error::Snapshot("incompatible formulation, materials or precision".into()));
         }

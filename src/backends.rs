@@ -21,6 +21,7 @@ impl BackendKind {
 
 pub trait Backend: Sized {
     fn kind(&self) -> BackendKind;
+    fn material_db_version(&self)->&str{"unspecified"}
     fn capabilities(&self) -> Capabilities;
     fn apply_edit(&mut self, e: &Edit) -> Result<()>;
     /// Advance internal integration by dt; returns stability.

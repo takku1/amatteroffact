@@ -266,6 +266,9 @@ pub fn earth_db() -> MaterialDb {
                 "degC",
                 "Pure water reference near 1 atm",
             ),
+            ("reference_pressure",100000.,"Pa","Pure water reference"),
+            ("pressure_min",100000.,"Pa","Lower calibration limit of linear approximation"),
+            ("pressure_max",10000000.,"Pa","Upper test limit of linear approximation"),
             (
                 "melting_slope",
                 -7.42e-8,
@@ -650,19 +653,90 @@ pub fn earth_db() -> MaterialDb {
     db
 }
 
-/// Stable wire aliases identify the built-in materials. Arrangement
-/// metadata is optional and must not control access to intact rocks.
-pub(crate) fn reference_db() -> &'static MaterialDb {
-    static DB: std::sync::OnceLock<MaterialDb> = std::sync::OnceLock::new();
-    DB.get_or_init(earth_db)
-}
 
-pub(crate) fn initial_fractions(index: u32) -> Result<(f64, f64)> {
-    let d = reference_db()
-        .resolve(index)
-        .ok_or_else(|| Error::Unsupported("unknown material identity".into()))?;
-    Ok((
-        d.composition.phase.liquid,
-        d.composition.porosity.unwrap_or(0.0),
-    ))
+impl MaterialDb {
+    /// Supply stoichiometric counts and molar masses in a consistent unit.
+    /// This preserves the difference between species and elemental inventories.
+    pub fn define_formula(&mut self,id:&str,atoms:&[(&str,u32,f64)])->Result<()>{
+        if id.is_empty() || self.formulae.contains_key(id) || atoms.is_empty(){
+            return Err(Error::Unsupported("missing or duplicate formula".into()));
+        }
+        let mut parts=std::collections::BTreeMap::new();
+        let mut total=0.;
+        for &(symbol,n,m) in atoms{
+            let w=m*n as f64;
+            if symbol.is_empty() || !w.is_finite() || w<=0. || parts.insert(symbol.to_string(),w).is_some(){
+                return Err(Error::Unsupported("invalid elemental contribution".into()));
+            }
+            total+=w;
+        }
+        if !total.is_finite(){return Err(Error::Unsupported("invalid molar mass".into()));}
+        self.formulae.insert(id.into(),parts.into_iter().map(|(s,w)|(s,w/total)).collect());
+        Ok(())
+    }
+
+    /// Register a pure element with an explicit reference state. Wire aliases
+    /// are assigned by the host, independent of periodic or registration order.
+    pub fn register_element(&mut self,id:&str,wire_id:u32,symbol:&str,reference_c:f64,
+        phase:PhaseFrac,facts:Vec<Fact>)->Result<crate::foundation::Handle>{
+        if symbol.is_empty() || self.formulae.get(symbol).is_some_and(|v|v.as_slice()!=[(symbol.to_owned(),1.)]){
+            return Err(Error::Unsupported("invalid elemental identity".into()));
+        }
+        self.register(MaterialDef{id:id.into(),wire_id,reference_c,incompressible_melt:false,
+            name:id.into(),acts_as:String::new(),arrangement_index:None,
+            composition:Composition{mass_frac:HashMap::from([(symbol.into(),1.)]),phase,..Composition::default()},
+            facts,db_version:self.version.clone()})?;
+        self.formulae.insert(symbol.into(),vec![(symbol.into(),1.)]);
+        Ok(crate::foundation::Handle::new(wire_id,1))
+    }
+
+    /// Canonical physical inputs for exact restore compatibility. Display
+    /// metadata and historical layer placement do not affect this signature.
+    pub(crate) fn signature(&self)->Result<Vec<u8>>{
+        use std::collections::{BTreeMap,BTreeSet};
+        let invalid=||Error::Unsupported("invalid material properties, units or composition".into());
+        let normalized=|v:&[f64]|v.iter().all(|x|x.is_finite() && *x>=0.) && (v.iter().sum::<f64>()-1.).abs()<1e-10;
+        if self.version.is_empty(){return Err(invalid());}
+        let mut out=format!("{:?}",self.version);
+        let mut defs=self.defs.iter().collect::<Vec<_>>();
+        defs.sort_by_key(|d|d.wire_id);
+        let mut ids=BTreeSet::new();
+        let mut wires=BTreeSet::new();
+        for d in defs{
+            let c=&d.composition;
+            let p=&c.phase;
+            let chemistry=c.mass_frac.iter().collect::<BTreeMap<_,_>>();
+            if d.id.is_empty() || !ids.insert(&d.id) || !wires.insert(d.wire_id) ||
+               !d.reference_c.is_finite() || d.reference_c<= -273.15 ||
+               !normalized(&[p.solid,p.liquid,p.gas]) || p.gas!=0. ||
+               !normalized(&chemistry.values().map(|x|**x).collect::<Vec<_>>()) ||
+               c.porosity.is_some_and(|p|!(0.0..=1.0).contains(&p)) { return Err(invalid()); }
+            let mut props=BTreeMap::new();
+            for f in &d.facts{
+                if f.name.is_empty() || !f.value.is_finite() || props.insert(&f.name,(&f.unit,f.value)).is_some(){
+                    return Err(invalid());
+                }
+                let ok=match f.name.as_str(){
+                    "heat_capacity"|"solid_heat_capacity"=>f.value>0. && matches!(f.unit.as_str(),"J/(kg K)"|"J/(kg C)"),
+                    "density"=>f.value>0. && f.unit=="kg/m3",
+                    "young_modulus"|"latent_fusion"=>f.value>0. && f.unit==if f.name=="young_modulus"{"Pa"}else{"J/kg"},
+                    "poisson_ratio"=>f.value> -1. && f.value<0.5 && f.unit=="1",
+                    "pressure_min"|"pressure_max"|"reference_pressure"=>f.unit=="Pa" && f.value>=0.,
+                    "melting_point"=>f.unit=="degC" && f.value> -273.15,
+                    "melting_slope"=>f.unit=="K/Pa",
+                    _=>true,
+                };
+                if !ok{return Err(invalid());}
+            }
+            out+=&format!("{:?}",(&d.id,d.wire_id,d.reference_c,d.incompressible_melt,p.solid,p.liquid,c.porosity,
+                chemistry,&c.crystal,&c.bonding,&c.microstructure,props));
+        }
+        for (species,atoms) in self.formulae.iter().collect::<BTreeMap<_,_>>(){
+            let mut parts=atoms.clone();
+            parts.sort_by(|a,b|a.0.cmp(&b.0));
+            if !normalized(&parts.iter().map(|(_,fraction)|*fraction).collect::<Vec<_>>()){return Err(invalid());}
+            out+=&format!("{:?}",(species,parts));
+        }
+        Ok(out.into_bytes())
+    }
 }

@@ -44,8 +44,8 @@ impl Particle<()> {
             state: (),
         }
     }
-    pub fn with_mat(self, mat: u32) -> crate::foundation::Result<Particle> {
-        let d = crate::materials::reference_db()
+    pub fn with_mat(self, db:&crate::materials::MaterialDb, mat: u32) -> crate::foundation::Result<Particle> {
+        let d = db
             .resolve(mat)
             .ok_or_else(|| crate::foundation::Error::Unsupported("unknown material".into()))?;
         Ok(Particle {
@@ -223,17 +223,17 @@ impl Particle {
     pub fn inventory(&self) -> (crate::foundation::Handle, f64) {
         (crate::foundation::Handle::new(self.mat, 1), self.mass)
     }
-    pub(crate) fn uses_projection(&self) -> bool {
+    pub(crate) fn uses_projection(&self,db:&crate::materials::MaterialDb) -> bool {
         self.liq == 1.0
-            && crate::materials::reference_db()
+            && db
                 .resolve(self.mat)
                 .is_some_and(|d| d.incompressible_melt)
     }
-    pub(crate) fn elastic_parameters(&self) -> Option<(f64, f64, f64)> {
+    pub(crate) fn elastic_parameters(&self,db:&crate::materials::MaterialDb) -> Option<(f64, f64, f64)> {
         if self.liq != 0. {
             return None;
         }
-        let d = crate::materials::reference_db().resolve(self.mat)?;
+        let d = db.resolve(self.mat)?;
         let e = d.value("young_modulus")?;
         let nu = d.value("poisson_ratio")?;
         let mu = e / (2. * (1. + nu));
