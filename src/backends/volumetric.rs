@@ -1857,3 +1857,118 @@ mod f11_engagement_gate {
         }
     }
 }
+
+#[cfg(test)]
+mod p6_elasticity_gates {
+    use super::*;
+    use crate::particles::Particle;
+
+    fn lattice(wire: u32, rho: f64, n: i32, vel: impl Fn(Vec3) -> Vec3) -> VolumetricSparse {
+        let mut v = VolumetricSparse::new(1.0);
+        v.set_gravity(Vec3::ZERO);
+        let mut ps = vec![];
+        for i in 0..n {
+            for j in 0..n {
+                for k in 0..n {
+                    let pos = Vec3::new(0.83 + 0.3 * i as f64, 0.83 + 0.3 * j as f64, 0.83 + 0.3 * k as f64);
+                    let p = Particle::new(rho * 0.027, pos, vel(pos)).with_mat(v.materials(), wire).unwrap();
+                    ps.push(p);
+                }
+            }
+        }
+        v.particles = ps;
+        v
+    }
+
+    /// Objectivity: an imposed rigid rotation (Omega = 1 rad/s,
+    /// 0.5 rad total) must produce (nearly) NO elastic energy —
+    /// the neo-Hookean energy depends on Fe Fe^T, which a rotation
+    /// leaves invariant. The deleted infinitesimal-strain helper
+    /// would have scored a 0.5 rad rotation as enormous strain
+    /// (its E(I) = -I defect class); this gate exists so that
+    /// class of error can never return. Measured residual
+    /// (2026-12-26): max elastic_j 6.6e4 J vs 2.35e6 J for the
+    /// equivalent shear compression — 2.8%, from transfer blurring
+    /// of the rotation field plus the truncated (I + dt grad v)
+    /// update; bounded at 5% here, mechanism recorded for the
+    /// transfer-fidelity work (P2). F tracks R(0.5) to < 0.006.
+    #[test]
+    fn p6_rigid_rotation_is_objective() {
+        let c = Vec3::new(2.63, 2.63, 2.63);
+        let field = |pos: Vec3| Vec3::new(-(pos.y - c.y), pos.x - c.x, 0.0);
+        let mut v = lattice(1, 1600.0, 13, field);
+        let dt = 1.0 / 120.0;
+        let mut max_e = 0.0f64;
+        for _ in 0..60 {
+            for p in &mut v.particles {
+                p.vel = field(p.pos);
+            }
+            v.step_mpm(dt);
+            max_e = max_e.max(v.matter_totals().elastic_j);
+        }
+        assert!(max_e < 0.05 * 2.35e6, "rotation stored {max_e} J of spurious elastic energy");
+        let f = v.particles()[6 * 169 + 6 * 13 + 6].f;
+        let (co, si) = (0.5f64.cos(), 0.5f64.sin());
+        let r = [[co, -si, 0.0], [si, co, 0.0], [0.0, 0.0, 1.0]];
+        for a in 0..3 {
+            for b in 0..3 {
+                assert!((f[a][b] - r[a][b]).abs() < 0.02, "F[{a}][{b}] = {} vs R {}", f[a][b], r[a][b]);
+            }
+        }
+    }
+
+    /// Spontaneous unloading: after displacement-controlled
+    /// compression (F5 apparatus), releasing the block with zeroed
+    /// velocities must let internal stress do the rebound work on
+    /// its own — no imposed reversal. Measured (2026-12-26):
+    /// loaded elastic 1.32e6 J (less than F5's 2.35e6 because
+    /// preset sand now yields), free-run minimum 1.27e5 J (9.6%),
+    /// F00 recovering 0.903 -> 0.954; the unrecovered share is
+    /// plastic, as it should be.
+    #[test]
+    fn p6_spontaneous_unloading_rebounds() {
+        let mut v = lattice(1, 1600.0, 13, |pos| Vec3::new(-1.0 * (pos.x - 2.63), 0.0, 0.0));
+        let dt = 1.0 / 120.0;
+        for _ in 0..12 {
+            for p in &mut v.particles {
+                let x = p.pos.x;
+                p.vel = Vec3::new(-1.0 * (x - 2.63), 0.0, 0.0);
+            }
+            v.step_mpm(dt);
+        }
+        let ctr = 6 * 169 + 6 * 13 + 6;
+        let f00_loaded = v.particles()[ctr].f[0][0];
+        let e_loaded = v.matter_totals().elastic_j;
+        assert!(f00_loaded < 0.93 && e_loaded > 5.0e5, "apparatus: F00 {f00_loaded}, E {e_loaded}");
+        for p in &mut v.particles {
+            p.vel = Vec3::ZERO;
+        }
+        let mut min_e = f64::MAX;
+        for _ in 0..240 {
+            v.step_mpm(dt);
+            min_e = min_e.min(v.matter_totals().elastic_j);
+        }
+        assert!(min_e < 0.15 * e_loaded, "spontaneous release kept {min_e} of {e_loaded} J");
+        assert!(
+            v.particles()[ctr].f[0][0] > f00_loaded + 0.03,
+            "F00 must recover spontaneously: {} vs loaded {f00_loaded}",
+            v.particles()[ctr].f[0][0]
+        );
+    }
+
+    /// Energy identity: matter_totals().elastic_j equals the
+    /// constitutive energy density integrated over particle
+    /// volumes for a known F state — the accounting wiring
+    /// (volume weighting, parameter plumbing) is exact.
+    #[test]
+    fn p6_elastic_energy_identity() {
+        let mut v = VolumetricSparse::new(1.0);
+        let mut p = Particle::new(43.2, Vec3::new(0.5, 0.5, 0.5), Vec3::ZERO).with_mat(v.materials(), 1).unwrap();
+        p.f = [[1.1, 0.02, 0.0], [0.0, 0.95, 0.0], [0.0, 0.0, 1.0]];
+        v.particles = vec![p];
+        let (mu, lam, rho) = v.particles()[0].elastic_parameters(v.materials()).unwrap();
+        let expect = crate::constitutive::elastic_energy_density(v.particles()[0].f, mu, lam) * (43.2 / rho);
+        let got = v.matter_totals().elastic_j;
+        assert!((got - expect).abs() < 1e-6 * expect, "totals {got} vs direct {expect}");
+    }
+}
