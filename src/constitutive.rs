@@ -107,19 +107,28 @@ pub fn polar(f: [[f64; 3]; 3]) -> ([[f64; 3]; 3], [[f64; 3]; 3]) {
 /// Isotropic hardening: effective yield grows with accumulated plastic strain pbar.
 /// Returns (Fp_new, Fe_new, Cauchy stress via neo-Hookean, pbar_new).
 pub fn return_mapping_mult(f: [[f64; 3]; 3], fp: [[f64; 3]; 3], mu: f64, lam: f64, yield_stress: f64) -> ([[f64; 3]; 3], [[f64; 3]; 3], [[f64; 3]; 3]) {
-    let (fp2, fe2, s2, _p) = return_mapping_mult_h(f, fp, mu, lam, yield_stress, 0.0, 0.0);
+    let (fp2, fe2, s2, _p) = return_mapping_mult_h(f, fp, mu, lam, yield_stress, 0.0, 0.0, 0.0);
     (fp2, fe2, s2)
 }
 
-/// Hardening return mapping: yield_eff = yield0 + H * pbar.
-pub fn return_mapping_mult_h(f: [[f64; 3]; 3], fp: [[f64; 3]; 3], mu: f64, lam: f64, yield0: f64, hardening: f64, pbar: f64) -> ([[f64; 3]; 3], [[f64; 3]; 3], [[f64; 3]; 3], f64) {
+/// Hardening return mapping with optional Drucker-Prager pressure
+/// dependence: yield_eff = yield0 + H * pbar + slope * max(p, 0),
+/// where p is the trial confining pressure -K ln(J_trial),
+/// K = lam + 2 mu / 3. slope = 0 recovers the constant von Mises
+/// cap. The slope comes from the material's friction fact via the
+/// Mohr-Coulomb triaxial match M = 6 sin(phi) / (3 - sin(phi)),
+/// phi = atan(friction) — see materials::dp_slope_for_index.
+/// Tension never strengthens.
+pub fn return_mapping_mult_h(f: [[f64; 3]; 3], fp: [[f64; 3]; 3], mu: f64, lam: f64, yield0: f64, hardening: f64, pbar: f64, dp_slope: f64) -> ([[f64; 3]; 3], [[f64; 3]; 3], [[f64; 3]; 3], f64) {
     let fp_inv = match inv3(fp) { Some(i) => i, None => return (fp, f, [[0.0; 3]; 3], pbar) };
     let fe = mat_mul(f, fp_inv);
     let (r, s_mat) = polar(fe);
     // Principal stretches from symmetric S eigen frame via SVD of S (diag of sig of fe).
     let (_u2, sig, vt2) = svd3(fe);
     let v = mat_transpose(vt2);
-    let yield_eff = yield0 + hardening * pbar;
+    let j_trial = det3(fe).max(1e-12);
+    let p_trial = -(lam + 2.0 * mu / 3.0) * j_trial.ln();
+    let yield_eff = yield0 + hardening * pbar + dp_slope * p_trial.max(0.0);
     let mut e_log = [0.0; 3];
     for i in 0..3 { e_log[i] = sig[i].max(1e-12).ln(); }
     let mean = (e_log[0] + e_log[1] + e_log[2]) / 3.0;

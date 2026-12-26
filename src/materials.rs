@@ -425,6 +425,17 @@ pub fn elastic_for_index(db: &MaterialDb, index: u32) -> Option<(f64, f64, f64)>
     Some((mu, lam, rho))
 }
 
+/// Drucker-Prager slope M = 6 sin(phi) / (3 - sin(phi)) with
+/// phi = atan(friction), from the material's friction fact
+/// (Mohr-Coulomb matched in triaxial compression). None when the
+/// material carries no friction measurement: its yield then stays
+/// pressure-independent rather than borrowing a slope.
+pub fn dp_slope_for_index(db: &MaterialDb, index: u32) -> Option<f64> {
+    let fr = db.resolve(index)?.value("friction")?;
+    let sin_phi = fr / (1.0 + fr * fr).sqrt();
+    Some(6.0 * sin_phi / (3.0 - sin_phi))
+}
+
 pub fn hardening_for_index(db: &MaterialDb, index: u32) -> Option<f64> {
     db.resolve(index)?.value("hardening_modulus")
 }
@@ -664,8 +675,8 @@ pub fn earth_db() -> MaterialDb {
             f("breaking_slip", 0.05, "m"),
             ]);
             v.push(sf("yield_stress", 2.0e4, "Pa", Basis::Derived,
-                "Drucker-Prager triaxial match to Mohr-Coulomb: q = 6 sin(phi)/(3 - sin(phi)) * p with phi = atan(0.6) from this material's friction fact and p = rho g (1 m) = 15.7 kPa self-overburden. Constant-yield approximation of a pressure-dependent criterion (granular gap F2)",
-                "Loose fine sand near 1 m overburden"));
+                "Zero-pressure intercept of the Drucker-Prager cap: q = 6 sin(phi)/(3 - sin(phi)) * p with phi = atan(0.6) from this material's friction fact, evaluated at p = rho g (1 m) = 15.7 kPa self-overburden when the fact was set. Production now applies the pressure-dependent form directly (slope from dp_slope_for_index); this value is the p = 0 intercept (cohesion-like term)",
+                "Loose fine sand; intercept of the pressure-dependent cap"));
             v
         },
     ))

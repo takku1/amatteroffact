@@ -55,7 +55,7 @@ fn neo_hookean_hydrostatic_matches_closed_form() {
     let a = 0.95; // 5% linear compression, J = a^3
     let f = [[a, 0.0, 0.0], [0.0, a, 0.0], [0.0, 0.0, a]];
     let ident = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
-    let (_fp, _fe, sig, _pbar) = return_mapping_mult_h(f, ident, mu, lam, 1.0e12, 0.0, 0.0);
+    let (_fp, _fe, sig, _pbar) = return_mapping_mult_h(f, ident, mu, lam, 1.0e12, 0.0, 0.0, 0.0);
     let j = a * a * a;
     let expected = (mu * (a * a - 1.0) + lam * j.ln()) / j;
     for i in 0..3 {

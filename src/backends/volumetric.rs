@@ -288,8 +288,11 @@ impl VolumetricSparse {
             // Hardening from material data; absent fact = perfect
             // plasticity (no Earth-preset material carries one yet).
             let h = crate::materials::hardening_for_index(db, p.mat).unwrap_or(0.0);
+            // Drucker-Prager pressure dependence from the friction
+            // fact; absent friction data = constant cap.
+            let slope = crate::materials::dp_slope_for_index(db, p.mat).unwrap_or(0.0);
             let (fp_new, _fe, sig, pbar_new) =
-                crate::constitutive::return_mapping_mult_h(f_new, p.fp, mu, lam, y, h, p.pbar);
+                crate::constitutive::return_mapping_mult_h(f_new, p.fp, mu, lam, y, h, p.pbar, slope);
             new_fp[i] = fp_new;
             new_pbar[i] = pbar_new;
             let v_p = p.mass / rho * crate::constitutive::det3(f_new);
@@ -2036,5 +2039,63 @@ mod p3_boundary_gate {
         let t = v.matter_totals();
         assert_eq!(t.boundary_energy_j, 0.0);
         assert_eq!(t.boundary_impulse, Vec3::ZERO);
+    }
+}
+
+#[cfg(test)]
+mod p5_dp_gate {
+    use super::*;
+    use crate::particles::Particle;
+
+    fn lattice() -> VolumetricSparse {
+        let mut v = VolumetricSparse::new(1.0);
+        v.set_gravity(Vec3::ZERO);
+        let mut ps = vec![];
+        for i in 0..13 {
+            for j in 0..13 {
+                for k in 0..13 {
+                    let pos = Vec3::new(0.83 + 0.3 * i as f64, 0.83 + 0.3 * j as f64, 0.83 + 0.3 * k as f64);
+                    let p = Particle::new(43.2, pos, Vec3::ZERO).with_mat(v.materials(), 1).unwrap();
+                    ps.push(p);
+                }
+            }
+        }
+        v.particles = ps;
+        v
+    }
+
+    fn impose(v: &mut VolumetricSparse, field: impl Fn(Vec3) -> Vec3, steps: usize) {
+        let dt = 1.0 / 120.0;
+        for _ in 0..steps {
+            for p in &mut v.particles {
+                p.vel = field(p.pos);
+            }
+            v.step_mpm(dt);
+        }
+    }
+
+    /// P5: yield is pressure-dependent now. Two preset-sand blocks
+    /// get the same shear; the one first compressed hydrostatically
+    /// (J ~ 0.74, confining pressure ~1.9 MPa, Drucker-Prager cap
+    /// raised by ~2.4 MPa over the 2e4 Pa intercept) must
+    /// accumulate far less plastic strain. Before P5 the cap was
+    /// constant and both blocks yielded identically.
+    #[test]
+    fn p5_confining_pressure_suppresses_yield() {
+        let shear = |pos: Vec3| Vec3::new(0.5 * (pos.z - 2.63), 0.0, 0.0);
+        let mut a = lattice();
+        impose(&mut a, shear, 12);
+        let pbar_a: f64 = a.particles.iter().map(|p| p.pbar).sum();
+
+        let mut b = lattice();
+        impose(&mut b, |pos| Vec3::new(-2.0 * (pos.x - 2.63), -2.0 * (pos.y - 2.63), -2.0 * (pos.z - 2.63)), 6);
+        impose(&mut b, shear, 12);
+        let pbar_b: f64 = b.particles.iter().map(|p| p.pbar).sum();
+
+        assert!(pbar_a > 0.0, "control must yield (pbar {pbar_a})");
+        assert!(
+            pbar_b < 0.2 * pbar_a,
+            "confined block yielded {pbar_b} vs unconfined {pbar_a} — pressure dependence missing"
+        );
     }
 }
