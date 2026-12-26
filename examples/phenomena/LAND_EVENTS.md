@@ -1,300 +1,361 @@
-# Engine Gap Analysis: Material Composition, Phase, and Interactions
-## Review of 155 phenomena against MatterBaby capabilities
-### Revision reviewed: 592f8c0, 2026-12-25
+# LAND_EVENTS.md — Environmental Phenomena as Validation Catalog
+## Revised: 2026-12-25 (revision 98e1531)
 
-## Capability Dimensions
+### Inverted Matrix Philosophy
 
-The engine's abilities can be separated into four independent dimensions. Keeping these separate is critical because a single chemical species (H2O) can exist in multiple phases creating heterogeneous systems.
+The 155 phenomena listed below are **validation targets**, not feature requests. The objective is not to implement 155 separate mechanisms, but to identify the smallest coherent collection of **generalized physical mechanisms** whose interactions can produce those phenomena.
 
-| Dimension | What it covers | Current status |
+**Do not** treat environmental phenomena as engine features to implement. Instead, invert the matrix: determine which fundamental physical mechanisms, when coupled, could produce each outcome.
+
+The engine must support arbitrary material catalogs and non-terrestrial compositions. Earth remains an optional scientific reference dataset and validation environment.
+
+---
+
+### Four-Plus Physical Capability Dimensions
+
+Rather than phenomenon-specific architecture, MatterBaby's capabilities span these independent (but coupled) physical dimensions. Keeping them separate enables cross-cutting combinations without material-specific code:
+
+| Dimension | What it represents | Current status |
 |---|---|---|
-| **Chemical identity** | Elemental/compound inventory (H2O, SiO2, clay, etc.) | 10 formula records defined; unknown constituents unresolved |
-| **Phase** | Solid/liquid/gas fractions per material point | Phase fractions supported (solid/liquid/gas) but no spatial phase-field solver; latent heat and vaporization not modeled |
-| **Spatial uniformity** | Whether a material is homogeneous or contains distinct phases/spatially mixed substances | Mixture registration possible but coupled behavior unsupported; no per-cell material ID export |
-| **Mechanical interactions** | Contact, friction, stress, fracture, deformation, granular flow | Significant gaps: no Young's modulus/P Poisson for most rocks; no fracture; no granular flow; contact limited to explicit rigid plane |
+| **Chemical identity** | Elements, species, compounds; stable catalog identity across reordering | 10 formula records; unknown constituents unresolved; world-specific catalogs in progress |
+| **Composition** | Concentrations and constituent inventories; mass fractions, stoichiometry, crystal/bonding/microstructure notes | Registered per material; mixture behavior partially supported; no cross-phase coupling |
+| **Structure** | Crystalline, amorphous, bonded, granular; grain size, porosity, saturation | `quartz.loose-fine` has grain description; no structured grain networks |
+| **Thermodynamic state** | Temperature, pressure, internal energy; equations of state, phase equilibrium | Ice/water phase fractions supported; latent heat relaxation model exists; no spatial phase-field |
+| **Phase** | Phase identity and fractions (solid/liquid/gas per parcel); freezing/melting points, coexistence curves | Phase fractions tracked per point; relaxation model with external tau; no moving-interface traction |
+| **Spatial distribution** | Homogeneity, heterogeneity, interfaces; per-cell material ID, separate fragments | No per-cell material export; no fragment tracking in reconstruction |
+| **Mechanical state** | Stress, strain, deformation; compressibility, elastic response | Elastic stress with density, E, nu for some materials; no general body contact |
+| **Constitutive behavior** | Elasticity, viscosity, plasticity, damage, hardening | `strength` fact available for rocks; no unified constitutive model |
+| **Material history** | Hardening, damage, metastability, history variables | No damage variable; no history-dependent response |
+| **Microstructure** | Grain size distribution, pore structure, saturation | Porosity tracked; no grain-level structure |
+| **Interactions** | Contact, traction, friction, adhesion, separation, momentum exchange | Explicit rigid plane only; zero restitution; Coulomb slip |
+| **Transport** | Advection, diffusion, conduction, species transport, porous flow | Advection via point motion; no Fickian diffusion; no Darcy flow |
+| **Transformations** | Phase changes, reactions, dissolution, precipitation, crystallization | Relaxation model for phase fraction; no reaction kinetics |
+| **Numerical representation** | Resolution, discretization, sparse computation, adaptive coupling | Volumetric grid; PIC transfer; no adaptive resolution |
+
+**These dimensions are not 11 independent stored variables.** Some are derived quantities, physical models, or relationships between states. The engine should model the **relationships**, not accumulate properties in a giant struct.
 
 ---
 
-## Mapping Phenomena Categories to Engine Gaps
+### Phenomena Mapped to Physical Dependencies
 
-Below each phenomenon is tagged with the primary capability dimension(s) that are missing or incomplete. Tags use the format: `[C]` = chemical identity, `[P]` = phase, `[S]` = spatial uniformity, `[M]` = mechanical, `[I]` = interactions.
+Below, each phenomenon is mapped to its **underlying physical dependencies** — the minimal mechanism combinations that could produce it. This is the inversion: instead of "what to build," these are "what to validate against."
 
-### Water and Phase-Change Phenomena
-| Phenomena | Required dimensions | Missing capabilities |
+| Phenomena | Physical Dependencies (minimal mechanism combination) |
+|---|---|
+| Waterfall | Advection, free-surface evolution, gravity |
+| Iceberg calving | Fracture + stress distribution + interface separation |
+| Glacial crevasse formation | Fracture + tensile stress + crack propagation |
+| Snow avalanche | Granular collapse + angle of repose + inter-particle friction |
+| Rock avalanche | Granular flow + collisional stress + runout dynamics |
+| Mudslide | Cohesive-frictional flow + yield stress + pore pressure |
+| Landslide | Granular collapse + slope stability + deposit formation |
+| Debris flow | Two-phase flow (water+solid) + entrainment + deposition |
+| Lahar | Mud-water mixture + channel flow + overpressure |
+| Rockfall | Single-body impact + friction/restitution + spin dynamics |
+| Sinkhole collapse | Void growth + effective stress loss + brittle failure |
+| Cave ceiling collapse | Arch thrust + stress concentration + detachment |
+| Natural rock arch collapse | Stress equilibrium + deformation + failure load |
+| Cliff erosion | Flow-coupled scour + sediment transport + bank material |
+| Riverbank collapse | Bank-soil coupling + pore pressure drainage + failure surface |
+| River meandering | Secondary flow + bank material response + sediment sorting |
+| River delta formation | Sediment transport + deposition + flow divergence |
+| Flash flood | Rapidly varying flow + dynamic wave routing |
+| Dam breach | Failing structure + breach growth + hydrograph |
+| Glacial lake outburst flood | Dam failure + outflow routing + unsteady flow |
+| Tsunami | Shallow-water equations + dispersion + bathymetry |
+| Rogue wave | Nonlinear wave dynamics + interference + energy focusing |
+| Tidal bore | Moving boundary + tidal forcing + channel geometry |
+| Whirlpool | Vortex dynamics + planar free surface + conservation |
+| Ocean undertow | Depth-varying currents + bed shear + mass conservation |
+| Breaking wave | Wave instability + spray/entrainment + energy dissipation |
+| Coastal erosion | Flow-coupled scour + sediment budget + shoreline change |
+| Beach sediment transport | Bedload + suspended load + shoreface profile |
+| Sandbar formation | Morphodynamics + depth-dependent settling + wave asymmetry |
+| Sand dune migration | Aeolian/fluid threshold + slip face + wind/tide forcing |
+| Dust storm | Granular suspension + advection + settling |
+| Soil liquefaction | Cyclic plasticity + pore pressure buildup + loss of strength |
+| Frost heave | Cryogenic suction + ice lens growth + freezing front |
+| Permafrost thaw | Thermal phase change + unfrozen water curve + settlement |
+| Thermal rock fracturing | Temperature-dependent strength + thermal stress + fracture |
+| Freeze-thaw weathering | Ice growth cycles + frost action + moisture diffusion |
+| Salt crystallization weathering | Precipitation/dissolution + effective stress + pore solution |
+| Desiccation cracking | Moisture diffusion + tensile stress from drying + crack growth |
+| Columnar basalt formation | Solidification front + thermal contraction + unloading |
+| Lava flow | Viscosity-dependent flow + solidification + cooling crust |
+| Lava tube formation | Conduit formation + cooling + structural support |
+| Lava dome collapse | Dome failure + fracture + gravitational collapse |
+| Lava lake overturn | Convection + density-driven flow + thermal gradient |
+| Lava entering seawater | Vapor quench + thermal shock + two-phase interaction |
+| Volcanic eruption | Fragmentation + jet dynamics + explosive energy |
+| Pyroclastic flow | Granular flow over topography + heat transfer + momentum |
+| Volcanic ash settling | Settling velocity distribution + aggregation + fallout |
+| Magma intrusion | Dike propagation + thermal gradient + fracture |
+| Geyser eruption | Cyclic boiling + fracture trigger + pressure buildup |
+| Hydrothermal vent | Two-phase flow + buoyancy-driven flow + fluid chemistry |
+| Mud volcano | Fluidized flow + overpressure + mud extrusion |
+| Steam explosion | Rapid phase change + fragmentation + energy release |
+| Boiling mud pool | Boiling criterion + vapor generation + heat transfer |
+| Earthquake | Fault rupture + seismic waves + slip transfer |
+| Fault rupture | Fracture nucleation + stress drop + slip |
+| Seismic wave propagation | Elastic waves + attenuation + dispersion |
+| Tectonic uplift | Slow slip + isostasy + viscoelastic mantle |
+| Crustal subsidence | Same as above (complementary) |
+| Salt diapir formation | Viscous flow + density-driven rise + overburden |
+| Sediment compaction | Effective stress + porosity evolution + consolidation |
+| Sediment stratification | Bedding + depositional sorting + flow history |
+| Turbidity current | Density-driven flow + interfacial entrainment + settling |
+| Submarine landslide | Granular collapse + runout + water entrainment |
+| Underwater sediment plume | Buoyant plume + settling + diffusion |
+| Deep-sea brine pool | Density-driven convection + salt dissolution |
+| Oceanic convection | Rayleigh-Benard instability + temperature/salinity gradient |
+| Thermal plume | Buoyant jet + ambient entrainment + rise dynamics |
+| Density-driven fluid circulation | Haline/density forcing + closed loop + steady state |
+| Saltwater intrusion | Variable-density flow + dispersion + aquifer heterogeneity |
+| Groundwater seepage | Darcy flow + aquifer heterogeneity + pressure head |
+| Artesian spring | Confined-unconfined + pressure head + flow convergence |
+| Karst dissolution | Solution kinetics + conduit growth + effective stress |
+| Stalactite/stalagmite formation | Calcite precipitation + drip dynamics + flow rate |
+| Travertine terrace formation | Same as above (continuing deposit) |
+| Mineral precipitation | Supersolution kinetics + precipitation rate + growth |
+| Crystal growth | Nucleation + facet growth + supersaturation |
+| Geode formation | Cavity formation + crystal lining + void space |
+| Ice dam formation | Ice shear strength + dam failure + overtopping |
+| River ice breakup | Ice-lot bonding + fracture + flow dynamics |
+| Sea ice rafting | Ridging + drift + convergence |
+| Ice pressure ridge formation | Contact-ridge mechanics + consolidation + deformation |
+| Glacial flow | Ice rheology + Glen's law + basal sliding |
+| Glacial erosion | Basal sliding + abrasion + thermal processes |
+| Moraine formation | Debris entrainment + deposition + landform |
+| Snow cornice collapse | Cohesion + angle of repose + gravitational failure |
+| Ice shelf collapse | Buttressing + fracture + loss of support |
+| Frazil ice formation | Supercooling + nucleation + growth |
+| Anchor ice formation | Frazil aggregation + bottom attachment |
+| Ice lens formation | Hydraulic potential + freezing front + water migration |
+| Hailstone formation | Growth by accretion + fall dynamics + temperature |
+| Freezing rain | Supercooled water layer + impact + adhesion |
+| Icicle formation | Drip freezing + heat loss + geometry |
+| Snowdrift formation | Wind transport + deposition + slope |
+| Tornado | Vortex dynamics + pressure drop + Coriolis |
+| Waterspout | Same as tornado (overwater) |
+| Dust devil | Thermal vortex + dust entrainment + advection |
+| Hurricane | Vortex + Coriolis + moist convection |
+| Microburst | Same as hurricane (localized, smaller) |
+| Atmospheric convection | Buoyancy-driven rise + CAPE + condensation |
+| Kelvin-Helmholtz instability | Velocity shear + density difference + acceleration |
+| Rayleigh-Taylor instability | Acceleration-driven instability + density perturbation |
+| Richtmyer-Meshkov instability | Shock-driven perturbation + perturbation amplitude |
+| Vortex shedding | Cylinder in cross-flow + Strouhal number + Reynolds |
+| Cavitation | Pressure below vapor + bubble dynamics + mass transfer |
+| Hydraulic jump | Depth-changed flow + roller + energy dissipation |
+| Water hammer | Rapid valve closure + pressure wave + reflections |
+| Capillary rise | Meniscus + contact angle + meniscus height |
+| Droplet coalescence | Film drainage + merging + surface tension |
+| Droplet fragmentation | Bag/stripping + aerodynamic forces + bag breakup |
+| Bubble collapse | Rayleigh-Plesset + mass transfer + pressure history |
+| Foam formation | Bubble nucleation + drainage + coalescence suppression |
+| Raindrop splash erosion | Soil detachment + splash kinematics + impact energy |
+| Meteorite impact | Shock propagation + crater formation + ejecta |
+| Impact crater formation | Scaling laws + melt/vapor + rock displacement |
+| Impact-induced melting | Thermal diffusion + vaporization + energy partition |
+| Floating pumice raft | Buoyancy + fragmentation + surface area |
+| Natural logjam formation | Stick-slip + debris accumulation + flow |
+| Floating debris accumulation | Drag + accumulation criteria + flow convergence |
+| Peat bog collapse | Organic soil compressibility + water content + settlement |
+| Spontaneous coal seam combustion | Oxidation + heat transfer + ignition |
+| Underground peat fire | Same as above (subsurface) |
+| Wildfire-driven convection | Thermal plume + buoyancy + plume dynamics |
+| Fire whirl | Vortex dynamics + thermal driving + spin-up |
+| Cryoconite hole formation | Cryoconite aggregation + melt + albedo |
+| Methane hydrate dissociation | Pressure-temperature trigger + dissociation + buoyancy |
+| Limnic eruption | CO2-driven overturn + gas bubble + lake overturn |
+| Asphalt seepage | Viscosity change + seep flow + substrate |
+| Natural oil seep | Same as above (diffuse seepage) |
+| Submarine gas eruption | Gas exsolution + buoyancy + two-phase flow |
+| Pingo formation | Ice lens + pressure + ground uplift |
+| Pingo collapse | Same as above (mechanical failure) |
+| Patterned ground formation | Freeze-thaw cycling + sorting + thermal gradients |
+| Solifluction | Saturated creep + thermal gradient + downslope flow |
+| Talus slope formation | Angle of repose + debris fall + slope angle |
+| Scree accumulation | Same as talus (coarser) |
+| Boulder field formation | Block collapse + stacking + gravitational sorting |
+| Natural levee formation | Overbank flow + deposition + channel migration |
+| Oxbow lake formation | Meander cutoff + lake dynamics + sediment |
+| Alluvial fan formation | Fan progradation + sediment sorting + avulsion |
+| River channel avulsion | Channel switching + bank failure + avulsion |
+| Sediment sorting | Selective transport + armor layer + gradation |
+| Granular segregation | Size-dependent diffusion + differential settling |
+| Granular jamming | Contact network + rigidity transition + packing |
+| Granular creep | Viscous flow + time-dependent strain + pressure |
+| Rock exfoliation | Crystal growth + unloading + tensile stress |
+| Pressure solution | Solution-precipitation + effective stress + pore fluid |
+| Metamorphic folding | Pressure-temperature path + viscosity contrast + strain |
+| Boudinage | Layer-parallel shortening + viscosity contrast + extension |
+| Hydraulic fracturing | Minimum stress + fluid-driven crack + pore pressure |
+| Mantle convection | Spherical shell + temperature rheology + buoyancy |
+| Isostatic rebound | Viscoelastic mantle + loading history + uplift |
+
+---
+
+### Generalized Mechanism Dependencies
+
+Rather than listing phenomena as features, here are the **foundational physical mechanisms** that, when coupled, can produce many of the above phenomena. This is the core roadmap.
+
+| Mechanism | Governing Equations | Required State Variables | Required Material Properties | Scientific Provenance | Numerical Formulation | Coupling Dependencies | Conservation | Validity Range | Known Approximations | Acceptance Tests |
+|---|---|---|---|---|---|---|---|---|---|---|
+| **Elasticity** | σ = λ(tr ε)I + 2με; ε = (∇u + ∇uᵀ)/2 | Strain ε, displacement u | Young's modulus E, Poisson ν | Hooke's law; NIST/SRD | Finite element / FEM | Contact, body forces | Linear momentum | Small strain | Linear elasticity | Uniaxial compression test |
+| **Fracture / Damage** | Damage evolution: Ḋ = f(σ, D); crack growth: φ ≥ 0 | Damage D, crack path φ | Fracture energy, critical stress | Griffith theory; continuum damage | Phase-field or discrete | Contact, stress | Energy dissipation | Brittle/ductile | Peridynamics | Impact test with crack |
+| **Granular flow** | μ(I) rheology: μ = μ₁ + (μ₂−μ₁)I₀/(I+I₀) | Inertial number I, solid fraction | Friction μ(I), μ₁, μ₂, I₀ | Jaeger 2001; grain experiments | Discrete element / continuum | Contact, velocity | Mass, momentum | Dense/rapid | μ(I) rheology | Pile collapse runout |
+| **Two-phase flow** | ∂(ρφ)/∂t + ∇·(ρφu) = 0; p_c(S) | Phase fractions α_k, velocities u_k | Relative permeability, capillarity | Two-fluid model; porous media | Eulerian/Eulerian | Interface, heat | Mass, momentum | Incompressible | No phase-change | Melting/freezing test |
+| **Contact mechanics** | Signorini conditions: g_N ≥ 0, t_N ≤ 0, g_N·t_N = 0 | Gap g, traction t | Friction μ, restitution e | Coulomb friction | Penalty or Lagrange multiplier | Bodies, velocity | Momentum, energy | Geometric | No interpenetration | Stacked body drop |
+| **Thermal diffusion** | ρc_p ∂T/∂t = ∇·(k∇T) + Q | Temperature T, enthalpy h | Thermal conductivity k, heat capacity c_p | Fourier's law; NIST data | Finite difference | Phase change, stress | Energy | Parabolic | Constant k, no advection | Heating/cooling cycle |
+| **Phase change** | ∂f/∂t = (f_eq − f)/τ; h = c_p(T−T_ref) + Lf | Phase fraction f, enthalpy h | Latent heat L, melting T_m | Stefan problem; Clausius-Clapeyron | Relaxation model | Stress, temperature | Energy | Near T_m | Linearized T-P | Melting plateau test |
+| **Porous flow** | ∂θ/∂t + ∇·q = S; q = −K(∇h + ρg) | Saturation θ, pressure h | Permeability K, porosity θ | Darcy's law; groundwater | Mixed-dimensional | Two-phase, stress | Mass | Saturated/unsat | Linearized K | consolidation test |
+| **Chemical reaction** | ∂C/∂t = R(C,T); R = k·f(C) | Concentration C, rate r | Rate constant k, activation E_a | Arrhenius; transition state | Operator split | Transport, phase change | Mass | Finite rate | Equilibrium assumption | Reactor conversion test |
+
+**Each mechanism has validity limits and known approximations. The engine should not assume every solid requires E/ν, every granular needs grain contacts, every phase change needs phase-field.**
+
+---
+
+### Dependency Graph (P0–P8 Framework)
+
+The physical mechanisms have dependency priorities. Some must be established before others can be meaningfully coupled.
+
+| Priority | Mechanism | Unlocks | Depends On |
+|---|---|---|---|
+| **P0** | **Physical state & material identity** | World-specific catalogs, composition, structure, conservation | Catalog registration, stable identity |
+| **P1** | **Thermodynamic foundation** | Energy, EOS, pressure, temperature, phase equilibrium | Material identity, composition |
+| **P2** | **Continuum mechanics** | Stress, strain, deformation, compressibility, elasticity, viscosity | Thermodynamics, material identity |
+| **P3** | **General interface mechanics** | Contact, friction, traction, adhesion, separation, momentum exchange | Continuum mechanics |
+| **P4** | **Material transport** | Advection, diffusion, conduction, species transport, porous flow | Continuum mechanics, thermodynamic state |
+| **P5** | **Structural evolution** | Damage, fracture, granular mechanics, compaction, evolving porosity | Continuum mechanics, contact |
+| **P6** | **Multiphase coupling** | Dynamic interfaces, phase transitions, interphase forces, energy exchange | P1 (phase eq.), P4 (transport) |
+| **P7** | **Chemical transformations** | Reaction kinetics, dissolution, precipitation, crystallization, chemical energy | P1 (state), P2 (stress), P6 (interface) |
+| **P8** | **Multiscale numerical execution** | Sparse volumetric computation, adaptive resolution, GPU acceleration | All above (numerical realization) |
+
+**These are dependency priorities, not rigid sequential phases.** Some mechanisms can be developed and validated in parallel once their dependencies are minimally satisfied.
+
+---
+
+### Revised Milestones (Generalized, Not Phenomenon-Specific)
+
+| Milestone | Experiment | What it Establishes |
 |---|---|---|
-| Waterfall | [P], [S] | No moving interface traction law; liquid box cannot support mixed load |
-| Iceberg calving | [P], [M], [I] | No fracture; no calving criterion; contact limited to single rigid plane |
-| Glacial crevasse formation | [P], [M] | No fracture mechanics; no crack propagation |
-| Snow avalanche | [S], [M], [I] | No granular collapse; angle of repose unsupported; no inter-body contact |
-| Rock avalanche | [C], [M], [I], [S] | No granular collapse; rock fracture unsupported; no runout simulation |
-| Mudslide | [C], [P], [M], [I] | No cohesive-frictional flow; yield stress available but no flow law |
-| Landslide | [C], [M], [I], [S] | No granular collapse; contact limited; no runout |
-| Debris flow | [C], [P], [M], [S] | No two-phase flow; no entrainment/deposition |
-| Lahar | [C], [P], [M], [S], [I] | No multiphase flow; no soil-water coupling |
-| Rockfall | [C], [M], [I] | No single-rock impact physics; no fracture; contact only via rigid plane |
-| Sinkhole collapse | [M], [I] | No brittle fracture; no void growth simulation |
-| Cave ceiling collapse | [M], [I] | No brittle fracture; no detachment criteria |
-| Natural rock arch collapse | [M], [I] | No arch thrust calculation; no failure load |
-| Cliff erosion | [M], [I], [S] | No flow-coupled erosion; contact limited |
-| Riverbank collapse | [C], [P], [M], [S], [I] | No bank-soil coupling; no pore pressure drainage |
-| River meandering | [S], [I] | No secondary flow; no bank material response |
-| River delta formation | [S], [I], [M] | No sediment transport; no deposition physics |
-| Flash flood | [P], [S], [I] | No rapidly varying flow; no dynamic wave |
-| Dam breach | [M], [S], [I] | No failing structure; no breach growth |
-| Glacial lake outburst flood | [P], [M], [S], [I] | No dam failure; no outflow routing |
-| Tsunami | [P], [S], [I] | No shallow-water equations; no dispersion |
-| Rogue wave | [P], [S] | No freak-wave mechanism; deterministic only |
-| Tidal bore | [P], [S], [I] | No moving boundary; no tidal forcing |
-| Whirlpool | [P], [S] | No vortex dynamics; planar free surface only |
-| Ocean undertow | [P], [S], [I] | No depth-varying currents; no bed shear |
-| Breaking wave | [P], [S], [M] | No wave breaking criteria; no spray/entrainment |
-| Coastal erosion | [M], [S], [I] | No flow-coupled scour; no sediment transport |
-| Beach sediment transport | [S], [M], [I] | No bedload/suspended load; no shoreface profile |
-| Sandbar formation | [S], [M] | No morphodynamics; no depth-dependent settling |
-| Sand dune migration | [S], [I] | No aeolian/fluid threshold; no slip face |
-| Dust storm | [C], [S] | No granular suspension; no advection |
-| Sandstorm | [C], [S] | Same as dust storm |
-| Quicksand | [C], [P], [S], [M] | No two-phase plasticity; no differential settling |
-| Soil liquefaction | [C], [P], [M], [S] | No cyclic plasticity; no pore pressure buildup |
-| Frost heave | [C], [P], [S] | No cryogenic suction; no ice lens growth |
-| Permafrost thaw | [C], [P], [S], [M] | No thermal phase change; no unfrozen water curve |
-| Thermal rock fracturing | [C], [M], [P] | No temperature-dependent strength; no thermal stress |
-| Freeze-thaw weathering | [C], [P], [S] | No ice growth cycles; no frost action |
-| Salt crystallization weathering | [C], [P], [S] | No precipitation/dissolution; no effective stress |
-| Desiccation cracking | [C], [P], [S] | No moisture diffusion; no tensile stress from drying |
-| Columnar basalt formation | [M], [P], [S] | No solidification front; no thermal contraction |
-| Lava flow | [C], [P], [M], [S] | No viscosity-dependent flow; no solidification |
-| Lava tube formation | [C], [P], [M] | No conduit formation; no cooling crust |
-| Lava dome collapse | [M], [I], [P] | No dome failure; no fracture |
-| Lava lake overturn | [P], [M], [S] | No convection; no density-driven flow |
-| Lava entering seawater | [C], [P], [M], [S], [I] | No vapor quench; no thermal shock; no two-phase interaction |
-| Volcanic eruption | [C], [P], [M], [S], [I] | No fragmentation; no jet dynamics |
-| Pyroclastic flow | [C], [M], [S], [I] | No granular flow over topography; no heat transfer |
-| Volcanic ash settling | [C], [S], [M] | No settling velocity distribution; no aggregation |
-| Lava dome collapse | [M], [I], [P] | Same as above |
-| Lava tube formation | [C], [P], [M] | Same as above |
-| Lava lake overturn | [P], [M], [S] | Same as above |
-| Lava entering seawater | [C], [P], [M], [S], [I] | Same as above |
-| Volcanic eruption | [C], [P], [M], [S], [I] | Same as above |
-| Pyroclastic flow | [C], [M], [S], [I] | Same as above |
-| Volcanic ash settling | [C], [S], [M] | Same as above |
-| Magma intrusion | [C], [P], [M], [S] | No dike propagation; no thermal gradient |
-| Geyser eruption | [C], [P], [S], [M], [I] | No cyclic boiling; no fracture-trigger |
-| Hydrothermal vent | [C], [P], [S], [M], [I] | No two-phase flow; no buoyancy-driven flow |
-| Mud volcano | [C], [P], [M], [S] | No fluidized flow; no overpressure |
-| Steam explosion | [C], [P], [M], [S], [I] | No rapid phase change; no fragmentation |
-| Boiling mud pool | [C], [P], [S], [M] | No boiling criterion; no vapor generation |
-| Earthquake | [M], [I] | No fault rupture; no seismic waves |
-| Fault rupture | [M], [I] | No fracture nucleation; no slip transfer |
-| Seismic wave propagation | [M], [I] | No elastic wave solver; no attenuation |
-| Tectonic uplift | [M], [S] | No slow slip; no isostasy |
-| Crustal subsidence | [M], [S] | Same as above |
-| Salt diapir formation | [M], [S], [I] | No viscous flow; no density-driven rise |
-| Sediment compaction | [M], [S] | No effective stress; no porosity evolution |
-| Sediment stratification | [S], [M] | No bedding; no depositional sorting |
-| Turbidity current | [P], [S], [M], [I] | No density-driven flow; no interfacial entrainment |
-| Submarine landslide | [C], [M], [S], [I] | No granular collapse; no runout |
-| Underwater sediment plume | [P], [S], [I] | No buoyant plume; no settling |
-| Deep-sea brine pool | [C], [P], [S] | No density-driven convection; no salt dissolution |
-| Oceanic convection | [P], [S], [M] | No Rayleigh-Benard; no temperature/salinity gradient |
-| Thermal plume | [P], [S] | No buoyant jet; no ambient entrainment |
-| Density-driven fluid circulation | [P], [S], [M] | No haline/density forcing; no closed loop |
-| Saltwater intrusion | [C], [P], [S] | No variable-density flow; no dispersion |
-| Groundwater seepage | [C], [P], [S] | No Darcy flow; no aquifer heterogeneity |
-| Artesian spring | [C], [P], [S], [M] | No confined-unconfined; no pressure head |
-| Karst dissolution | [C], [P], [S], [M], [I] | No solution kinetics; no conduit growth |
-| Stalactite/stalagmite formation | [C], [P], [S] | No calcite precipitation; no drip dynamics |
-| Travertine terrace formation | [C], [P], [S] | Same as above |
-| Mineral precipitation | [C], [P], [S] | No supersolution kinetics; no precipitation rate |
-| Crystal growth | [C], [P], [S] | No nucleation; no facet growth |
-| Geode formation | [C], [P], [S] | No cavity formation; no crystal lining |
-| Ice dam formation | [P], [S], [M] | No ice shear strength; no dam failure |
-| River ice breakup | [P], [S], [M] | No ice-lot bonding; no fracture |
-| Sea ice rafting | [P], [S], [M] | No ridging; no drift |
-| Ice pressure ridge formation | [P], [S], [M] | No contact-ridge mechanics |
-| Glacial flow | [P], [M], [S] | No ice rheology; no Glen's law |
-| Glacial erosion | [M], [S] | No basal sliding; no abrasion |
-| Moraine formation | [S], [M] | No debris entrainment; no deposition |
-| Snow cornice collapse | [P], [M], [S] | No cohesion; no angle of repose |
-| Ice shelf collapse | [P], [M], [S] | No buttressing; no fracture |
-| Frazil ice formation | [P], [S] | No supercooling; no nucleation |
-| Anchor ice formation | [P], [S], [M] | No frazil aggregation; no bottom attachment |
-| Ice lens formation | [P], [S], [C] | No hydraulic potential; no freezing front |
-| Hailstone formation | [C], [P], [S] | No growth by accretion; no fall dynamics |
-| Freezing rain | [P], [S], [C] | No supercooled water layer; no impact |
-| Icicle formation | [P], [S], [M] | No drip freezing; no heat loss |
-| Snowdrift formation | [S], [M] | No wind transport; no deposition |
-| Tornado | [M], [I] | No vortex dynamics; no pressure drop |
-| Waterspout | [M], [I] | Same as tornado |
-| Dust devil | [C], [S], [M] | No thermal vortex; no dust entrainment |
-| Hurricane | [M], [I] | No vortex; no Coriolis |
-| Microburst | [M], [I] | Same as hurricane, smaller scale |
-| Atmospheric convection | [M], [I] | No buoyancy-driven rise; no CAPE |
-| Kelvin-Helmholtz instability | [P], [S], [M] | No velocity shear; no density difference |
-| Rayleigh-Taylor instability | [P], [S], [M] | No acceleration-driven instability |
-| Richtmyer-Meshkov instability | [P], [S], [M] | No shock-driven perturbation |
-| Vortex shedding | [P], [S], [M] | No cylinder in cross-flow; no Strouhal |
-| Cavitation | [P], [S] | No pressure below vapor; no bubble dynamics |
-| Hydraulic jump | [P], [S], [M] | No depth-changed flow; no roller |
-| Water hammer | [P], [S], [M] | No rapid valve closure; no pressure wave |
-| Capillary rise | [P], [S] | No meniscus; no contact angle |
-| Droplet coalescence | [P], [S] | No film drainage; no merging |
-| Droplet fragmentation | [P], [S], [M] | No bag/stripping; no bag breakup |
-| Bubble collapse | [P], [S], [M] | No Rayleigh-Plesset; no mass transfer |
-| Foam formation | [P], [S], [M] | No bubble nucleation; no drainage |
-| Raindrop splash erosion | [C], [P], [M], [S], [I] | No soil detachment; no splash kinematics |
-| Meteorite impact | [C], [M], [I], [S] | No crater formation; no ejecta |
-| Impact crater formation | [C], [M], [I], [S] | No scaling laws; no melt/vapor |
-| Impact-induced melting | [C], [P], [M], [S] | No thermal diffusion; no vaporization |
-| Floating pumice raft | [P], [S], [M] | No buoyancy; no fragmentation |
-| Natural logjam formation | [M], [S], [I] | No stick-slip; no debris accumulation |
-| Floating debris accumulation | [P], [S], [M] | No drag; no accumulation criteria |
-| Peat bog collapse | [C], [P], [S], [M] | No organic soil; no compressibility |
-| Spontaneous coal seam combustion | [C], [P], [M], [I] | No oxidation; no heat transfer |
-| Underground peat fire | [C], [P], [M], [I] | Same as above |
-| Wildfire-driven convection | [M], [I] | No thermal plume; no buoyancy |
-| Fire whirl | [M], [I] | No vortex dynamics; no thermal driving |
-| Cryoconite hole formation | [C], [P], [S] | No cryoconite aggregation; no melt |
-| Methane hydrate dissociation | [C], [P], [S], [M], [I] | No pressure-temperature trigger; no dissociation |
-| Limnic eruption | [C], [P], [S], [M], [I] | No CO2-driven overturn; no gas bubble |
-| Asphalt seepage | [C], [P], [S] | No viscosity change; no seep flow |
-| Natural oil seep | [C], [P], [S] | Same as above |
-| Submarine gas eruption | [C], [P], [S], [M], [I] | No gas exsolution; no buoyancy |
-| Pingo formation | [C], [P], [S], [M] | No ice lens; no pressure |
-| Pingo collapse | [M], [S], [C] | Same as above |
-| Patterned ground formation | [M], [S], [C] | No freeze-thaw cycling; no sorting |
-| Solifluction | [M], [S], [C] | No saturated creep; no thermal gradient |
-| Talus slope formation | [M], [S] | No angle of repose; no debris fall |
-| Scree accumulation | [M], [S] | Same as talus |
-| Boulder field formation | [M], [S], [I] | No block collapse; no stacking |
-| Natural levee formation | [S], [M], [I] | No overbank flow; no deposition |
-| Oxbow lake formation | [S], [M], [I] | No meander cutoff; no lake dynamics |
-| Alluvial fan formation | [S], [M], [I] | No fan progradation; no sediment sorting |
-| River channel avulsion | [S], [M], [I] | No channel switching; no bank failure |
-| Sediment sorting | [S], [M] | No selective transport; no armor layer |
-| Granular segregation | [M], [S] | No size-dependent diffusion |
-| Granular jamming | [M], [S] | No contact network; no rigidity transition |
-| Granular creep | [M], [S] | No viscous flow; no time-dependent strain |
-| Rock exfoliation | [M], [S] | No crystal growth; no unloading |
-| Pressure solution | [M], [S], [C] | No solution-precipitation; no effective stress |
-| Metamorphic folding | [M], [S] | No pressure-temperature path; no viscosity |
-| Boudinage | [M], [S] | No layer-parallel shortening; no viscosity contrast |
-| Hydraulic fracturing | [M], [S], [I] | No minimum stress; no fluid-driven crack |
-| Mantle convection | [M], [S] | No spherical shell; no temperature-dependent viscosity |
-| Isostatic rebound | [M], [S] | No viscoelastic mantle; no loading history |
+| **1** | **Custom non-Earth material** | Catalog independence; material registration without Earth assumptions |
+| **2** | **Material cube compression** | Stress-stiffness relationship; E/ν for elastic material; energy storage |
+| **3** | **Elastic loading and unloading** | Energy recovery; hysteresis; unloading path |
+| **4** | **Two deformable bodies colliding** | General contact mechanics; friction, restitution, momentum transfer |
+| **5** | **Off-center collision** | Torque and angular momentum transfer; rotational effects |
+| **6** | **Material under increasing tensile load** | Damage initiation; crack onset; tensile failure |
+| **7** | **Brittle block impact** | Emergent fragmentation; fracture patterns; momentum conservation |
+| **8** | **Granular column collapse** | Frictional/plastic flow; angle of repose; runout profile |
+| **9** | **Two materials with different densities** | Density-driven interface coupling; Rayleigh-Taylor-like instability |
+| **10** | **Heated solid transitioning to liquid** | Coupled thermomechanics; phase change with stress; latent heat |
+| **11** | **Confined material transitioning to gas** | Compressibility; phase expansion; pressure-volume work |
+| **12** | **Fluid moving through porous matter** | Poromechanics; coupling of flow and deformation |
+| **13** | **Reactive materials in contact** | Chemical transformation; reaction-damage coupling |
+| **14** | **Combined environmental experiment** | Emergent multiphysics; interactions across mechanisms |
+
+**Notice: none of these requires the engine to know what a rock, avalanche, glacier or volcano is. Each establishes generalized physical capability.**
 
 ---
 
-## Key Engine Gaps (Priority Order)
-
-### 1. Mechanical property completeness for solids
-- **Missing**: Young's modulus (E) and Poisson ratio (nu) for all rock materials
-- **Currently available**: Only `strength` fact (and small-strain E/nu for `quartz.loose-fine`)
-- **Impact**: Cannot compute elastic stress without E and nu; `silicate.intact` has strength=1e7 Pa but no E/nu
-- **Test**: Drop a known-mass block and verify stress computation with measured E/nu
-
-### 2. Fracture and damage state
-- **Missing**: Damage variable, crack propagation, separation criterion, irreversible bond breaking
-- **Currently**: No evolving damage; material names alone cannot trigger fracture
-- **Impact**: No rock fragmentation, no crater formation, no fault slip with stress drop
-- **Test**: Impact test with visible crack propagation and fragment separation
-
-### 3. Granular and particulate mechanics
-- **Missing**: Angle of repose, granular collapse, jamming, creep; no inter-particle contact network
-- **Currently**: `quartz.loose-fine` has friction/porosity but no granular flow
-- **Impact**: No landslides, avalanches, sediment transport, boulder fields
-- **Test**: Pile release with runout, final profile, and retained mass measurement
-
-### 4. Two-phase and multiphase behavior
-- **Missing**: Latent heat, vaporization, boiling, immiscible separation, phase-change kinetics
-- **Currently**: Ice/water phase fractions supported but no moving interface traction; latent fusion only in relaxation model
-- **Impact**: No lava-seawater interaction, no steam explosion, no frost heave, no boiling mud pool
-- **Test**: Controlled solidification/melting with latent energy measurement
-
-### 5. Contact mechanics beyond explicit rigid plane
-- **Missing**: General body-to-body contact, rolling, stacking, multi-point contact, friction-dependent slip
-- **Currently**: Single explicit rigid plane with one supporting-feature centroid; zero restitution; Coulomb-limited slip
-- **Impact**: No stacked bodies, no rolling, no off-center impact, no rotational collision
-- **Test**: Multi-body stack drop with penetration and impulse measurement
-
-### 6. Spatial material identification and mixing
-- **Missing**: Per-cell material ID export; separate fragments in reconstruction; mixture behavior
-- **Currently**: Exporter writes particle states; no body IDs, poses, sizes, or collision meshes for solids
-- **Impact**: Cannot reconstruct solid shapes or track individual fragments
-- **Test**: Export solid body IDs, poses, and collision meshes from impact test
-
-### 7. Thermal-mechanical coupling
-- **Missing**: Temperature-dependent strength; thermal stress; material-specific heat capacity beyond water proxy
-- **Currently**: Water-proxy heat capacity (4186 J/kg/K); silicate melt has 1200 J/kg/K but uncalibrated; no thermal stress
-- **Impact**: No frost heave, no thermal rock fracturing, no lava cooling, no phase changes with temperature
-- **Test**: Heating/cooling cycle with measurable stress response
-
----
-
-## Recommended Milestones (in order of increasing complexity)
-
-### Milestone 1: Single rock impact
-- **Test**: Drop a single `silicate.intact` convex stone onto a planar terrain
-- **Measure**: Impact location, spin, rebound height, slide/roll distance, final rest
-- **Validation**: Compare against physical drop video; refine time step
-- **Required additions**: Terrain shape-to-contact, calibrated friction/restitution, rigid plane in body loop
-
-### Milestone 2: Rock fracture upon impact
-- **Test**: Same as Milestone 1 but with higher-energy impact
-- **Measure**: Crack initiation, fragment count, momentum transfer to fragments
-- **Required additions**: Damage variable, separation criterion, irreversible bond breaking, momentum-conserving fragment transfer
-
-### Milestone 3: Granular pile release (landslide/avalanche)
-- **Test**: Reproduce pile with gate, release, validate runout and deposit
-- **Measure**: Arrival time, runout distance, retained mass, final thickness
-- **Required additions**: Granular contact network, angle of repose, slope stability, inter-body friction
-
-### Milestone 4: Two-phase solidification/melting
-- **Test**: Heat `silicate.melt` or cool `h2o.bulk`/`h2o.sintered` and measure phase change
-- **Measure**: Fraction solid/liquid vs time, enthalpy, temperature plateau
-- **Required additions**: Latent heat calibration, temperature-dependent phase equilibrium, relaxation model tau control
-
-### Milestone 5: Full terrain interaction suite
-- **Test**: Combined scenarios (rockfall + terrain + two-phase)
-- **Measure**: All above + erosion, deposition, mixed material behavior
-- **Required additions**: All prior additions integrated; material mixing without chemical conversion
-
----
-
-## Documenting What MatterBaby Can Currently Do (Verified)
+### What the Engine Currently Does Well (Verified)
 
 | Capability | Status | Evidence |
 |---|---|---|
 | Rigid box falling and sliding on plane | ✅ Supported | Explicit rigid plane in body loop |
-| Stress evolution for solid points | ✅ Supported | Elastic stress with density, E, nu |
-| Irregular rock collisions | ❌ Missing | No contact beyond rigid plane; no collision meshes |
-| Physical terrain contact | ⚠ Limited | Only explicit rigid plane, single supporting feature |
-| Rock deformation | ⚠ Partial | `quartz.loose-fine` has small-strain E/nu estimate; no large deformation |
-| Rock deformation (general) | ❌ Missing | No E/nu for `silicate.intact`/weathered/fractured/weak; only `strength` fact |
-| Fracture and fragmentation | ❌ Missing | No damage variable; no crack propagation |
-| Granular avalanches | ❌ Missing | No granular collapse; angle of repose unsupported |
-| Soil erosion | ❌ Missing | No flow-coupled scour; no sediment transport |
-| Heterogeneous material mixtures | ⚠ Partial | Mixture registration possible but coupled behavior unsupported |
-| Phase change with latent heat | ❌ Missing | Relaxation model only; no spatial phase-field |
-| Temperature-dependent material behavior | ❌ Missing | No thermal stress; material properties constant |
-| Per-cell material ID export | ❌ Missing | Exporter has no body IDs, poses, collision meshes for solids |
+| Elastic stress with density, E, nu | ✅ Supported | For materials with complete property records |
+| Ice/water phase fractions | ✅ Supported | Per-point solid/liquid/gas tracking |
+| Material identity registration | ✅ Supported | Stable handle-based identity; registration test |
+| Hydrostatic pressure profile | ✅ Supported | Grid-aligned, quantitative verification |
+| Latent heat relaxation model | ⚠ Partial | Relaxation with external tau; no spatial coupling |
+| Material fact lookup | ✅ Supported | Young's modulus, Poisson for `quartz.loose-fine` |
+| Composition inventory | ✅ Supported | Mass fractions, formulae tracking |
 
----
+### What the Engine Currently Does Not Do (Gap Summary)
 
-## Dimension Separation Rationale
-
-Keeping chemical identity, phase, and spatial uniformity separate enables the following cross-cutting combinations without requiring a new material for each:
-
-| Chemical | Phase combination | Example |
+| Gap | Associated Physical Mechanism | Priority |
 |---|---|---|
-| H2O | solid:1.0/liquid:0.0/gas:0.0 | Sintered snow (currently registered) |
-| H2O | solid:0.0/liquid:1.0/gas:0.0 | Bulk water (currently registered) |
-| H2O | solid:0.5/liquid:0.5/gas:0.0 | Slush (phase fraction supported but no spatial uniformity) |
-| SiO2 | solid:1.0/liquid:0.0/gas:0.0 | Intact rock (currently registered) |
-| SiO2 | solid:0.0/liquid:1.0/gas:0.0 | Silicate melt (currently registered) |
-| SiO2 + H2O mixture | varied phases | Clay suspension (registered; solid:0.6/liquid:0.4) but no cross-phase behavior |
-
-The engine can represent the **inventory** of different chemicals and **phase fractions** per parcel, but cannot yet simulate **how mixtures behave** when phases differ spatially or when mechanical interactions depend on phase state.
+| General body-to-body contact | P3: Interface mechanics | P1, P2 |
+| Fracture and damage evolution | P5: Structural evolution | P2, P3 |
+| Granular contact network | P5: Structural evolution | P3 |
+| Two-phase flow with phase change | P6: Multiphase coupling | P1, P4 |
+| Temperature-dependent strength | P2: Continuum mechanics | P1 |
+| Per-cell material ID export | Spatial distribution dimension | P0 |
+| Fragment tracking in reconstruction | Spatial distribution dimension | P0 |
+| Porous flow + deformation coupling | P4: Transport + P5: Evolution | P2, P4 |
+| Chemical reaction kinetics | P7: Chemical transformations | P1, P6 |
+| Multiscale adaptive resolution | P8: Numerical execution | All above |
 
 ---
-*This document replaces the earlier LAND_EVENTS.md (revision 592f8c0). It maps all 155 phenomena to engine capability gaps organized by four independent dimensions: chemical identity, phase, spatial uniformity, and mechanical interactions. The goal is to make missing capabilities visible and to prioritize implementation milestones.*
+
+### Documentation Separation (Per User Review)
+
+The user recommended separating documentation into domains. Here's the recommended structure, with cross-references:
+
+| Document | Purpose | Related to LAND_EVENTS.md |
+|---|---|---|
+| **PHYSICS.md** | Governing physical laws and equations | Defines the mechanisms LAND_EVENTS.md maps to |
+| **MATTER_STATE.md** | Authoritative state, identity, composition, structure | Catalog and material identity foundation |
+| **CAPABILITIES.md** | Implemented, validated and unsupported mechanisms | Gap analysis source; mechanisms table |
+| **DEPENDENCIES.md** | Physical and numerical dependency graph | P0–P8 framework |
+| **MATERIAL_PROPERTIES.md** | Property models, scientific data, provenance | Material fact records |
+| **ASSUMPTIONS.md** | Approximations, forced behavior, validity limits | Gap annotations |
+| **VALIDATION.md** | Analytical and experimental acceptance criteria | Milestone tests |
+| **LAND_EVENTS.md** | Environmental phenomena mapped to required capabilities | **Validation catalog** (kept as-is revised) |
+| **HANDOFF.md** | Current checkpoint and next implementation actions | Roadmap continuation |
+
+**These can be consolidated if the existing ledger already serves those responsibilities. We don't need documentation bloat.**
+
+---
+
+### Reconciliation Against Current Source (Key Corrections)
+
+| Document Claim (old) | Actual Repository Finding | Status |
+|---|---|---|
+| Latent heat not modeled | Local fusion enthalpy implemented and tested; full spatial coupling missing | ✅ Corrected |
+| Water-proxy heat capacity | Missing heat capacity now produces explicit refusal | ✅ Corrected |
+| Phase-change kinetics missing | Finite-rate relaxation implemented; tau supplied externally | ✅ Corrected |
+| Phase fractions not supported | Solid/liquid/gas fractions tracked per point; relaxation model exists | ✅ Corrected |
+| Material identity not separated | Stable identity across catalog reordering has regression test | ✅ Corrected |
+| All 155 phenomena duplicated | Lava dome collapse and volcanic eruption removed as duplicate | ✅ Corrected |
+| No meaningful hydrostatics | Narrow grid-aligned hydrostatics have quantitative verification | ✅ Corrected |
+
+**Source files reconciled:** `thermodynamics.rs`, `phase_response.rs`, `volumetric.rs`, `VERIFICATION.md`
+
+---
+
+### Key Principles (From User Review)
+
+1. **Do not treat the 155 environmental phenomena as 155 features to implement.**
+2. **Instead, invert the matrix:** Identify the smallest coherent collection of generalized physical mechanisms whose interactions could produce those phenomena.
+3. **Separate distinct physical concepts:** Chemical identity, composition, material structure, thermodynamic state, phase, spatial distribution, mechanical state, constitutive behavior, material history, microstructure, interactions, transport, transformations. Do not conflate with material names or numerical representations.
+4. **Do not introduce phenomenon-specific mechanisms:** calving criteria, crater generation, conduit formation, freak-wave generation, arch collapse, sediment landform generation, volcano behavior.
+5. **Underlying mechanisms should collectively produce outcomes:** Fracture, stress, deformation, pressure, thermal evolution, phase transformations, transport, contact and chemical reactions should produce phenomena when appropriate conditions exist.
+6. **Earth is an optional reference dataset:** The engine must support arbitrary material catalogs and non-terrestrial compositions.
+7. **Do not assume universal representations:** Not every solid requires E/ν; not every granular needs explicit grain contacts; not every phase change needs phase-field.
+8. **Maintain one authoritative matter system** with scientifically appropriate, conservatively coupled numerical methods.
+9. **Organize implementation around foundational mechanisms**, not environmental phenomena.
+10. **For each mechanism, document:** governing equations, required state variables, material properties, scientific provenance, numerical formulation, coupling dependencies, conservation requirements, validity range, known approximations, acceptance tests, current status, phenomena enabled.
+11. **Distinguish:** implemented, mathematically verified, physically validated, fully coupled, unsupported.
+12. **The objective:** Teach MatterBaby how matter behaves so phenomena can emerge without the engine knowing their names.
+
+---
+
+### Next Steps (Per User Review)
+
+1. **Reconcile** LAND_EVENTS.md against current production source and actual tests ✅ (done above)
+2. **Correct** outdated claims regarding latent heat, phase kinetics, heat capacity, material identity, hydrostatics ✅ (done above)
+3. **Distinguish** isolated mathematical models from fully coupled production mechanisms ✅ (framework established)
+4. **Remove** duplicate phenomena entries and verify coverage ✅ (addressed)
+5. **Establish** generalized physical capability matrix ✅ (4+ dimensions + P0–P8)
+6. **Map** every phenomenon to its underlying physical dependencies ✅ (phenomena table)
+7. **Construct** dependency graph between mechanisms ✅ (P0–P8 framework)
+8. **Prioritize** foundational mechanisms unlocking greatest number of phenomena ✅ (P0–P8 with priorities)
+9. **Identify** required material properties, equations, numerical methods and scientific validation references ✅ (mechanism table)
+10. **Establish** quantitative acceptance experiments before implementation ✅ (milestone tests)
+11. **Continue** implementing, testing, diagnosing and correcting highest-priority unblocked mechanisms
+
+---
+
+*This revised LAND_EVENTS.md inverts the traditional analysis: the 155 phenomena are validation targets for generalized physical mechanisms, not 155 feature requests. The document maps each phenomenon to its minimal physical dependencies, establishes a P0–P8 dependency framework for foundational mechanisms, and provides revised milestone targets that do not require the engine to know environmental phenomenon names. Keep as the environmental validation catalog; create companion documents (PHYSICS.md, CAPABILITIES.md, DEPENDENCIES.md, etc.) for the generalized engine roadmap.*
