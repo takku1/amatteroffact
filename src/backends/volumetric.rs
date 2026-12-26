@@ -2507,3 +2507,64 @@ mod p1_overlap_gate {
         assert!((sum - 8.0).abs() < 1e-6, "total overlap {sum} vs cube volume 8");
     }
 }
+
+#[cfg(test)]
+mod p2_fidelity {
+    use super::*;
+    use crate::particles::Particle;
+
+    /// One-step shear fidelity: impose v_x = 0.5 (z - z_c) on a
+    /// snow lattice, step once, return measured F[0][2] / analytic.
+    fn fidelity(n: i32, spacing: f64, padded: bool) -> f64 {
+        let mut v = VolumetricSparse::new(1.0);
+        v.set_gravity(Vec3::ZERO);
+        let lo = if padded { -1 } else { 0 };
+        let hi = if padded { n } else { n - 1 };
+        let c = 0.83 + spacing * (n as f64 - 1.0) / 2.0;
+        let mut ps = vec![];
+        for i in lo..=hi {
+            for j in lo..=hi {
+                for k in lo..=hi {
+                    let pos = Vec3::new(0.83 + spacing * i as f64, 0.83 + spacing * j as f64, 0.83 + spacing * k as f64);
+                    let vel = Vec3::new(0.5 * (pos.z - c), 0.0, 0.0);
+                    let p = Particle::new(300.0 * spacing.powi(3), pos, vel).with_mat(v.materials(), 5).unwrap();
+                    ps.push(p);
+                }
+            }
+        }
+        v.particles = ps;
+        let dt = 1.0 / 120.0;
+        v.step_mpm(dt);
+        let ctr = Vec3::new(c, c, c);
+        let p = v.particles.iter().min_by(|a, b| {
+            a.pos.sub(ctr).dot(a.pos.sub(ctr)).partial_cmp(&b.pos.sub(ctr).dot(b.pos.sub(ctr))).unwrap()
+        }).unwrap();
+        p.f[0][2] / (0.5 * dt)
+    }
+
+    /// Regression pins for the measured fidelity curve
+    /// (research/gradient_fidelity.md, 2026-12-26). The error is
+    /// a ~1-cell boundary layer at free surfaces: interior
+    /// particles read ~1.00, surface clouds under-read. Any
+    /// transfer change must not push a pinned configuration more
+    /// than 0.03 BELOW its measured value; improvements should
+    /// re-pin the curve upward with the study re-run.
+    #[test]
+    fn p2_fidelity_curve_pinned() {
+        let cases: [(i32, f64, bool, f64); 6] = [
+            (3, 0.3, false, 0.2647),
+            (5, 0.3, false, 0.6041),
+            (9, 0.3, false, 0.8640),
+            (13, 0.3, false, 1.0077),
+            (9, 0.3, true, 0.9634),
+            (13, 0.15, false, 0.7669),
+        ];
+        for (n, sp, pad, expect) in cases {
+            let got = fidelity(n, sp, pad);
+            assert!(
+                got > expect - 0.03 && got < expect + 0.05,
+                "fidelity drift: n={n} sp={sp} pad={pad}: {got:.4} vs pinned {expect}"
+            );
+        }
+    }
+}
