@@ -16,9 +16,9 @@ fn multi_material_inventory_preserved() {
     world.advance(Advance { requested: 4.0 / 120.0 });
     for material in [a, b] {
         let kg: f64 = world.backend().particles().iter()
-            .flat_map(|p| &p.stock)
+            .map(|p| p.inventory())
             .filter(|(id, _)| *id == material)
-            .map(|(_, mass)| *mass).sum();
+            .map(|(_, mass)| mass).sum();
         assert!((kg - 1000.0).abs() < 1e-9, "{material:?} {kg} kg");
     }
     assert!((world.backend().raw_inventory_kg() - 2000.0).abs() < 1.0, "merges must not eat a species");

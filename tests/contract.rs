@@ -102,10 +102,13 @@ fn per_property_models_not_universal() {
 #[test]
 fn earth_constants_preserved() {
     let db = earth_db();
-    assert_eq!(db.version, "earth.toml-2026-12-24+fusion1");
+    assert_eq!(db.version, "earth-reference-2");
     assert!(db.defs.iter().any(|d| d.name == "water" && (d.value("density").unwrap() - 1000.0).abs() < 1e-9));
     assert!(db.defs.iter().any(|d| d.name == "sand" && (d.value("density").unwrap() - 1600.0).abs() < 1e-9));
-    assert!(db.defs.iter().all(|d| d.facts.iter().all(|f| f.basis == matterbaby::materials::Basis::Assumed)));
+    assert!(db.defs.iter().flat_map(|d| &d.facts).all(|f| f.source.as_ref().is_some_and(|s|!s.is_empty())));
+    let young=db.resolve(1).unwrap().fact("young_modulus").unwrap();
+    assert_eq!(young.basis,matterbaby::materials::Basis::Derived);
+    assert!(young.valid.is_some());
 }
 
 #[test]

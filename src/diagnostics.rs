@@ -74,8 +74,12 @@ pub struct MatterTotals {
     pub mass_kg: f64,
     /// Chemical labels as supplied by the database, including coarse
     /// constituents such as clay. No stoichiometric inference.
+    pub element_kg:std::collections::BTreeMap<String,f64>,
+    pub unresolved_element_kg:f64,
     pub constituent_kg:std::collections::BTreeMap<String,f64>,
     pub uncharacterized_kg:f64,
+    pub missing_heat_capacity_kg:f64,
+    pub unsupported_mechanics_kg:f64,
     pub material_kg: std::collections::HashMap<crate::foundation::Handle,f64>,
     pub momentum: crate::foundation::Vec3,
     pub angular_momentum: crate::foundation::Vec3,

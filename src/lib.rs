@@ -20,6 +20,7 @@
 pub mod foundation;
 pub mod materials;
 mod thermodynamics;
+pub use thermodynamics::PhaseResponse;
 pub mod rules;
 pub mod mpm;
 pub mod experiment;

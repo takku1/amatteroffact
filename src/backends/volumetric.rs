@@ -5,8 +5,8 @@ use super::Backend;
 use super::BackendKind;
 use crate::diagnostics::Ledger;
 use crate::foundation::{Aabb, Error, Handle, Result, Vec3};
-use crate::materials::{initial_fractions, reference_db, specific_heat};
-use crate::thermodynamics::ThermalLaw;
+use crate::materials::{initial_fractions, reference_db};
+use crate::thermodynamics::{PhaseResponse, ThermalLaw};
 use crate::world::{Capabilities, Edit, Event, Sample};
 use std::collections::HashMap;
 
@@ -44,6 +44,7 @@ pub struct VolumetricSparse {
     pending_heat: Vec<(Aabb, f64)>, // watts, applied W*dt at step
     pending_source: Vec<(Aabb, Handle, f64)>, // kg/s, applied rate*dt at step
     pending_sink: Vec<(Aabb, Handle, f64)>,
+    responses: std::collections::BTreeMap<u32, (PhaseResponse, f64)>,
     liquid_box: Option<Aabb>,
     projection_errors: (f64, f64),
     rigid_plane: Option<(Vec3, Vec3)>,
@@ -80,6 +81,7 @@ impl VolumetricSparse {
             pending_source: vec![],
             pending_sink: vec![],
             liquid_box: None,
+            responses: Default::default(),
             projection_errors: (0., 0.),
             rigid_plane: None,
             gravity: Vec3::new(0.0, 0.0, -B),
@@ -101,6 +103,28 @@ impl VolumetricSparse {
     pub fn body_rot(&self, h: Handle) -> Option<Vec3> {
         self.bodies.get(&h).map(|b| b.rot)
     }
+    /// Configure a fixed-pressure experiment. No conversion rate is inferred
+    /// from the reference state or the numerical step size.
+    pub fn set_phase_response(
+        &mut self,
+        material: Handle,
+        response: PhaseResponse,
+        pressure_pa: f64,
+    ) -> Result<()> {
+        if material.generation() != 1
+            || !ThermalLaw::for_index(material.index()).is_some_and(|l| l.latent > 0.)
+            || !(100000.0..=10_000_000.0).contains(&pressure_pa)
+            || matches!(response,PhaseResponse::Relaxation{seconds} if !seconds.is_finite() || seconds<=0.)
+        {
+            return Err(Error::Unsupported(
+                "missing fusion data or invalid pressure or relaxation time".into(),
+            ));
+        }
+        self.responses
+            .insert(material.index(), (response, pressure_pa));
+        Ok(())
+    }
+
     pub fn raw_inventory_kg(&self) -> f64 {
         self.particles.iter().map(|p| p.mass).sum()
     }
@@ -108,8 +132,12 @@ impl VolumetricSparse {
         let mut t = crate::diagnostics::MatterTotals {
             mass_kg: 0.0,
             material_kg: HashMap::new(),
+            element_kg: Default::default(),
+            unresolved_element_kg: 0.,
             constituent_kg: Default::default(),
             uncharacterized_kg: 0.,
+            missing_heat_capacity_kg: 0.,
+            unsupported_mechanics_kg: 0.,
             momentum: Vec3::ZERO,
             angular_momentum: Vec3::ZERO,
             kinetic_j: 0.0,
@@ -119,9 +147,10 @@ impl VolumetricSparse {
         };
         for p in &self.particles {
             t.mass_kg += p.mass;
-            for &(h, m) in &p.stock {
+            {
+                let (h, m) = p.inventory();
                 *t.material_kg.entry(h).or_default() += m;
-                if let Some(d) = reference_db().defs.get(h.index() as usize) {
+                if let Some(d) = reference_db().resolve(h.index()) {
                     for (name, fraction) in &d.composition.mass_frac {
                         *t.constituent_kg.entry(name.clone()).or_default() += m * fraction;
                     }
@@ -134,10 +163,27 @@ impl VolumetricSparse {
             t.angular_momentum = t.angular_momentum.add(p.pos.cross(mv));
             t.kinetic_j += 0.5 * mv.dot(p.vel);
             t.gravitational_j -= p.mass * self.gravity.dot(p.pos);
-            let (sensible, latent) = ThermalLaw::for_index(p.mat).energy(p);
+            if !p.uses_projection() && p.elastic_parameters().is_none() {
+                t.unsupported_mechanics_kg += p.mass;
+            }
+            let Some(law) = ThermalLaw::for_index(p.mat) else {
+                t.missing_heat_capacity_kg += p.mass;
+                continue;
+            };
+            let (sensible, latent) = law.energy(p);
             t.sensible_j += sensible;
             t.latent_j += latent;
         }
+        for (name, mass) in &t.constituent_kg {
+            let Some(formula) = reference_db().formulae.get(name) else {
+                t.unresolved_element_kg += mass;
+                continue;
+            };
+            for (element, fraction) in formula {
+                *t.element_kg.entry(element.clone()).or_default() += mass * fraction;
+            }
+        }
+        t.unresolved_element_kg += t.uncharacterized_kg;
         t
     }
     pub fn pending_counts(&self) -> (usize, usize, usize, usize) {
@@ -201,22 +247,19 @@ impl VolumetricSparse {
         let mut new_pbar = self.particles.iter().map(|p| p.pbar).collect::<Vec<_>>();
         for (i, (p, grad)) in self.particles.iter().zip(grads.iter()).enumerate() {
             let f_new = evolve_f(p.f, *grad, dt);
-            let fr = crate::materials::friction_for_index(db, p.mat);
-            if !stress || p.liq == 1.0 {
+            if !stress {
                 continue;
             }
-            let mu = (fr * 1e6).max(1e3);
-            let lam = mu * 0.5;
+            let Some((mu, lam, rho)) = p.elastic_parameters() else {
+                continue;
+            };
             let y = crate::materials::yield_for_index(db, p.mat).unwrap_or(0.0);
             let h = 0.0; // perfect plasticity until hardening is calibrated
             let (fp_new, _fe, sig, pbar_new) =
                 crate::constitutive::return_mapping_mult_h(f_new, p.fp, mu, lam, y, h, p.pbar);
             new_fp[i] = fp_new;
             new_pbar[i] = pbar_new;
-            // Current volume for Cauchy stress. Unregistered materials use initial cell volume.
-            let rho = db.defs.get(p.mat as usize).and_then(|d| d.value("density"));
-            let v_p =
-                rho.map_or(self.cell.powi(3), |r| p.mass / r) * crate::constitutive::det3(f_new);
+            let v_p = p.mass / rho * crate::constitutive::det3(f_new);
             for (node, _w, gw) in weights_and_grads(p.pos, self.cell) {
                 let mut imp = [0.0; 3];
                 for a in 0..3 {
@@ -238,14 +281,14 @@ impl VolumetricSparse {
             p.vel = p.vel.add(dv);
         }
         for (i, (p, grad)) in self.particles.iter_mut().zip(grads.iter()).enumerate() {
-            if p.liq == 1.0 {
+            if p.uses_projection() {
                 continue;
             }
             p.f = evolve_f(p.f, *grad, dt);
             p.fp = new_fp[i];
             p.pbar = new_pbar[i];
         }
-        if self.particles.iter().any(|p| p.liq == 1.0) {
+        if self.particles.iter().any(|p| p.uses_projection()) {
             self.solve_liquid(dt, 512, 1e-10);
         }
         for p in &mut self.particles {
@@ -261,7 +304,7 @@ impl VolumetricSparse {
         let ps = self
             .particles
             .iter()
-            .filter(|p| !liquid_only || p.liq == 1.0);
+            .filter(|p| !liquid_only || p.uses_projection());
         let cell_vol = self.cell.powi(3);
         let mut map: HashMap<VoxelCoord, Voxel> = HashMap::new();
         for p in ps {
@@ -279,24 +322,17 @@ impl VolumetricSparse {
             e.temp_c = (e.temp_c * m_old + p.temp_c * p.mass) / (m_old + p.mass);
             e.phase_liquid = (e.phase_liquid * m_old + p.liq * p.mass) / (m_old + p.mass);
             e.porosity = (e.porosity * m_old + p.porc * p.mass) / (m_old + p.mass);
-            e.velocity = e
-                .velocity
-                .scale(m_old)
-                .add(p.vel.scale(p.mass))
-                .scale(1.0 / (m_old + p.mass));
-            for (h, mk) in &p.stock {
-                match e.stock.iter().position(|(eh, _)| *eh == *h) {
-                    Some(i) => e.stock[i].1 += *mk,
-                    None => e.stock.push((*h, *mk)),
-                }
+            if m_old == 0.0 {
+                e.velocity = p.vel;
+            } else {
+                e.velocity = e
+                    .velocity
+                    .add(p.vel.sub(e.velocity).scale(p.mass / (m_old + p.mass)));
             }
-            // Particles without explicit stock carry mass as their material's species.
-            if p.stock.is_empty() {
-                let h = Handle::new(p.mat, 1);
-                match e.stock.iter().position(|(eh, _)| *eh == h) {
-                    Some(i) => e.stock[i].1 += p.mass,
-                    None => e.stock.push((h, p.mass)),
-                }
+            let (h, m) = p.inventory();
+            match e.stock.iter().position(|(eh, _)| *eh == h) {
+                Some(i) => e.stock[i].1 += m,
+                None => e.stock.push((h, m)),
             }
             e.density = e.stock.iter().map(|(_, m)| *m).sum::<f64>() / cell_vol;
             e.material = e.stock.iter().max_by(|a, b| a.1.total_cmp(&b.1)).unwrap().0;
@@ -308,7 +344,7 @@ impl VolumetricSparse {
         let mut kg = 0.0;
         self.particles.retain(|p| {
             if region.contains(p.pos) {
-                kg += p.stock.iter().map(|(_, m)| *m).sum::<f64>();
+                kg += p.mass;
                 false
             } else {
                 true
@@ -353,13 +389,6 @@ impl VolumetricSparse {
     pub fn ngf_coop_len(_d: f64, _a: f64, _t0: f64) -> f64 {
         f64::NAN
     } // unsupported until validated
-
-    /// Legacy single-material cell estimate. Use matter_totals for mixtures.
-    #[deprecated(note = "Use matter_totals for point-integrated thermal energy")]
-    pub fn enthalpy(&self, voxel: &Voxel, latent_j_kg: f64) -> f64 {
-        let cp = specific_heat(voxel.material.index());
-        voxel.temp_c * cp + voxel.phase_liquid * latent_j_kg
-    }
 }
 
 const B: f64 = 9.81;
@@ -384,17 +413,21 @@ impl Backend for VolumetricSparse {
                 temp_c,
                 phase,
             } => {
-                let (default_liquid, porosity) = initial_fractions(material.index());
-                let (temperature, liquid) = ThermalLaw::for_index(material.index()).initial(
-                    *temp_c,
-                    *phase,
-                    default_liquid,
-                );
-                if phase.is_some_and(|f| f != liquid) {
-                    return Err(Error::Invalid(region.min));
+                if material.generation() != 1 {
+                    return Err(Error::StaleHandle(*material));
                 }
+                let (default_liquid, porosity) = initial_fractions(material.index())?;
+                let def = reference_db()
+                    .resolve(material.index())
+                    .ok_or(Error::StaleHandle(*material))?;
+                let temperature = temp_c.unwrap_or(def.reference_c);
+                let liquid = phase.unwrap_or(default_liquid);
                 if let Some(b) = self.liquid_box {
-                    if liquid != 1.0 || !b.contains(region.min) || !b.contains(region.max) {
+                    if !def.incompressible_melt
+                        || liquid != 1.0
+                        || !b.contains(region.min)
+                        || !b.contains(region.max)
+                    {
                         return Err(Error::Unsupported(
                             "only contained liquid additions in a liquid box".into(),
                         ));
@@ -409,7 +442,8 @@ impl Backend for VolumetricSparse {
                     || hi.z <= lo.z
                     || !mass_kg.is_finite()
                     || *mass_kg <= 0.0
-                    || !temp_c.unwrap_or(20.0).is_finite()
+                    || !temperature.is_finite()
+                    || temperature <= -273.15
                     || !(0.0..=1.0).contains(&liquid)
                 {
                     return Err(Error::Invalid(lo));
@@ -457,10 +491,9 @@ impl Backend for VolumetricSparse {
                                 Vec3::new(cx, cy, cz),
                                 Vec3::ZERO,
                             )
-                            .with_mat(material.index())
+                            .with_mat(material.index())?
                             .with_liq(liquid);
                             p.porc = porosity;
-                            p.stock.push((*material, kg));
                             p.temp_c = temperature;
                             self.particles.push(p);
                         }
@@ -484,9 +517,14 @@ impl Backend for VolumetricSparse {
                 if !rate_kg_s.is_finite() || *rate_kg_s < 0.0 {
                     return Err(Error::NonFinite("rate".into()));
                 }
-                if self.liquid_box.is_some_and(|b| {
-                    !b.contains(region.center()) || initial_fractions(material.index()).0 != 1.0
-                }) {
+                if material.generation() != 1 {
+                    return Err(Error::StaleHandle(*material));
+                }
+                let (fraction, _) = initial_fractions(material.index())?;
+                if self
+                    .liquid_box
+                    .is_some_and(|b| !b.contains(region.center()) || fraction != 1.0)
+                {
                     return Err(Error::Unsupported(
                         "liquid box requires a liquid source inside the domain".into(),
                     ));
@@ -501,6 +539,10 @@ impl Backend for VolumetricSparse {
             } => {
                 if !rate_kg_s.is_finite() || *rate_kg_s < 0.0 {
                     return Err(Error::NonFinite("rate".into()));
+                }
+                if material.generation() != 1 || reference_db().resolve(material.index()).is_none()
+                {
+                    return Err(Error::StaleHandle(*material));
                 }
                 self.pending_sink.push((*region, *material, *rate_kg_s));
                 Ok(())
@@ -598,7 +640,7 @@ impl Backend for VolumetricSparse {
             if self
                 .particles
                 .iter()
-                .any(|p| p.liq != 1.0 || !b.contains(p.pos))
+                .any(|p| !p.uses_projection() || !b.contains(p.pos))
                 || self
                     .pending_source
                     .iter()
@@ -615,11 +657,8 @@ impl Backend for VolumetricSparse {
             if kg == 0.0 {
                 continue;
             }
-            let mut p = crate::particles::Particle::new(kg, region.center(), Vec3::ZERO)
-                .with_mat(mat.index());
-            (p.liq, p.porc) = initial_fractions(mat.index());
-            (p.temp_c, p.liq) = ThermalLaw::for_index(p.mat).initial(None, None, p.liq);
-            p.stock.push((mat, kg));
+            let p = crate::particles::Particle::new(kg, region.center(), Vec3::ZERO)
+                .with_mat(mat.index())?;
             self.particles.push(p);
             self.ledger.source_kg += kg;
         }
@@ -629,35 +668,44 @@ impl Backend for VolumetricSparse {
                 if remaining <= 0.0 {
                     break;
                 }
-                if let Some((_, m)) = p.stock.iter_mut().find(|(h, _)| *h == mat) {
-                    let kg = remaining.min(*m);
-                    *m -= kg;
+                if p.mat == mat.index() && mat.generation() == 1 {
+                    let kg = remaining.min(p.mass);
+                    p.mass -= kg;
                     remaining -= kg;
                     self.ledger.sink_kg += kg;
-                    p.stock.retain(|(_, m)| *m > 0.0);
-                    p.mass = p.stock.iter().map(|(_, m)| m).sum();
-                    if let Some((h, _)) = p.stock.first() {
-                        p.mat = h.index();
-                    }
                 }
             }
         }
         self.particles.retain(|p| p.mass > 0.0);
+        let mut heating = vec![0.; self.particles.len()];
         for (region, watts) in self.pending_heat.drain(..) {
-            let mass: f64 = self
-                .particles
-                .iter()
-                .filter(|p| region.contains(p.pos))
-                .map(|p| p.mass)
-                .sum();
-            if mass > 0.0 {
-                for p in self.particles.iter_mut().filter(|p| region.contains(p.pos)) {
-                    ThermalLaw::for_index(p.mat).deposit(p, watts * dt / mass);
+            let selected = self.particles.iter().filter(|p| region.contains(p.pos));
+            if selected
+                .clone()
+                .any(|p| ThermalLaw::for_index(p.mat).is_none())
+            {
+                self.queue.push(Event::Refused {
+                    reason: "heat capacity unavailable for selected matter".into(),
+                });
+                continue;
+            }
+            let mass: f64 = selected.map(|p| p.mass).sum();
+            if mass > 0. {
+                for (p, q) in self.particles.iter().zip(&mut heating) {
+                    if region.contains(p.pos) {
+                        *q += watts * dt / mass;
+                    }
                 }
                 self.ledger.heat_in_j += watts * dt;
             }
         }
-        for p in &mut self.particles {
+        for (p, q) in self.particles.iter_mut().zip(heating) {
+            let model = self.responses.get(&p.mat).copied();
+            if q != 0. || model.is_some() {
+                if let Some(law) = ThermalLaw::for_index(p.mat) {
+                    law.advance(p, q, dt, model);
+                }
+            }
             let mut a = self.gravity;
             for (r, f) in &self.pending_fields {
                 if r.contains(p.pos) {
@@ -750,7 +798,7 @@ impl Backend for VolumetricSparse {
         self.ledger.clone()
     }
     fn snapshot_blob(&self) -> Vec<u8> {
-        let mut out = b"MBP4".to_vec();
+        let mut out = b"MBP5".to_vec();
         out.extend_from_slice(&self.cell.to_le_bytes());
         out.extend_from_slice(&self.ledger.added_kg.to_le_bytes());
         out.extend_from_slice(&self.ledger.taken_kg.to_le_bytes());
@@ -787,7 +835,7 @@ impl Backend for VolumetricSparse {
             out.extend_from_slice(&b.vel_ang.y.to_le_bytes());
             out.extend_from_slice(&b.vel_ang.z.to_le_bytes());
         }
-        // Authoritative particle state: mass, position, velocity, F, Fp, pbar, material, phase, thermals, stocks.
+        // Authoritative particle state: mass, position, velocity, F, Fp, pbar, material, phase, thermals.
         out.extend_from_slice(&(self.particles.len() as u32).to_le_bytes());
         for p in &self.particles {
             out.extend_from_slice(&p.mass.to_le_bytes());
@@ -812,14 +860,6 @@ impl Backend for VolumetricSparse {
             out.extend_from_slice(&p.liq.to_le_bytes());
             out.extend_from_slice(&p.temp_c.to_le_bytes());
             out.extend_from_slice(&p.porc.to_le_bytes());
-            let mut st = p.stock.clone();
-            st.sort_by_key(|(h, _)| h.index());
-            out.extend_from_slice(&(st.len() as u32).to_le_bytes());
-            for (h, mk) in st {
-                out.extend_from_slice(&h.index().to_le_bytes());
-                out.extend_from_slice(&h.generation().to_le_bytes());
-                out.extend_from_slice(&mk.to_le_bytes());
-            }
         }
         fn vector(out: &mut Vec<u8>, v: Vec3) {
             for x in [v.x, v.y, v.z] {
@@ -837,6 +877,16 @@ impl Backend for VolumetricSparse {
                 out.extend_from_slice(&a.to_le_bytes());
             }
             out.extend_from_slice(&p.to_le_bytes());
+        }
+        out.extend_from_slice(&(self.responses.len() as u32).to_le_bytes());
+        for (id, (response, pressure)) in &self.responses {
+            out.extend_from_slice(&id.to_le_bytes());
+            let tau = match response {
+                PhaseResponse::Equilibrium => 0.,
+                PhaseResponse::Relaxation { seconds } => *seconds,
+            };
+            out.extend_from_slice(&tau.to_le_bytes());
+            out.extend_from_slice(&pressure.to_le_bytes());
         }
         vector(&mut out, self.gravity);
         out.push(self.liquid_box.is_some() as u8);
@@ -918,7 +968,7 @@ impl VolumetricSparse {
                     .ok_or_else(|| Error::Snapshot("truncated".into()))
             }
         }
-        if !blob.starts_with(b"MBP4") {
+        if !blob.starts_with(b"MBP5") {
             return Err(Error::Snapshot("backend version".into()));
         }
         let mut r = R { b: blob, off: 4 };
@@ -975,7 +1025,7 @@ impl VolumetricSparse {
         self.particles.clear();
         {
             let npp = r.u32()? as usize;
-            if npp > r.b.len().saturating_sub(r.off) / 240 {
+            if npp > r.b.len().saturating_sub(r.off) / 236 {
                 return Err(Error::Snapshot("particle count absurd".into()));
             }
             for _ in 0..npp {
@@ -999,20 +1049,12 @@ impl VolumetricSparse {
                 let liq = r.f()?;
                 let temp_c = r.f()?;
                 let porc = r.f()?;
-                let ns = r.u32()? as usize;
-                if ns > 64 {
-                    return Err(Error::Snapshot("p stock absurd".into()));
-                }
-                let mut stock = vec![];
-                for _ in 0..ns {
-                    stock.push((Handle::new(r.u32()?, r.u32()?), r.f()?));
-                }
-                let total: f64 = stock.iter().map(|(_, m)| m).sum();
-                if mass <= 0.0
+                if reference_db().resolve(mat).is_none()
+                    || mass <= 0.0
+                    || temp_c <= -273.15
                     || !(0.0..=1.0).contains(&liq)
-                    || stock.iter().any(|(_, m)| *m <= 0.0)
-                    || !total.is_finite()
-                    || (total - mass).abs() > 1e-12 * mass
+                    || !(0.0..=1.0).contains(&porc)
+                    || pbar < 0.0
                     || [pos.x, pos.y, pos.z]
                         .iter()
                         .any(|x| (x / self.cell).abs() > i32::MAX as f64 - 2.0)
@@ -1020,14 +1062,13 @@ impl VolumetricSparse {
                     return Err(Error::Snapshot("particle inventory or position".into()));
                 }
                 let mut p = crate::particles::Particle::new(mass, pos, vel)
-                    .with_mat(mat)
+                    .with_mat(mat)?
                     .with_liq(liq);
                 p.f = f;
                 p.fp = fp;
                 p.pbar = pbar;
                 p.temp_c = temp_c;
                 p.porc = porc;
-                p.stock = stock;
                 self.particles.push(p);
             }
         }
@@ -1045,6 +1086,20 @@ impl VolumetricSparse {
             if self.pressure.insert(k, r.f()?).is_some() {
                 return Err(Error::Snapshot("duplicate pressure".into()));
             }
+        }
+        for _ in 0..r.u32()? {
+            let id = r.u32()?;
+            let tau = r.f()?;
+            let response = if tau == 0. {
+                PhaseResponse::Equilibrium
+            } else {
+                PhaseResponse::Relaxation { seconds: tau }
+            };
+            if self.responses.contains_key(&id) {
+                return Err(Error::Snapshot("duplicate kinetics".into()));
+            }
+            self.set_phase_response(Handle::new(id, 1), response, r.f()?)
+                .map_err(|_| Error::Snapshot("invalid kinetics".into()))?;
         }
         self.gravity = r.vector()?;
         match blob.get(r.off) {
@@ -1083,7 +1138,8 @@ impl VolumetricSparse {
                 let region = r.region()?;
                 let h = Handle::new(r.u32()?, r.u32()?);
                 let rate = r.f()?;
-                if rate < 0.0 {
+                if rate < 0.0 || h.generation() != 1 || reference_db().resolve(h.index()).is_none()
+                {
                     return Err(Error::Snapshot("negative rate".into()));
                 }
                 list.push((region, h, rate));

@@ -138,7 +138,7 @@ impl VolumetricSparse {
             divergence = divergence.max(u.iter().sum::<f64>().abs() / h);
             solved.push(Vec3::new(u[1] - u[0], u[3] - u[2], u[5] - u[4]).scale(0.5));
         }
-        for p in self.particles.iter_mut().filter(|p| p.liq == 1.0) {
+        for p in self.particles.iter_mut().filter(|p| p.uses_projection()) {
             let k = VoxelCoord {
                 x: (p.pos.x / h).floor() as i32,
                 y: (p.pos.y / h).floor() as i32,

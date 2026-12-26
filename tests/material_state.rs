@@ -28,7 +28,7 @@ fn additions_and_sources_follow_material_records_including_unlayered_rock() {
     v.step(0.01).unwrap();
     assert_eq!(v.particle_count(), db.defs.len() * 2);
     for p in v.particles() {
-        let c = &db.defs[p.mat as usize].composition;
+        let c = &db.resolve(p.mat).unwrap().composition;
         assert_eq!(p.liq, c.phase.liquid);
         assert_eq!(p.porc, c.porosity.unwrap_or(0.));
     }
@@ -38,6 +38,13 @@ fn additions_and_sources_follow_material_records_including_unlayered_rock() {
     assert_eq!(totals.constituent_kg["SiO2"], 14.);
     assert_eq!(totals.constituent_kg["clay"], 2.);
     assert_eq!(totals.uncharacterized_kg, 0.);
+    assert_eq!(totals.unresolved_element_kg, 2.);
+    assert!((totals.element_kg["H"] - 4. * 2.016 / 18.015).abs() < 1e-12);
+    assert!((totals.element_kg["Si"] - 14. * 28.085 / 60.083).abs() < 1e-12);
+    assert!(
+        (totals.element_kg.values().sum::<f64>() + totals.unresolved_element_kg - 20.).abs()
+            < 1e-12
+    );
     assert_eq!(totals.material_kg.len(), 10);
 }
 #[test]
@@ -70,6 +77,12 @@ fn deform_melt_resume_and_refreeze_by_energy() {
     let mut v = VolumetricSparse::new(1.);
     v.set_gravity(Vec3::ZERO);
     let r = Aabb::new(Vec3::ZERO, Vec3::new(2., 1., 1.));
+    v.set_phase_response(
+        Handle::new(5, 1),
+        matterbaby::PhaseResponse::Equilibrium,
+        100000.,
+    )
+    .unwrap();
     let dt = 0.001;
     v.apply_edit(&Edit::AddMatter {
         region: r,

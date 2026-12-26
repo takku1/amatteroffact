@@ -36,7 +36,7 @@ fn overlap_and_last_sink() {
     assert!(v
         .particles()
         .iter()
-        .all(|p| p.mat == 3 && p.stock == vec![(Handle::new(3, 1), p.mass)]));
+        .all(|p| p.mat == 3 && p.inventory() == (Handle::new(3, 1), p.mass)));
     v.apply_edit(&Edit::Remove {
         region: region(-1., 1.),
     })
