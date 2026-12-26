@@ -33,19 +33,24 @@ fn additions_and_sources_follow_material_records_including_unlayered_rock() {
         assert_eq!(p.porc, c.porosity.unwrap_or(0.));
     }
     let totals = v.matter_totals();
-    assert_eq!(totals.mass_kg, 20.);
+    assert_eq!(totals.mass_kg, 22.);
     assert_eq!(totals.constituent_kg["H2O"], 4.);
     assert_eq!(totals.constituent_kg["SiO2"], 14.);
     assert_eq!(totals.constituent_kg["clay"], 2.);
+    // Dry air (wire 10, added in N5): 2 kg split by its
+    // recorded mass fractions.
+    assert!((totals.constituent_kg["N2"] - 2. * 0.7552).abs() < 1e-12);
+    assert!((totals.constituent_kg["O2"] - 2. * 0.2319).abs() < 1e-12);
+    assert!((totals.constituent_kg["Ar"] - 2. * 0.0129).abs() < 1e-12);
     assert_eq!(totals.uncharacterized_kg, 0.);
     assert_eq!(totals.unresolved_element_kg, 2.);
     assert!((totals.element_kg["H"] - 4. * 2.016 / 18.015).abs() < 1e-12);
     assert!((totals.element_kg["Si"] - 14. * 28.085 / 60.083).abs() < 1e-12);
     assert!(
-        (totals.element_kg.values().sum::<f64>() + totals.unresolved_element_kg - 20.).abs()
+        (totals.element_kg.values().sum::<f64>() + totals.unresolved_element_kg - 22.).abs()
             < 1e-12
     );
-    assert_eq!(totals.material_kg.len(), 10);
+    assert_eq!(totals.material_kg.len(), 11);
 }
 #[test]
 fn heat_applied_per_mass_uses_distinct_specific_heats() {

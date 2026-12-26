@@ -58,7 +58,7 @@ impl Capabilities {
             biot_darcy: Support::Unsupported,
             surface_tension: Support::Unsupported,
             fracture_phasefield: Support::Unsupported,
-            gas: Support::Unsupported,
+            gas: Support::Approximate, // N5: Tait-EOS pressure path for gas-fact materials; no dedicated gas solver
             gpu: Support::Unsupported, // CPU reference; GPU via Compute trait later
             cross_backend_restore: Support::Unsupported,
         }

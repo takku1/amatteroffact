@@ -443,6 +443,21 @@ pub fn dp_slope_for_index(db: &MaterialDb, index: u32) -> Option<f64> {
     Some(dp_slope_from_friction(fr))
 }
 
+/// Compressible-EOS parameters for a material, when it
+/// carries them: (reference density kg/m3, Tait B in Pa,
+/// Tait gamma). Materials with EOS facts and no elastic
+/// moduli take the compressible pressure path in the
+/// volumetric backend (sigma = -p I, p from eos_tait at the
+/// particle's current density rho0 / det(F)).
+pub fn eos_for_index(db: &MaterialDb, index: u32) -> Option<(f64, f64, f64)> {
+    let d = db.resolve(index)?;
+    Some((
+        d.value("density")?,
+        d.value("tait_b")?,
+        d.value("tait_gamma")?,
+    ))
+}
+
 /// mu(I) rheology parameters for a material, when it carries
 /// them: (mu_static, mu_dynamic, I0, grain_diameter_m). The
 /// production plasticity path evaluates mu(I) per particle from
@@ -587,16 +602,20 @@ pub fn earth_db() -> MaterialDb {
     }
     let mut db = MaterialDb::new("earth-reference-2");
     // CIAAW abridged atomic weights. Unspecified constituents remain unresolved.
-    for (formula, parts) in [
-        ("H2O", [("H", 2. * 1.0080), ("O", 15.999)]),
-        ("SiO2", [("Si", 28.085), ("O", 2. * 15.999)]),
-    ] {
+    let formulae_table: [(&str, &[(&str, f64)]); 5] = [
+        ("H2O", &[("H", 2. * 1.0080), ("O", 15.999)]),
+        ("SiO2", &[("Si", 28.085), ("O", 2. * 15.999)]),
+        ("N2", &[("N", 2. * 14.007)]),
+        ("O2", &[("O", 2. * 15.999)]),
+        ("Ar", &[("Ar", 39.948)]),
+    ];
+    for (formula, parts) in formulae_table {
         let molar_mass: f64 = parts.iter().map(|(_, mass)| mass).sum();
         db.formulae.insert(
             formula.into(),
             parts
-                .into_iter()
-                .map(|(e, m)| (e.into(), m / molar_mass))
+                .iter()
+                .map(|(e, m)| (e.to_string(), m / molar_mass))
                 .collect(),
         );
     }
@@ -992,6 +1011,40 @@ pub fn earth_db() -> MaterialDb {
         ],
     ))
     .expect("unique built-in material");
+    db.register(mk(
+        "air.dry",
+        10,
+        20.,
+        false,
+        "dry air",
+        "gas",
+        None,
+        comp(
+            &[("N2", 0.7552), ("O2", 0.2319), ("Ar", 0.0129)],
+            "gas",
+            "molecular",
+            "dry air mixture at standard conditions",
+            None,
+            PhaseFrac {
+                solid: 0.0,
+                liquid: 0.0,
+                gas: 1.0,
+            },
+        ),
+        vec![
+            sf("density", 1.225, "kg/m3", Basis::Derived,
+                "International Standard Atmosphere sea level, 15 degC",
+                "Dry air at 1 atm, 15 degC"),
+            sf("tait_b", 101325.0, "Pa", Basis::Derived,
+                "For an isentropic ideal gas p_abs = p0 (rho/rho0)^gamma, so the Tait form p = B ((rho/rho0)^gamma - 1) with B = p0 = 101325 Pa reproduces ideal-gas acoustics at the reference state; c0 = sqrt(gamma p0 / rho0) = 340 m/s",
+                "Dry air near 1 atm"),
+            sf("tait_gamma", 1.4, "1", Basis::Derived,
+                "Heat-capacity ratio of a diatomic ideal gas",
+                "Dry air, room temperature"),
+            f("heat_capacity", 1005.0, "J/(kg C)"),
+        ],
+    ))
+    .expect("unique built-in material");
     db
 }
 
@@ -1050,7 +1103,7 @@ impl MaterialDb {
             let chemistry=c.mass_frac.iter().collect::<BTreeMap<_,_>>();
             if d.id.is_empty() || !ids.insert(&d.id) || !wires.insert(d.wire_id) ||
                !d.reference_c.is_finite() || d.reference_c<= -273.15 ||
-               !normalized(&[p.solid,p.liquid,p.gas]) || p.gas!=0. ||
+               !normalized(&[p.solid,p.liquid,p.gas]) ||
                !normalized(&chemistry.values().map(|x|**x).collect::<Vec<_>>()) ||
                c.porosity.is_some_and(|p|!(0.0..=1.0).contains(&p)) { return Err(invalid()); }
             let mut props=BTreeMap::new();

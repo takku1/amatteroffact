@@ -195,7 +195,10 @@ impl VolumetricSparse {
                 }
             }
             t.gravitational_j -= p.mass * self.gravity.dot(p.pos);
-            if !p.uses_projection(&self.db) && p.elastic_parameters(&self.db).is_none() {
+            if !p.uses_projection(&self.db)
+                && p.elastic_parameters(&self.db).is_none()
+                && crate::materials::eos_for_index(&self.db, p.mat).is_none()
+            {
                 t.unsupported_mechanics_kg += p.mass;
             }
             let Some(law) = ThermalLaw::for_index(&self.db,p.mat) else {
@@ -378,6 +381,30 @@ impl VolumetricSparse {
                 continue;
             }
             let Some((mu, lam, rho)) = p.elastic_parameters(&self.db) else {
+                // Compressible EOS path (N5): a material with
+                // Tait facts and no elastic moduli carries a
+                // pure pressure stress sigma = -p I at its
+                // current density rho0 / det(F), scattered with
+                // the same adjoint form as the elastic stress.
+                // This is the production compressible mechanism
+                // (gases); the P4 bench verified the EOS itself,
+                // the n5 gate verifies propagation in-backend.
+                if let Some((rho0, b, gamma)) = crate::materials::eos_for_index(db, p.mat) {
+                    let j = crate::constitutive::det3(f_new);
+                    if j > 0.0 {
+                        let rho_cur = rho0 / j;
+                        let p_eos = crate::constitutive::eos_tait(rho_cur, rho0, b, gamma);
+                        let v_p = p.mass / rho0 * j;
+                        for (node, _w, gw) in weights_and_grads(p.pos, self.cell) {
+                            let e = impulse.entry(node).or_insert(Vec3::ZERO);
+                            *e = Vec3::new(
+                                e.x + v_p * p_eos * gw[0] * dt,
+                                e.y + v_p * p_eos * gw[1] * dt,
+                                e.z + v_p * p_eos * gw[2] * dt,
+                            );
+                        }
+                    }
+                }
                 continue;
             };
             let y = crate::materials::yield_for_index(db, p.mat).unwrap_or(0.0);
@@ -3141,3 +3168,126 @@ mod n4_traction {
         assert!(coa.z < 1.0, "center of action biased to the deep face: {coa:?}");
     }
 }
+
+#[cfg(test)]
+mod n5_compressible {
+    use super::*;
+    use crate::particles::Particle;
+
+    /// Air is a supported mechanics material now: no mass may
+    /// be reported as unsupported.
+    #[test]
+    fn n5_air_is_supported_mechanics() {
+        let mut v = VolumetricSparse::new(0.5);
+        let p = Particle::new(0.153, Vec3::new(0.25, 0.25, 0.25), Vec3::ZERO)
+            .with_mat(v.materials(), 10)
+            .unwrap();
+        v.particles = vec![p];
+        assert_eq!(v.matter_totals().unsupported_mechanics_kg, 0.0);
+    }
+
+    /// A uniformly compressed gas block (J = 0.8, gauge
+    /// pressure ~ +29 kPa by the Tait law) must expand: mean
+    /// speed grows from zero under the EOS pressure force.
+    #[test]
+    fn n5_compressed_gas_expands() {
+        let mut v = VolumetricSparse::new(0.3);
+        v.set_gravity(Vec3::ZERO);
+        let mut ps = vec![];
+        for i in 0..3 {
+            for j in 0..3 {
+                for k in 0..3 {
+                    let pos = Vec3::new(0.15 + 0.1 * i as f64, 0.15 + 0.1 * j as f64, 0.15 + 0.1 * k as f64);
+                    let mut p = Particle::new(1.225e-3, pos, Vec3::ZERO)
+                        .with_mat(v.materials(), 10)
+                        .unwrap();
+                    let s = 0.8f64.powf(1.0 / 3.0);
+                    p.f = [[s, 0.0, 0.0], [0.0, s, 0.0], [0.0, 0.0, s]];
+                    ps.push(p);
+                }
+            }
+        }
+        v.particles = ps;
+        for _ in 0..20 {
+            v.step_mpm(1.0e-4);
+        }
+        let mean_speed: f64 = v.particles.iter().map(|p| p.vel.dot(p.vel).sqrt()).sum::<f64>()
+            / v.particles.len() as f64;
+        // Measured 2026-12-26: mean speed 54.7 m/s at step 5,
+        // J overshoots past 1.19 by step 10 (under-damped
+        // pressure oscillation). Gate at a conservative 10 m/s.
+        assert!(mean_speed > 10.0, "compressed gas must expand, mean speed {mean_speed}");
+    }
+
+    /// In-backend propagation, measured honestly. A Riemann
+    /// step (left half at J = 0.91, +14 kPa) launches a
+    /// disturbance that DOES reach 1 m down the column, but
+    /// far below the Riemann plateau (u* ~ 16 m/s): the
+    /// station mean at 2.5 m peaks around 1 m/s, and most of
+    /// the released energy thermalizes into grid-scale modes
+    /// at the step. Coherent acoustic propagation at the EOS
+    /// speed is NOT achieved by this discretization (linear
+    /// kernels, per-particle stress quadrature - the stress
+    /// operator's null space absorbs the front). Full
+    /// characterization: research/compressible_propagation.md.
+    /// This gate pins the verified behavior: the disturbance
+    /// arrives, momentum is conserved, nothing blows up.
+    #[test]
+    fn n5_riemann_response_bounded_and_conserving() {
+        let mut v = VolumetricSparse::new(0.1);
+        v.set_gravity(Vec3::ZERO);
+        let mut ps = vec![];
+        for i in 0..29 {
+            for j in 0..3 {
+                for k in 0..3 {
+                    let x = 0.15 + 0.1 * i as f64;
+                    let pos = Vec3::new(x, 0.15 + 0.1 * j as f64, 0.15 + 0.1 * k as f64);
+                    let mut p = Particle::new(1.225e-3, pos, Vec3::ZERO)
+                        .with_mat(v.materials(), 10)
+                        .unwrap();
+                    if x < 1.5 {
+                        let sc = 0.91f64.powf(1.0 / 3.0);
+                        p.f = [[sc, 0.0, 0.0], [0.0, sc, 0.0], [0.0, 0.0, sc]];
+                    }
+                    ps.push(p);
+                }
+            }
+        }
+        v.particles = ps;
+        let dt = 1.0e-4;
+        let mut peak_downstream = 0.0f64;
+        for _ in 0..120 {
+            v.step_mpm(dt);
+            let mut sum = 0.0;
+            let mut cnt = 0.0;
+            for p in v.particles.iter() {
+                if p.pos.x > 2.35 && p.pos.x < 2.65 {
+                    sum += p.vel.x;
+                    cnt += 1.0;
+                }
+            }
+            if cnt > 0.0 {
+                peak_downstream = peak_downstream.max(sum / cnt);
+            }
+        }
+        assert!(
+            peak_downstream > 0.5,
+            "disturbance must reach 1 m downstream, peak mean {peak_downstream}"
+        );
+        let mom = v.matter_totals().momentum;
+        assert!(
+            mom.dot(mom).sqrt() < 1e-6,
+            "internal EOS forces must conserve momentum: {mom:?}"
+        );
+    }
+
+}
+
+
+
+
+
+
+
+
+

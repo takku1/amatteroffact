@@ -21,7 +21,9 @@ fn watch3d_gate_fails_closed() {
     // Unsupported capabilities report Unsupported, never fake-green.
     let w2 = w();
     let caps = w2.backend().capabilities();
-    assert_eq!(caps.gas, matterbaby::world::Support::Unsupported);
+    // Gas became Approximate in N5 (Tait-EOS pressure path);
+    // the fail-closed point stands for the rest.
+    assert_eq!(caps.gas, matterbaby::world::Support::Approximate);
     assert_eq!(caps.granular_ngf, matterbaby::world::Support::Unsupported);
     assert_eq!(caps.biot_darcy, matterbaby::world::Support::Unsupported);
 }
