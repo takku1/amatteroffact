@@ -1,0 +1,155 @@
+- Waterfall
+- Iceberg calving
+- Glacial crevasse formation
+- Snow avalanche
+- Rock avalanche
+- Mudslide
+- Landslide
+- Debris flow
+- Lahar
+- Rockfall
+- Sinkhole collapse
+- Cave ceiling collapse
+- Natural rock arch collapse
+- Cliff erosion
+- Riverbank collapse
+- River meandering
+- River delta formation
+- Flash flood
+- Dam breach
+- Glacial lake outburst flood
+- Tsunami
+- Rogue wave
+- Tidal bore
+- Whirlpool
+- Ocean undertow
+- Breaking wave
+- Coastal erosion
+- Beach sediment transport
+- Sandbar formation
+- Sand dune migration
+- Dust storm
+- Sandstorm
+- Quicksand
+- Soil liquefaction
+- Frost heave
+- Permafrost thaw
+- Thermal rock fracturing
+- Freeze-thaw weathering
+- Salt crystallization weathering
+- Desiccation cracking
+- Columnar basalt formation
+- Lava flow
+- Lava tube formation
+- Lava dome collapse
+- Lava lake overturn
+- Lava entering seawater
+- Volcanic eruption
+- Pyroclastic flow
+- Volcanic ash settling
+- Magma intrusion
+- Geyser eruption
+- Hydrothermal vent
+- Mud volcano
+- Steam explosion
+- Boiling mud pool
+- Earthquake
+- Fault rupture
+- Seismic wave propagation
+- Tectonic uplift
+- Crustal subsidence
+- Salt diapir formation
+- Sediment compaction
+- Sediment stratification
+- Turbidity current
+- Submarine landslide
+- Underwater sediment plume
+- Deep-sea brine pool
+- Oceanic convection
+- Thermal plume
+- Density-driven fluid circulation
+- Saltwater intrusion
+- Groundwater seepage
+- Artesian spring
+- Karst dissolution
+- Stalactite formation
+- Stalagmite formation
+- Travertine terrace formation
+- Mineral precipitation
+- Crystal growth
+- Geode formation
+- Ice dam formation
+- River ice breakup
+- Sea ice rafting
+- Ice pressure ridge formation
+- Glacial flow
+- Glacial erosion
+- Moraine formation
+- Snow cornice collapse
+- Ice shelf collapse
+- Frazil ice formation
+- Anchor ice formation
+- Ice lens formation
+- Hailstone formation
+- Freezing rain
+- Icicle formation
+- Snowdrift formation
+- Tornado
+- Waterspout
+- Dust devil
+- Hurricane
+- Microburst
+- Atmospheric convection
+- Kelvin–Helmholtz instability
+- Rayleigh–Taylor instability
+- Richtmyer–Meshkov instability
+- Vortex shedding
+- Cavitation
+- Hydraulic jump
+- Water hammer
+- Capillary rise
+- Droplet coalescence
+- Droplet fragmentation
+- Bubble collapse
+- Foam formation
+- Raindrop splash erosion
+- Meteorite impact
+- Impact crater formation
+- Impact ejecta deposition
+- Impact-induced melting
+- Floating pumice raft
+- Natural logjam formation
+- Floating debris accumulation
+- Peat bog collapse
+- Spontaneous coal seam combustion
+- Underground peat fire
+- Wildfire-driven convection
+- Fire whirl
+- Cryoconite hole formation
+- Methane hydrate dissociation
+- Limnic eruption
+- Asphalt seepage
+- Natural oil seep
+- Submarine gas eruption
+- Pingo formation
+- Pingo collapse
+- Patterned ground formation
+- Solifluction
+- Talus slope formation
+- Scree accumulation
+- Boulder field formation
+- Natural levee formation
+- Oxbow lake formation
+- Alluvial fan formation
+- River channel avulsion
+- Sediment sorting
+- Granular segregation
+- Granular jamming
+- Granular creep
+- Rock exfoliation
+- Pressure solution
+- Metamorphic folding
+- Boudinage
+- Hydraulic fracturing
+- Mantle convection
+- Isostatic rebound
