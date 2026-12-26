@@ -180,11 +180,31 @@ pub struct MaterialDb {
 /// Earth-specific; any world may opt to load it or define its own
 /// elemental inventory from scratch. No material records (water, rock,
 /// snow) are pre-supposed; only pure element identities and masses.
+/// Elements with no CIAAW standard atomic weight (no terrestrial
+/// isotopic composition): Tc, Pm, and Z = 84..=118 except Th, Pa, U,
+/// which do have standard weights. Their records in science_elements
+/// carry isotope mass numbers instead.
+fn is_mass_number(symbol: &str) -> bool {
+    matches!(
+        symbol,
+        "Tc" | "Pm" | "Po" | "At" | "Rn" | "Fr" | "Ra" | "Ac" | "Np" | "Pu"
+            | "Am" | "Cm" | "Bk" | "Cf" | "Es" | "Fm" | "Md" | "No" | "Lr"
+            | "Rf" | "Db" | "Sg" | "Bh" | "Hs" | "Mt" | "Ds" | "Rg" | "Cn"
+            | "Nh" | "Fl" | "Mc" | "Lv" | "Ts" | "Og"
+    )
+}
+
 pub fn science_elements() -> MaterialDb {
     use crate::materials::Basis;
     let mut db = MaterialDb::new("science-elements");
-    // CIAAW abridged atomic weights (2021 recommendation), referenced to
-    // 12C = 12.0 exactly. Unspecified constituents remain unresolved.
+    // Atomic masses, referenced to 12C = 12.0 exactly. Two kinds of
+    // record, labeled per element in its fact source (F8, 2026-12-26):
+    // elements with a terrestrial isotopic composition carry CIAAW
+    // 2021 abridged standard atomic weights; elements without one
+    // (Tc, Pm, and Po..Og except Th, Pa, U) carry the mass number of
+    // their most abundant/longest-lived isotope — a bracketed
+    // convention, NOT a CIAAW weight. Unspecified constituents
+    // remain unresolved.
     for (symbol, mass) in [
         ("H", 1.0080),
         ("He", 4.0026),
@@ -268,16 +288,16 @@ pub fn science_elements() -> MaterialDb {
         ("Hg", 200.59),
         ("Tl", 204.38),
         ("Pb", 207.2),
-        ("Bi", 209.00),
+        ("Bi", 208.98),
         ("Po", (209.0)),
         ("At", (210.0)),
         ("Rn", (222.0)),
         ("Fr", (223.0)),
         ("Ra", (226.0)),
         ("Ac", (227.0)),
-        ("Th", (232.0)),
-        ("Pa", (231.0)),
-        ("U", (238.0)),
+        ("Th", 232.04),
+        ("Pa", 231.04),
+        ("U", 238.03),
         ("Np", (237.0)),
         ("Pu", (244.0)),
         ("Am", (243.0)),
@@ -319,8 +339,16 @@ pub fn science_elements() -> MaterialDb {
                 name: "atomic_mass".into(),
                 value: mass,
                 unit: "u".into(),
-                basis: Basis::Measured,
-                source: Some("CIAAW 2021 abridged values".into()),
+                basis: if is_mass_number(symbol) {
+                    Basis::Derived
+                } else {
+                    Basis::Measured
+                },
+                source: Some(if is_mass_number(symbol) {
+                    "Isotope mass number (bracketed convention); no CIAAW standard atomic weight exists for this element".into()
+                } else {
+                    "CIAAW 2021 abridged values".into()
+                }),
                 valid: None,
                 uncertainty: None,
             }],
