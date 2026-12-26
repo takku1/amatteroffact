@@ -61,5 +61,38 @@ Detecting completion does not establish that the reset is physically correct or 
 `solve_liquid` assigns every projection particle in a cell the cell's single solved velocity. Within-cell velocity structure is destroyed each step; the method is stable and honestly bounded (STATUS.md admits the dissipation), but "full MPM cycle" language in the promotion documents oversells the liquid branch. It is a finite-volume projection with particle markers — a legitimate method, correctly chosen for stability, mislabeled in the summaries.
 
 ### F8 — MODERATE: blanket CIAAW provenance over 118 element records
-`scie
-...[truncated]
+`science_elements()` stamps every record's atomic-mass Fact with source "CIAAW 2021 abridged values." The values for common elements check out (H 1.008, Fe 55.845, Si 28.085), but the synthetic-element entries (Tc, Pm, Po–Og) carry bracketed isotope mass numbers, which are not CIAAW abridged atomic weights. The blanket attribution is incorrect; per-record provenance is required (Dillon's item 4, confirmed).
+
+### F9 — MINOR: snapshot byte-equality across resolutions is narrower than it looks
+The material_state test asserts byte-identical snapshots between the original backend (cell 1.0) and a restored copy at cell 2.0. It holds in that instance because the state was uniform; snapshots encode cell size and pressure state, so byte-equality is not a general cross-resolution determinism guarantee and shouldn't be read as one.
+
+### F10 — MINOR: assorted
+- A Source edit spawns exactly one particle at the region center per step regardless of region size or rate — mass-correct, spatially crude.
+- `World::advance` sets `budget_over` when substeps are exhausted, conflating the substep cap with the wall-clock budget.
+- `constitutive.rs`'s header ("math, not yet a solver") is stale: `return_mapping_mult_h` is the production stress path.
+- `VolumetricSparse::new()` hardcodes the Earth preset and g = 9.81; the clean host path is `with_materials`. The test suite is Earth-preset-coupled throughout (positional handles: 4 = water, 5 = ice) even though the core is not.
+
+## Corrigendum — 2026-12-26 00:25 ET (read this before F1/F2)
+
+The F1/F2 findings quote PROMOTION.md and VERIFICATION.md as read earlier in the evening (~21:00, device file reads). Those documents were **rewritten before the 00:02 tree snapshot** the rest of this review covers. As committed at `14cae83`: PROMOTION.md "Supersedes the F1 through F5 promotions at 9d4b384" and records Buoyancy **UNSUPPORTED**, Granular **UNSUPPORTED**, Solid mechanics **INCONCLUSIVE**; VERIFICATION.md is a hydro-equilibrium checkpoint at `622eb45` (128 checks) with explicitly bounded claims; STATUS.md agrees with both. **The review's statements that PROMOTION.md/VERIFICATION.md currently assert traction or hardening promotions are withdrawn.**
+
+What stands, unchanged: the **code** findings — no body–fluid traction exists; the f2 gates are vacuous and the f4 gate misattributed *as tests*; μ(I) has no production caller; hardening is H = 0. Current PROMOTION.md/STATUS.md are consistent with those findings. One false traction claim survived in `ledger/implementation.md` ("P0 coupling: traction exchange with equal/opposite fluid reaction ✓"); corrected in the same commit as this corrigendum. VERIFICATION.md's hydro result is honestly scoped, but a zero-initial-velocity sealed box is a weak discriminator — it certifies the projection's null space, not dynamic correctness, which its own caveats concede.
+
+Lesson recorded: document claims must be read from the same tree snapshot as the code — never from an earlier read of a file another agent is actively rewriting.
+
+## Recommendations (in Dillon's priority order)
+
+1. **Commit the working tree** — done at checkpoint `14cae83` + `7c3757e` (2026-12-26). Every future claim pins (commit, command, target set).
+2. **Replace the vacuous f2 gates with gates that fail on today's code** (a body released in a pool must reach an equilibrium draft band *without* the clamp doing the work; delete-the-water must change the result). Red first, recorded — then implement conservative traction (STATUS.md already names this the next priority).
+3. **Steady-shear discriminating experiment for F3** (F-gradient), across two resolutions and two timesteps.
+4. **Decide hardening**: wire a calibrated H from material data, or remove the claim surface (pbar already tracked; the law is one parameter away).
+5. **Energy-book the phase reset (F6)** or record the justification; add an elastic-energy term to `matter_totals()`.
+6. **Delete or quarantine the dead constitutive helpers (F5)**; correct the strain arithmetic if any are retained, labeled small-strain-only; one Tait EOS, γ from material data or not at all.
+7. **Per-record elemental provenance (F8).**
+8. Then: compressible EOS verification and traction/contact certification per the existing priority list; GPU only after a verified checkpoint.
+
+## Not yet inspected (explicitly out of scope for this pass)
+
+- `src/storage.rs`, `src/diagnostics.rs`, `src/foundation.rs`, `src/rules.rs`, `src/experiment.rs`, `src/runs.rs`, `src/backends/legacy.rs` internals (snapshot *format* was reviewed at the backend layer only).
+- The historical trees: `Z:\brandnewworld` structure and `Z:\gamematerialtest` test/atlas assertions (Dillon §4) — scheduled next; nothing in this review assumes their correctness.
+- The prior agents' `review/` and `examples/phenomena/` documents beyond the spots cited — treated as claims throughout.
