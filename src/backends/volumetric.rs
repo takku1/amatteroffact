@@ -233,6 +233,11 @@ impl VolumetricSparse {
         let mom0 = p2g(&self.particles, self.cell);
         let masses = grid_mass(&self.particles, self.cell);
         let db = &self.db;
+        // F-gradient: although each node term subtracts p.vel, the
+        // kernel gradients sum to zero over the complete stencil, so
+        // this is the FULL grid gradient of the pre-force P2G field —
+        // not a FLIP-increment gradient. Verified by the f3 gate
+        // below (steady shear reproduces analytic F to <1%).
         let grads: Vec<[[f64; 3]; 3]> = self
             .particles
             .iter()
@@ -1374,4 +1379,75 @@ fn stress_ablation_changes_relative_motion() {
     let disabled = run(false);
     println!("relative velocity {loaded} vs {disabled}");
     assert!(loaded < disabled - 1e-8);
+}
+
+#[cfg(test)]
+mod f3_shear_gate {
+    use super::*;
+    use crate::particles::Particle;
+
+    /// Steady-shear gate for the F gradient (review finding F3,
+    /// RESOLVED BY MEASUREMENT 2026-12-26): a 13^3 ice lattice with
+    /// imposed v_x = 0.5 * (z - z_c) must accumulate
+    /// F[0][2] = 0.5 * t. The gradient in integrate_points subtracts
+    /// p.vel node-wise, which LOOKS like a FLIP-increment gradient;
+    /// because the kernel gradients sum to zero over the complete
+    /// stencil, it is exactly the full grid gradient. Measured:
+    /// 0.004199 vs analytic 0.004167 after 1 step, 0.050387 vs
+    /// 0.05 after 12 steps (<1% high).
+    ///
+    /// Apparatus requirements, also measured: the cloud must extend
+    /// >= 1 cell beyond the sampled particle's support in every
+    /// direction. An unpadded 9^3 cloud reads 86% of the analytic
+    /// gradient and a 3^3 cloud 34% — one-sided P2G coverage near a
+    /// free surface biases nodal velocities, a real resolution
+    /// limitation of the linear kernel, distinct from the F3 claim.
+    /// Particles at exact node coordinates lose the zero-weight half
+    /// of their stencil (measure-zero; AddMatter spawns at cell
+    /// centers, which are safe).
+    fn shear_block() -> VolumetricSparse {
+        let mut v = VolumetricSparse::new(1.0);
+        v.set_gravity(Vec3::ZERO);
+        let mut ps = vec![];
+        for i in 0..13 {
+            for j in 0..13 {
+                for k in 0..13 {
+                    let pos = Vec3::new(
+                        0.83 + 0.3 * i as f64,
+                        0.83 + 0.3 * j as f64,
+                        0.83 + 0.3 * k as f64,
+                    );
+                    let p = Particle::new(25.0, pos, Vec3::new(0.5 * (pos.z - 2.63), 0.0, 0.0))
+                        .with_mat(v.materials(), 5)
+                        .unwrap();
+                    ps.push(p);
+                }
+            }
+        }
+        v.particles = ps;
+        v
+    }
+
+    #[test]
+    fn f3_f_evolves_with_full_velocity_gradient() {
+        let dt = 1.0 / 120.0;
+        let center = 6 * 169 + 6 * 13 + 6;
+        let mut v = shear_block();
+        v.step_mpm(dt);
+        let f1 = v.particles[center].f[0][2];
+        assert!(
+            (f1 - 0.5 * dt).abs() < 0.05 * 0.5 * dt,
+            "1-step shear: F[0][2] {f1:.6} vs analytic {:.6}",
+            0.5 * dt
+        );
+        let mut v = shear_block();
+        for _ in 0..12 {
+            v.step_mpm(dt);
+        }
+        let f12 = v.particles[center].f[0][2];
+        assert!(
+            (f12 - 0.05).abs() < 0.05 * 0.05,
+            "12-step shear: F[0][2] {f12:.6} vs analytic 0.05"
+        );
+    }
 }

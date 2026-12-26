@@ -96,3 +96,31 @@ Lesson recorded: document claims must be read from the same tree snapshot as the
 - `src/storage.rs`, `src/diagnostics.rs`, `src/foundation.rs`, `src/rules.rs`, `src/experiment.rs`, `src/runs.rs`, `src/backends/legacy.rs` internals (snapshot *format* was reviewed at the backend layer only).
 - The historical trees: `Z:\brandnewworld` structure and `Z:\gamematerialtest` test/atlas assertions (Dillon §4) — scheduled next; nothing in this review assumes their correctness.
 - The prior agents' `review/` and `examples/phenomena/` documents beyond the spots cited — treated as claims throughout.
+
+---
+
+## Corrigendum 2 (2026-12-26, later): F3 withdrawn as stated
+
+The F3 finding claimed `integrate_points` evolves F with the FLIP
+increment gradient ∇(v_grid − v_particle), under-integrating
+deformation in steady shear. A discriminating experiment (steady
+shear, imposed v_x = 0.5·(z − z_c) on an ice lattice, gate:
+`f3_shear_gate` in volumetric.rs) refutes this: the kernel
+gradients sum to zero over the complete stencil, so the p.vel
+subtraction is an exact no-op and the code uses the full grid
+gradient. Measured F[0][2]: 0.004199 vs analytic 0.004167 (1 step),
+0.050387 vs 0.05 (12 steps) — within 1%.
+
+What the experiment DID establish, recorded in the gate's comments:
+(a) gradient fidelity depends on symmetric particle coverage —
+an unpadded 9³ cloud reads 86% of the analytic gradient and a 3³
+cloud 34%, because one-sided P2G coverage near a free surface
+biases nodal velocities (a real, resolution-dependent limitation
+of the linear kernel); (b) a particle at exact node coordinates
+loses the zero-weight half of its stencil (measure-zero;
+AddMatter's cell-center spawns are safe); (c) F evolves with the
+PRE-force P2G velocity field — an ordering choice that lags the
+stress response by one force evaluation, noted, not changed.
+
+The review's F3 severity (MAJOR, production defect) is withdrawn.
+The remaining items above are limitations, not the claimed bug.
