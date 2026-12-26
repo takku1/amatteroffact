@@ -79,8 +79,8 @@ impl ThermalLaw {
         if model.is_none() && q_j_kg == 0. {
             return;
         }
-        let old = p.liq;
-        let h = self.cp(old) * (p.temp_c - self.reference) + self.latent * old + q_j_kg;
+        let old_liq = p.liq;
+        let h = self.cp(old_liq) * (p.temp_c - self.reference) + self.latent * old_liq + q_j_kg;
         if let Some((response, pressure_pa)) = model {
             // Linearized coexistence curve for an externally prescribed
             // absolute reservoir pressure. Dynamic gauge pressure is separate.
@@ -97,12 +97,19 @@ impl ThermalLaw {
             p.liq = match response {
                 PhaseResponse::Equilibrium => target,
                 PhaseResponse::Relaxation { seconds } => {
-                    old + (target - old) * (-(-dt / seconds).exp_m1())
+                    old_liq + (target - old_liq) * (-(-dt / seconds).exp_m1())
                 }
             };
         }
         p.temp_c = self.reference + (h - self.latent * p.liq) / self.cp(p.liq);
-        if old < 1. && p.liq == 1. {
+        // Reset constitutive state only when phase transition completes:
+        // full solid→liquid (liq crosses from <1 to >=1) or full liquid→solid
+        // (liq crosses from >0 to <=0). Partial melt retains solid skeleton
+        // history; the mechanism is unsupported for gradual transitions and the
+        // deformation history is preserved.
+        let full_solid_to_liquid = old_liq < 1.0 && p.liq >= 1.0;
+        let full_liquid_to_solid = old_liq > 0.0 && p.liq <= 0.0;
+        if full_solid_to_liquid || full_liquid_to_solid {
             let identity = [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]];
             p.f = identity;
             p.fp = identity;

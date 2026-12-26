@@ -1,1 +1,9 @@
 /target
+
+# Lab run media (regenerable renders/artifacts) - added 2026-12-26 checkpoint
+runs/**/*.png
+runs/**/*.npz
+runs/**/*.mp4
+runs/**/*.jpg
+runs/**/*.bin
+runs/**/*.db
