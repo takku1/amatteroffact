@@ -75,6 +75,7 @@ impl ThermalLaw {
         q_j_kg: f64,
         dt: f64,
         model: Option<(PhaseResponse, f64)>,
+        elastic: Option<(f64, f64, f64)>,
     ) {
         if model.is_none() && q_j_kg == 0. {
             return;
@@ -110,6 +111,23 @@ impl ThermalLaw {
         let full_solid_to_liquid = old_liq < 1.0 && p.liq >= 1.0;
         let full_liquid_to_solid = old_liq > 0.0 && p.liq <= 0.0;
         if full_solid_to_liquid || full_liquid_to_solid {
+            // Stored elastic energy is not deleted with the
+            // deformation history: at a completed transition it
+            // thermalizes into sensible heat, so the energy totals
+            // (elastic_j -> sensible_j) close. The new phase starts
+            // stress-free; the plastic history (Fp, pbar) is erased
+            // as a modeling choice — a newly formed phase carries no
+            // inherited plastic strain — and that choice is recorded
+            // here rather than hidden.
+            if let Some((mu, lam, rho)) = elastic {
+                if let Some(fe) = crate::constitutive::elastic_part(p.f, p.fp) {
+                    let psi = crate::constitutive::elastic_energy_density(fe, mu, lam);
+                    if psi > 0. {
+                        let e_j_kg = psi / rho;
+                        p.temp_c += e_j_kg / self.cp(p.liq);
+                    }
+                }
+            }
             let identity = [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]];
             p.f = identity;
             p.fp = identity;

@@ -234,6 +234,29 @@ pub fn return_mapping_mult_h(f: [[f64; 3]; 3], fp: [[f64; 3]; 3], mu: f64, lam: 
 
 #[inline] fn e_new_gauss(k: usize, e: [f64; 3]) -> f64 { e[k].exp() }
 
+/// Elastic strain-energy density (per unit REFERENCE volume) of the
+/// same compressible neo-Hookean model whose stress return_mapping
+/// uses: Psi = (mu/2)(tr(Fe Fe^T) - 3) - mu ln J + (lam/2)(ln J)^2,
+/// J = det(Fe). Zero at Fe = I. Used for energy accounting
+/// (MatterTotals::elastic_j) and for thermalizing stored elastic
+/// energy at completed phase transitions.
+pub fn elastic_energy_density(fe: [[f64; 3]; 3], mu: f64, lam: f64) -> f64 {
+    let j = det3(fe).max(1e-12);
+    let mut tr = 0.0;
+    for i in 0..3 {
+        for k in 0..3 {
+            tr += fe[i][k] * fe[i][k];
+        }
+    }
+    let ln_j = j.ln();
+    (mu / 2.0) * (tr - 3.0) - mu * ln_j + (lam / 2.0) * ln_j * ln_j
+}
+
+/// Elastic part of the deformation, Fe = F Fp^-1; None if Fp is singular.
+pub fn elastic_part(f: [[f64; 3]; 3], fp: [[f64; 3]; 3]) -> Option<[[f64; 3]; 3]> {
+    inv3(fp).map(|inv| mat_mul(f, inv))
+}
+
 /// Divergence of stress field over neighborhood: div sigma in (Pa/m) -> accel via /rho.
 /// Central differences: d sig_i_j / dx_j summed over j=0..2.
 pub fn stress_divergence(sigma: std::collections::HashMap<(i32, i32, i32), [[f64; 3]; 3]>, cell: f64, rho: f64) -> std::collections::HashMap<(i32, i32, i32), [f64; 3]> {

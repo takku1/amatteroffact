@@ -154,6 +154,7 @@ impl VolumetricSparse {
             momentum: Vec3::ZERO,
             angular_momentum: Vec3::ZERO,
             kinetic_j: 0.0,
+            elastic_j: 0.0,
             gravitational_j: 0.0,
             sensible_j: 0.0,
             latent_j: 0.,
@@ -175,6 +176,12 @@ impl VolumetricSparse {
             t.momentum = t.momentum.add(mv);
             t.angular_momentum = t.angular_momentum.add(p.pos.cross(mv));
             t.kinetic_j += 0.5 * mv.dot(p.vel);
+            if let Some((mu, lam, rho)) = p.elastic_parameters(&self.db) {
+                if let Some(fe) = crate::constitutive::elastic_part(p.f, p.fp) {
+                    t.elastic_j +=
+                        crate::constitutive::elastic_energy_density(fe, mu, lam) * (p.mass / rho);
+                }
+            }
             t.gravitational_j -= p.mass * self.gravity.dot(p.pos);
             if !p.uses_projection(&self.db) && p.elastic_parameters(&self.db).is_none() {
                 t.unsupported_mechanics_kg += p.mass;
@@ -813,7 +820,8 @@ impl Backend for VolumetricSparse {
             let model = self.responses.get(&p.mat).copied();
             if q != 0. || model.is_some() {
                 if let Some(law) = ThermalLaw::for_index(&self.db,p.mat) {
-                    law.advance(p, q, dt, model);
+                    let elastic = p.elastic_parameters(&self.db);
+                    law.advance(p, q, dt, model, elastic);
                 }
             }
             let mut a = self.gravity;
@@ -1526,6 +1534,86 @@ mod f4_hardening_gate {
         assert!(
             hard < 0.5 * soft,
             "hardening fact must slow plastic accumulation: with {hard} vs without {soft}"
+        );
+    }
+}
+
+#[cfg(test)]
+mod f6_energy_gate {
+    use super::*;
+    use crate::particles::Particle;
+
+    /// F6 gate: stored elastic energy is (a) visible in matter_totals
+    /// and (b) thermalized — not deleted — when a phase transition
+    /// completes and the constitutive state resets.
+    ///
+    /// Apparatus: one h2o particle (wire 4, given elastic moduli as
+    /// data — the Earth preset carries none for it, see F11) with a
+    /// pre-strained F (simple shear 0.05) at -5 C, melted by a known
+    /// heat input. Energy closure is checked across
+    /// sensible + latent + elastic via matter_totals: without the
+    /// reset conversion the books would come up short by exactly the
+    /// stored elastic energy (~43 kJ here).
+    #[test]
+    fn f6_phase_reset_thermalizes_elastic_energy() {
+        let mut db = crate::materials::earth_db();
+        let fact = |name: &str, value: f64, unit: &str| crate::materials::Fact {
+            name: name.to_string(),
+            value,
+            unit: unit.to_string(),
+            basis: crate::materials::Basis::Assumed,
+            source: Some("f6 gate fixture".to_string()),
+            uncertainty: None,
+            valid: None,
+        };
+        let h2o = db.defs.iter_mut().find(|d| d.wire_id == 4).unwrap();
+        h2o.facts.push(fact("young_modulus", 9.0e9, "Pa"));
+        h2o.facts.push(fact("poisson_ratio", 0.3, "1"));
+        let mut v = VolumetricSparse::with_materials(1.0, db, Vec3::ZERO).unwrap();
+        let mut p = Particle::new(10.0, Vec3::new(0.5, 0.5, 0.5), Vec3::ZERO)
+            .with_mat(v.materials(), 4)
+            .unwrap();
+        p.liq = 0.0;
+        p.temp_c = -5.0;
+        p.f = [[1.0, 0.05, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+        v.particles = vec![p];
+
+        let before = v.matter_totals();
+        assert!(
+            before.elastic_j > 1.0e4,
+            "strained particle must carry visible elastic energy, got {}",
+            before.elastic_j
+        );
+        let e_before = before.sensible_j + before.latent_j + before.elastic_j;
+
+        let q_kg = 400_000.0;
+        let law = ThermalLaw::for_index(v.materials(), 4).unwrap();
+        let elastic = v.particles[0].elastic_parameters(v.materials());
+        assert!(elastic.is_some());
+        law.advance(
+            &mut v.particles[0],
+            q_kg,
+            1.0 / 120.0,
+            Some((crate::thermodynamics::PhaseResponse::Equilibrium, 100_000.0)),
+            elastic,
+        );
+        assert_eq!(v.particles[0].liq, 1.0, "particle must fully melt");
+        assert_eq!(v.particles[0].f, [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]);
+
+        let after = v.matter_totals();
+        assert!(
+            after.elastic_j.abs() < 1e-6,
+            "elastic energy must be gone from the elastic account, got {}",
+            after.elastic_j
+        );
+        let e_after = after.sensible_j + after.latent_j + after.elastic_j;
+        let supplied = q_kg * 10.0;
+        let gap = (e_after - e_before - supplied).abs();
+        assert!(
+            gap < 0.01 * supplied,
+            "energy closure across the reset: gap {gap:.1} J on {supplied:.1} J supplied \
+             (missing conversion would leave a ~{:.1} J hole)",
+            before.elastic_j
         );
     }
 }

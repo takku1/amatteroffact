@@ -67,8 +67,10 @@ impl Diagnostics {
     }
 }
 
-/// Point quadrature about the world origin. Excludes rigid bodies, sub-point
-/// spin and elastic energy. Material handles identify inventories, not elements.
+/// Point quadrature about the world origin. Excludes rigid bodies and
+/// sub-point spin. Elastic energy is the neo-Hookean strain energy of
+/// Fe = F Fp^-1 summed over particles with elastic parameters.
+/// Material handles identify inventories, not elements.
 #[derive(Debug, Clone)]
 pub struct MatterTotals {
     pub mass_kg: f64,
@@ -84,6 +86,7 @@ pub struct MatterTotals {
     pub momentum: crate::foundation::Vec3,
     pub angular_momentum: crate::foundation::Vec3,
     pub kinetic_j: f64,
+    pub elastic_j: f64,
     pub gravitational_j: f64,
     pub sensible_j: f64,
     pub latent_j: f64,
