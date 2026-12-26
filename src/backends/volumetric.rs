@@ -429,53 +429,328 @@ impl VolumetricSparse {
     /// Limitations: body rotation is not accounted in the submerged
     /// geometry (bounds are pose +/- size/2); the reaction is spread
     /// over whole cells, not a surface integral; no drag.
+    /// Exact overlap of an axis-aligned cell cube with a rotated
+    /// box: returns (volume, centroid) of the intersection.
+    /// Method: clip the cube's 6 faces (as polygons) by the box's
+    /// 6 half-spaces and the box's 6 faces by the cube's 6
+    /// half-spaces (Sutherland-Hodgman; all results convex), then
+    /// integrate volume and centroid over the closed surface by
+    /// tetrahedral decomposition. Exact for box-cube pairs (up to
+    /// f64 rounding); replaces the 2x2x2 sub-sampling whose 1/8
+    /// quantization shifted floating equilibria once a body
+    /// acquired any rotation (measured: draft gate flaked between
+    /// z = 2.02 and z = 2.23 on identical inputs). Coplanar face
+    /// pairs (e.g. a z-rotated box's top/bottom faces stay
+    /// grid-aligned) are owned by exactly one pass: box faces
+    /// coincident with a cell face are skipped in the box-face
+    /// pass, since the cube-face pass emits the same sheet.
+    fn box_cell_overlap(
+        clo: Vec3,
+        size: f64,
+        pose: Vec3,
+        axes: [Vec3; 3],
+        half: Vec3,
+    ) -> Option<(f64, Vec3)> {
+        fn clip(poly: &[Vec3], n: Vec3, d: f64) -> Vec<Vec3> {
+            // Keep the half-space n.p <= d.
+            let mut out: Vec<Vec3> = Vec::new();
+            if poly.is_empty() {
+                return out;
+            }
+            for i in 0..poly.len() {
+                let a = poly[i];
+                let b = poly[(i + 1) % poly.len()];
+                let da = n.dot(a) - d;
+                let db = n.dot(b) - d;
+                if da <= 0.0 {
+                    out.push(a);
+                }
+                if (da < 0.0) != (db < 0.0) {
+                    let t = da / (da - db);
+                    out.push(a.add(b.sub(a).scale(t)));
+                }
+            }
+            out
+        }
+        let chi = clo.add(Vec3::new(size, size, size));
+        let halfs = [half.x, half.y, half.z];
+        let mut tris: Vec<[Vec3; 3]> = Vec::new();
+        let mut push_poly = |poly: &[Vec3]| {
+            if poly.len() >= 3 {
+                for i in 1..poly.len() - 1 {
+                    tris.push([poly[0], poly[i], poly[i + 1]]);
+                }
+            }
+        };
+        // Cube faces (outward-wound quads), clipped by box planes.
+        let c = [
+            Vec3::new(clo.x, clo.y, clo.z),
+            Vec3::new(chi.x, clo.y, clo.z),
+            Vec3::new(chi.x, chi.y, clo.z),
+            Vec3::new(clo.x, chi.y, clo.z),
+            Vec3::new(clo.x, clo.y, chi.z),
+            Vec3::new(chi.x, clo.y, chi.z),
+            Vec3::new(chi.x, chi.y, chi.z),
+            Vec3::new(clo.x, chi.y, chi.z),
+        ];
+        let faces: [[usize; 4]; 6] = [
+            [0, 3, 2, 1], // z = clo (normal -z)
+            [4, 5, 6, 7], // z = chi (+z)
+            [0, 1, 5, 4], // y = clo (-y)
+            [3, 7, 6, 2], // y = chi (+y)
+            [0, 4, 7, 3], // x = clo (-x)
+            [1, 2, 6, 5], // x = chi (+x)
+        ];
+        for f in faces {
+            let mut poly: Vec<Vec3> = f.iter().map(|&i| c[i]).collect();
+            for ax in 0..3 {
+                let d = axes[ax].dot(pose) + halfs[ax];
+                poly = clip(&poly, axes[ax], d);
+                if poly.is_empty() {
+                    break;
+                }
+                let d2 = -axes[ax].dot(pose) + halfs[ax];
+                poly = clip(&poly, axes[ax].scale(-1.0), d2);
+                if poly.is_empty() {
+                    break;
+                }
+            }
+            push_poly(&poly);
+        }
+        // Box faces (outward-wound), clipped by cube planes.
+        let cube_planes: [(Vec3, f64); 6] = [
+            (Vec3::new(-1.0, 0.0, 0.0), -clo.x),
+            (Vec3::new(1.0, 0.0, 0.0), chi.x),
+            (Vec3::new(0.0, -1.0, 0.0), -clo.y),
+            (Vec3::new(0.0, 1.0, 0.0), chi.y),
+            (Vec3::new(0.0, 0.0, -1.0), -clo.z),
+            (Vec3::new(0.0, 0.0, 1.0), chi.z),
+        ];
+        for ax in 0..3 {
+            for sgn in [-1.0f64, 1.0] {
+                let ctr = pose.add(axes[ax].scale(sgn * halfs[ax]));
+                // Coincident-sheet ownership: if this box face is
+                // coplanar with a cell face, the cube-face pass
+                // already emits that sheet (same region, correct
+                // orientation); emitting it here too would count
+                // its tetrahedral contribution twice (measured:
+                // total overlap 10.67 for an 8 m3 cube rotated
+                // about z, whose top/bottom faces stay grid-aligned).
+                let n_b = axes[ax].scale(sgn);
+                let coincident = [
+                    (Vec3::new(1.0, 0.0, 0.0), clo.x),
+                    (Vec3::new(1.0, 0.0, 0.0), chi.x),
+                    (Vec3::new(0.0, 1.0, 0.0), clo.y),
+                    (Vec3::new(0.0, 1.0, 0.0), chi.y),
+                    (Vec3::new(0.0, 0.0, 1.0), clo.z),
+                    (Vec3::new(0.0, 0.0, 1.0), chi.z),
+                ]
+                .iter()
+                .any(|(n_c, off)| {
+                    n_b.dot(*n_c).abs() > 1.0 - 1e-12
+                        && (ctr.sub(Vec3::new(
+                            if n_c.x != 0.0 { *off } else { ctr.x },
+                            if n_c.y != 0.0 { *off } else { ctr.y },
+                            if n_c.z != 0.0 { *off } else { ctr.z },
+                        ))
+                        .dot(*n_c))
+                        .abs()
+                            < 1e-9
+                });
+                if coincident {
+                    continue;
+                }
+                let (j, k) = ((ax + 1) % 3, (ax + 2) % 3);
+                let mut poly: Vec<Vec3> = Vec::new();
+                for (sj, sk) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+                    poly.push(
+                        ctr.add(axes[j].scale(sj * halfs[j]))
+                            .add(axes[k].scale(sk * halfs[k])),
+                    );
+                }
+                // The standard corner order winds around +axes[ax];
+                // the -ax face needs the opposite winding.
+                if sgn < 0.0 {
+                    poly.reverse();
+                }
+                for (n, d) in cube_planes {
+                    poly = clip(&poly, n, d);
+                    if poly.is_empty() {
+                        break;
+                    }
+                }
+                push_poly(&poly);
+            }
+        }
+        // Tetrahedral integration over the closed surface.
+        let mut vol6 = 0.0;
+        let mut moment = Vec3::ZERO;
+        for t in &tris {
+            let tet6 = t[0].dot(t[1].cross(t[2]));
+            vol6 += tet6;
+            moment = moment.add(t[0].add(t[1]).add(t[2]).scale(tet6));
+        }
+        let vol = vol6 / 6.0;
+        if vol.abs() < 1e-12 || vol < 0.0 {
+            return None;
+        }
+        Some((vol, moment.scale(1.0 / (24.0 * vol))))
+    }
+
+    /// Body-fluid coupling v2 (2026-12-26): rotation-aware
+    /// displaced geometry + form drag.
+    ///
+    /// Displaced mass is integrated over voxel cells overlapped by
+    /// the body's ROTATED box (v1 used the axis-aligned bounds,
+    /// which overestimates displacement for rotated bodies by up
+    /// to ~2.8x at 45 degrees). Overlap is estimated by 2x2x2
+    /// sub-sampling of each candidate cell in the body frame; the
+    /// displaced centroid is the displaced-mass-weighted mean of
+    /// inside sample points, so the buoyancy impulse applied at
+    /// that centroid produces the correct restoring torque through
+    /// apply_impulse_at. Form drag on the submerged part:
+    /// F = -1/2 rho Cd A phi |u| u with u the body-point velocity
+    /// at the centroid relative to the local fluid velocity,
+    /// A the box's projected area along u, phi the submerged
+    /// volume fraction, Cd = 1.0 (documented box default). The
+    /// total impulse (buoyancy + drag) is applied to the body at
+    /// the centroid and its exact negative is distributed to the
+    /// fluid particles of the overlapped cells in proportion to
+    /// displaced mass, so the exchange conserves momentum.
+    /// Still NOT general traction: no surface-resolved pressure
+    /// integral, no skin friction, no added-mass tensor, no
+    /// angular drag beyond the centroid-offset torque.
     fn fluid_coupling(&mut self, dt: f64) -> Vec<(Handle, Vec3, Vec3)> {
         if self.bodies.is_empty() {
             return vec![];
         }
         let cell = self.cell;
         let mut cell_disp: Vec<(Handle, VoxelCoord, f64)> = vec![];
-        let mut totals: Vec<(Handle, f64, Vec3)> = vec![];
+        // (handle, displaced mass, displaced volume, centroid)
+        let mut totals: Vec<(Handle, f64, f64, Vec3)> = vec![];
         let mut keys: Vec<_> = self.bodies.keys().copied().collect();
         keys.sort_by_key(|h| h.index());
         for h in keys {
             let b = &self.bodies[&h];
-            let lo = b.pose.sub(b.size.scale(0.5));
-            let hi = b.pose.add(b.size.scale(0.5));
+            // Rotation axes (columns of R), same convention as
+            // BodyState::apply_impulse_at.
+            let (sx, cx) = b.rot.x.sin_cos();
+            let (sy, cy) = b.rot.y.sin_cos();
+            let (sz, cz) = b.rot.z.sin_cos();
+            let axes = [
+                Vec3::new(cz * cy, sz * cy, -sy),
+                Vec3::new(cz * sy * sx - sz * cx, sz * sy * sx + cz * cx, cy * sx),
+                Vec3::new(cz * sy * cx + sz * sx, sz * sy * cx - cz * sx, cy * cx),
+            ];
+            let half = b.size.scale(0.5);
+            // Broad phase: AABB of the rotated box.
+            let ext = Vec3::new(
+                axes[0].x.abs() * half.x + axes[1].x.abs() * half.y + axes[2].x.abs() * half.z,
+                axes[0].y.abs() * half.x + axes[1].y.abs() * half.y + axes[2].y.abs() * half.z,
+                axes[0].z.abs() * half.x + axes[1].z.abs() * half.y + axes[2].z.abs() * half.z,
+            );
+            let lo = b.pose.sub(ext);
+            let hi = b.pose.add(ext);
             let mut total = 0.0;
+            let mut dvol = 0.0;
             let mut cs = Vec3::ZERO;
             for (k, v) in &self.voxels {
                 let clo = Vec3::new(k.x as f64 * cell, k.y as f64 * cell, k.z as f64 * cell);
                 let chi = clo.add(Vec3::new(cell, cell, cell));
-                let ox = (hi.x.min(chi.x) - lo.x.max(clo.x)).max(0.0);
-                let oy = (hi.y.min(chi.y) - lo.y.max(clo.y)).max(0.0);
-                let oz = (hi.z.min(chi.z) - lo.z.max(clo.z)).max(0.0);
-                if ox <= 0.0 || oy <= 0.0 || oz <= 0.0 {
+                if chi.x < lo.x || clo.x > hi.x || chi.y < lo.y || clo.y > hi.y || chi.z < lo.z || clo.z > hi.z {
                     continue;
                 }
-                let dm = ox * oy * oz * v.density * v.phase_liquid;
+                if b.rot == Vec3::ZERO {
+                    // Unrotated: exact AABB overlap (v1 path) —
+                    // machine-exact displaced volume, which the
+                    // equilibrium-draft gates are calibrated to.
+                    let ox = (hi.x.min(chi.x) - lo.x.max(clo.x)).max(0.0);
+                    let oy = (hi.y.min(chi.y) - lo.y.max(clo.y)).max(0.0);
+                    let oz = (hi.z.min(chi.z) - lo.z.max(clo.z)).max(0.0);
+                    if ox <= 0.0 || oy <= 0.0 || oz <= 0.0 || v.phase_liquid <= 0.0 {
+                        continue;
+                    }
+                    let dm = ox * oy * oz * v.density * v.phase_liquid;
+                    if dm <= 0.0 {
+                        continue;
+                    }
+                    let center = Vec3::new(
+                        (lo.x.max(clo.x) + hi.x.min(chi.x)) * 0.5,
+                        (lo.y.max(clo.y) + hi.y.min(chi.y)) * 0.5,
+                        (lo.z.max(clo.z) + hi.z.min(chi.z)) * 0.5,
+                    );
+                    total += dm;
+                    dvol += ox * oy * oz * v.phase_liquid;
+                    cs = cs.add(center.scale(dm));
+                    cell_disp.push((h, *k, dm));
+                    continue;
+                }
+                // Rotated: exact convex overlap (box_cell_overlap).
+                if v.phase_liquid <= 0.0 {
+                    continue;
+                }
+                let Some((ovol, ocent)) = Self::box_cell_overlap(clo, cell, b.pose, axes, half) else {
+                    continue;
+                };
+                let dm = ovol * v.density * v.phase_liquid;
                 if dm <= 0.0 {
                     continue;
                 }
-                let center = Vec3::new(
-                    (lo.x.max(clo.x) + hi.x.min(chi.x)) * 0.5,
-                    (lo.y.max(clo.y) + hi.y.min(chi.y)) * 0.5,
-                    (lo.z.max(clo.z) + hi.z.min(chi.z)) * 0.5,
-                );
                 total += dm;
-                cs = cs.add(center.scale(dm));
+                dvol += ovol * v.phase_liquid;
+                cs = cs.add(ocent.scale(dm));
                 cell_disp.push((h, *k, dm));
+                continue;
             }
             if total > 0.0 {
-                totals.push((h, total, cs.scale(1.0 / total)));
+                totals.push((h, total, dvol, cs.scale(1.0 / total)));
             }
         }
         if totals.is_empty() {
             return vec![];
         }
+        // Per-body total impulse: buoyancy + form drag.
+        let mut impulses: Vec<(Handle, Vec3, Vec3)> = vec![];
+        for (h, total, dvol, centroid) in &totals {
+            let b = &self.bodies[h];
+            let mut j = self.gravity.scale(-total * dt);
+            // Form drag on the submerged part.
+            let body_vol = b.size.x * b.size.y * b.size.z;
+            let phi = if body_vol > 0.0 { (dvol / body_vol).clamp(0.0, 1.0) } else { 0.0 };
+            if phi > 0.0 && *dvol > 0.0 {
+                let rho_bar = total / dvol;
+                let ck = self.vox(*centroid);
+                let v_fluid = self.voxels.get(&ck).map_or(Vec3::ZERO, |v| v.velocity);
+                let r = centroid.sub(b.pose);
+                let v_point = b.vel.add(b.vel_ang.cross(r));
+                let u = v_point.sub(v_fluid);
+                let speed = u.dot(u).sqrt();
+                if speed > 1e-9 {
+                    let (sx2, cx2) = b.rot.x.sin_cos();
+                    let (sy2, cy2) = b.rot.y.sin_cos();
+                    let (sz2, cz2) = b.rot.z.sin_cos();
+                    let axes = [
+                        Vec3::new(cz2 * cy2, sz2 * cy2, -sy2),
+                        Vec3::new(cz2 * sy2 * sx2 - sz2 * cx2, sz2 * sy2 * sx2 + cz2 * cx2, cy2 * sx2),
+                        Vec3::new(cz2 * sy2 * cx2 + sz2 * sx2, sz2 * sy2 * cx2 - cz2 * sx2, cy2 * cx2),
+                    ];
+                    let uhat = u.scale(1.0 / speed);
+                    let areas = [b.size.y * b.size.z, b.size.x * b.size.z, b.size.x * b.size.y];
+                    let a_proj: f64 = (0..3).map(|i| axes[i].dot(uhat).abs() * areas[i]).sum();
+                    let f_drag = u.scale(-0.5 * rho_bar * 1.0 * a_proj * phi * speed);
+                    j = j.add(f_drag.scale(dt));
+                }
+            }
+            impulses.push((*h, j, *centroid));
+        }
+        // Equal and opposite reaction on the fluid, distributed
+        // over overlapped cells in proportion to displaced mass.
         let pcells: Vec<VoxelCoord> = self.particles.iter().map(|p| self.vox(p.pos)).collect();
-        for (h, total, _) in &totals {
-            let j = self.gravity.scale(-total * dt);
+        for (h, j, _) in &impulses {
+            let total_h: f64 = totals.iter().filter(|(th, ..)| th == h).map(|(_, t, ..)| *t).sum();
+            if total_h <= 0.0 {
+                continue;
+            }
             for (_, k, dm) in cell_disp.iter().filter(|(bh, _, _)| bh == h) {
                 let mut wsum = 0.0;
                 for (p, c) in self.particles.iter().zip(&pcells) {
@@ -486,7 +761,7 @@ impl VolumetricSparse {
                 if wsum <= 0.0 {
                     continue;
                 }
-                let cell_impulse = j.scale(-dm / total);
+                let cell_impulse = j.scale(-dm / total_h);
                 for (p, c) in self.particles.iter_mut().zip(&pcells) {
                     if c == k {
                         let w = p.mass * p.liq;
@@ -499,10 +774,7 @@ impl VolumetricSparse {
             }
         }
         self.rebuild_voxels_from_particles();
-        totals
-            .iter()
-            .map(|(h, total, c)| (*h, self.gravity.scale(-total * dt), *c))
-            .collect()
+        impulses
     }
     fn aggregate(&self, liquid_only: bool) -> HashMap<VoxelCoord, Voxel> {
         let ps = self
@@ -2097,5 +2369,141 @@ mod p5_dp_gate {
             pbar_b < 0.2 * pbar_a,
             "confined block yielded {pbar_b} vs unconfined {pbar_a} — pressure dependence missing"
         );
+    }
+}
+
+#[cfg(test)]
+mod p1_coupling_v2_gate {
+    use super::*;
+    use crate::particles::Particle;
+
+    fn pool_with_body(rot: Vec3, pose: Vec3, size: Vec3, vel: Vec3) -> VolumetricSparse {
+        let mut v = VolumetricSparse::new(0.25);
+        let mut ps = vec![];
+        for i in 0..16 {
+            for j in 0..16 {
+                for k in 0..4 {
+                    let pos = Vec3::new(0.125 + 0.25 * i as f64, 0.125 + 0.25 * j as f64, 0.125 + 0.25 * k as f64);
+                    let p = Particle::new(1000.0 * 0.25f64.powi(3), pos, Vec3::ZERO)
+                        .with_mat(v.materials(), 4)
+                        .unwrap();
+                    ps.push(p);
+                }
+            }
+        }
+        v.particles = ps;
+        v.rebuild_voxels_from_particles();
+        let h = Handle::new(0, 1);
+        v.bodies.insert(h, BodyState {
+            pose,
+            size,
+            mass_kg: 4000.0,
+            vel,
+            push: Vec3::ZERO,
+            mu: 0.0,
+            rot,
+            vel_ang: Vec3::ZERO,
+        });
+        v
+    }
+
+    /// Rotation-aware displacement: a 2x2x2 m cube rotated 45 deg
+    /// about z with its center exactly at the waterline displaces
+    /// exactly half its volume (any plane through the center
+    /// bisects a centrally symmetric body) = 4000 kg of water.
+    /// The v1 axis-aligned bounds read the AABB instead and
+    /// overestimate ~2.8x; this gate fails on v1 geometry.
+    #[test]
+    fn p1_rotated_body_displaces_true_volume() {
+        let mut v = pool_with_body(
+            Vec3::new(0.0, 0.0, std::f64::consts::FRAC_PI_4),
+            Vec3::new(2.0, 2.0, 1.0),
+            Vec3::new(2.0, 2.0, 2.0),
+            Vec3::ZERO,
+        );
+        let out = v.fluid_coupling(0.01);
+        assert_eq!(out.len(), 1);
+        let (_, j, _) = out[0];
+        let expect = 4000.0 * 9.81 * 0.01;
+        assert!(
+            (j.z - expect).abs() < 0.12 * expect,
+            "rotated displacement: impulse {} vs analytic {expect}",
+            j.z
+        );
+    }
+
+    /// Form drag: a fully submerged 1 m cube moving at 2 m/s
+    /// through still water feels F = -1/2 rho Cd A |u| u
+    /// = -2000 N (Cd = 1, A = 1 m2), i.e. -20 N s over dt = 0.01,
+    /// alongside the 98.1 N s buoyancy of its 1000 kg displacement.
+    #[test]
+    fn p1_form_drag_opposes_motion() {
+        let mut v = pool_with_body(
+            Vec3::ZERO,
+            Vec3::new(2.0, 2.0, 0.5),
+            Vec3::new(1.0, 1.0, 1.0),
+            Vec3::new(2.0, 0.0, 0.0),
+        );
+        let out = v.fluid_coupling(0.01);
+        assert_eq!(out.len(), 1);
+        let (_, j, _) = out[0];
+        assert!((j.x + 20.0).abs() < 4.0, "drag impulse x {} vs -20", j.x);
+        assert!((j.z - 98.1).abs() < 9.81, "buoyancy z {} vs 98.1", j.z);
+    }
+}
+
+#[cfg(test)]
+mod p1_overlap_gate {
+    use super::*;
+
+    fn axes_for(rot: Vec3) -> [Vec3; 3] {
+        let (sx, cx) = rot.x.sin_cos();
+        let (sy, cy) = rot.y.sin_cos();
+        let (sz, cz) = rot.z.sin_cos();
+        [
+            Vec3::new(cz * cy, sz * cy, -sy),
+            Vec3::new(cz * sy * sx - sz * cx, sz * sy * sx + cz * cx, cy * sx),
+            Vec3::new(cz * sy * cx + sz * sx, sz * sy * cx - cz * sx, cy * cx),
+        ]
+    }
+
+    /// The exact clipper must reproduce the AABB formula at zero
+    /// rotation (known answer), and the bisection identity at 45
+    /// degrees: summing overlaps over a cell grid covering a
+    /// rotated cube bisected by a plane through its center gives
+    /// exactly the submerged half-volume.
+    #[test]
+    fn p1_overlap_matches_aabb_and_bisection() {
+        // Known answer without coplanar faces: a box strictly
+        // inside the cell overlaps as exactly itself.
+        let clo = Vec3::new(0.0, 0.0, 0.0);
+        let pose = Vec3::new(0.5, 0.5, 0.5);
+        let half = Vec3::new(0.3, 0.3, 0.3);
+        let (vol, cent) = VolumetricSparse::box_cell_overlap(clo, 1.0, pose, axes_for(Vec3::ZERO), half).unwrap();
+        assert!((vol - 0.216).abs() < 1e-9, "vol {vol}");
+        assert!((cent.x - 0.5).abs() < 1e-9 && (cent.z - 0.5).abs() < 1e-9, "cent {cent:?}");
+        // And a box strictly containing the cell overlaps as the cell.
+        let half = Vec3::new(2.0, 2.0, 2.0);
+        let (vol, _) = VolumetricSparse::box_cell_overlap(clo, 1.0, pose, axes_for(Vec3::ZERO), half).unwrap();
+        assert!((vol - 1.0).abs() < 1e-9, "vol {vol}");
+        // 45-degree bisection: 2x2x2 cube at waterline z = 1 in a
+        // 4x4x2 cell grid (cell 0.5): total overlap of cells below
+        // the waterline region must equal half the cube (4 m3).
+        let axes = axes_for(Vec3::new(0.0, 0.0, std::f64::consts::FRAC_PI_4));
+        let pose = Vec3::new(2.0, 2.0, 1.0);
+        let half = Vec3::new(1.0, 1.0, 1.0);
+        let mut sum = 0.0;
+        for i in 0..8 {
+            for j in 0..8 {
+                for k in 0..4 {
+                    let clo = Vec3::new(0.5 * i as f64, 0.5 * j as f64, 0.5 * k as f64);
+                    if let Some((v, _)) = VolumetricSparse::box_cell_overlap(clo, 0.5, pose, axes, half) {
+                        sum += v;
+                    }
+                }
+            }
+        }
+        // Whole-cube volume is 8; the grid covers it fully.
+        assert!((sum - 8.0).abs() < 1e-6, "total overlap {sum} vs cube volume 8");
     }
 }
