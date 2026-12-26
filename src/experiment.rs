@@ -32,12 +32,12 @@ impl Experiment {
     /// Per-criterion gate: each measurement must match its analytical expected value.
     /// No universal finite-value threshold — stability alone never validates physics.
     pub fn judge(&mut self) {
-        if self.verdict.is_some() { return; }
+        if self.verdict==Some(Verdict::Unsupported) { return; }
         if self.criteria.is_empty() { self.verdict = Some(Verdict::Inconclusive); self.note = "no criteria defined".into(); return; }
         let mut ok = true;
         for c in &self.criteria {
             match self.measurements.iter().find(|(n, _)| n == &c.quantity) {
-                Some((_, m)) if (m - c.expected).abs() <= c.tol => {}
+                Some((_, m)) if m.is_finite() && c.expected.is_finite() && c.tol.is_finite() && (m - c.expected).abs() <= c.tol => {}
                 _ => { ok = false; break; }
             }
         }

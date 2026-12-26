@@ -20,15 +20,39 @@ fn earth_structure_intact() {
 }
 
 #[test]
-fn projection_residual_measured_and_converges() {
-    let mut v = VolumetricSparse::new(1.0);
-    let m = Handle::new(1, 1);
-    // Force divergence: give a velocity field via an edit then step.
-    // Directly exercise project_with residual path.
-    let div = v.project_with(1.0 / 120.0, 0.9, 200, 1e-9);
-    assert!(div.is_finite());
-    // With no voxels, div is 0.
-    assert_eq!(div, 0.0);
+fn pressure_corrects_stratified_liquid_and_replays() {
+    let mut v=VolumetricSparse::new(1.);
+    v.set_liquid_box(Aabb::new(Vec3::ZERO,Vec3::new(1.,1.,3.))).unwrap();
+    for (z,m,id) in [(0.,2000.,3),(1.,1000.,4)]{
+        v.apply_edit(&Edit::AddMatter{region:Aabb::new(Vec3::new(0.,0.,z),Vec3::new(1.,1.,z+1.)),material:Handle::new(id,1),mass_kg:m,phase:Some(1.),temp_c:None}).unwrap();
+    }
+    let mut b=VolumetricSparse::new(0.5);
+    b.restore(&v.snapshot_blob()).unwrap();
+    for w in [&mut b,&mut v]{
+        assert!(w.step(0.01).unwrap());
+        for (z,reference) in [(0.5,19620.),(1.5,4905.)]{
+            let x=Vec3::new(0.5,0.5,z);
+            assert!((w.pressure_at(x)-reference).abs()<1e-8);
+            assert!(w.point_query(x).unwrap().velocity.unwrap().norm()<1e-12);
+        }
+        assert!(w.projection_errors().0<1e-12);
+    }
+    assert_eq!(v.snapshot_blob(),b.snapshot_blob());
+}
+
+#[test]
+fn sealed_box_has_gauge_independent_pressure_difference(){
+    let mut v=VolumetricSparse::new(1.);
+    let region=Aabb::new(Vec3::ZERO,Vec3::new(1.,1.,2.));
+    v.set_liquid_box(region).unwrap();
+    v.apply_edit(&Edit::AddMatter{region,material:Handle::new(4,1),mass_kg:2000.,phase:Some(1.),temp_c:None}).unwrap();
+    v.step(0.01).unwrap();
+    let low=v.pressure_at(Vec3::new(0.5,0.5,0.5));
+    let high=v.pressure_at(Vec3::new(0.5,0.5,1.5));
+    assert!((low-high-9810.).abs()<1e-8);
+    assert!((low+high).abs()<1e-8);
+    assert!(v.particles().iter().all(|p|p.vel.norm()<1e-12));
+
 }
 
 #[test]

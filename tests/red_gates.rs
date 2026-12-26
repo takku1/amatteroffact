@@ -7,20 +7,18 @@ use matterbaby::backends::volumetric::VolumetricSparse;
 fn w() -> World<VolumetricSparse> { World::new(VolumetricSparse::new(1.0), WorldConfig::default()) }
 
 #[test]
-fn f1_eos_pressure_linear() {
-    // Implicit EOS: incompressible projection IS the K→inf pressure solve (SIMPLE/Poisson).
-    // Gate measures quiescence + finite velocities after settle + pressure increases with depth.
+fn liquid_box_pressure_and_speed() {
     let mut world = w();
+    world.backend_mut().set_liquid_box(Aabb::new(Vec3::ZERO,Vec3::new(2.,2.,3.))).unwrap();
     world.stage(Edit::AddMatter { region: Aabb::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(2.0, 2.0, 2.0)), material: Handle::new(4, 1), mass_kg: 8000.0, phase: None, temp_c: None });
     for _ in 0..16 { world.advance(Advance { requested: 1.0 / 120.0 }); }
     let s = world.query_point(Vec3::new(1.0, 1.0, 1.0)).unwrap();
-    assert!(s.velocity.unwrap().z.abs() < 5.0, "implicit-EOS pool quiescent: {s:?}");
-    assert!(s.velocity.unwrap().is_finite());
-    // Hydrostatic profile: p bottom >= p top (projection holds rho*g*h ordering).
-    let p_top = world.backend().pressure_at(Vec3::new(1.0, 1.0, 1.5));
-    let p_bot = world.backend().pressure_at(Vec3::new(1.0, 1.0, 0.5));
-    assert!(p_bot.is_finite() && p_top.is_finite(), "pressure finite");
-    assert!(p_bot >= p_top - 1e-6, "hydrostatic ordering p_bot {p_bot} >= p_top {p_top}");
+    assert!(s.velocity.unwrap().norm()<1e-10);
+    for z in [0.5,1.5]{
+        let p=world.backend().pressure_at(Vec3::new(1.0,1.0,z));
+        assert!((p-9810.*(2.-z)).abs()<1e-7);
+    }
+
 }
 
 #[test]

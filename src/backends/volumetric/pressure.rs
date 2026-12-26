@@ -1,0 +1,152 @@
+//! Staggered finite-volume pressure for full liquid cells. A face owns half
+//! the mass of each adjacent cell. No velocity or mass persists on this grid.
+use super::*;
+
+#[derive(Clone, Copy)]
+struct Face {
+    other: Option<usize>,
+    outward: f64,
+    mobility: f64,
+}
+
+fn dot(a: &[f64], b: &[f64]) -> f64 {
+    a.iter().zip(b).map(|(x, y)| x * y).sum()
+}
+
+impl VolumetricSparse {
+    /// Static grid-aligned slip walls. Empty interior cells are atmosphere.
+    pub fn set_liquid_box(&mut self, b: Aabb) -> Result<()> {
+        let l = b.min;
+        let h = b.max;
+        if !l.is_finite()
+            || !h.is_finite()
+            || l.x >= h.x
+            || l.y >= h.y
+            || l.z >= h.z
+            || [l.x, l.y, l.z, h.x, h.y, h.z].iter().any(|x| {
+                let q = x / self.cell;
+                q.abs() >= i32::MAX as f64 - 2.0 || (q - q.round()).abs() > 1e-9
+            })
+        {
+            return Err(Error::Invalid(l));
+        }
+        self.liquid_box = Some(b);
+        Ok(())
+    }
+
+    /// Maximum absolute face divergence in 1/s and algebraic residual in 1/s^2.
+    pub fn projection_errors(&self) -> (f64, f64) {
+        self.projection_errors
+    }
+    pub fn project(&mut self, dt: f64) -> f64 {
+        self.project_with(dt, 1., 512, 1e-10)
+    }
+
+    /// The historical Jacobi relaxation parameter has no effect on CG.
+    pub fn project_with(&mut self, dt: f64, _omega: f64, max_iter: usize, tol: f64) -> f64 {
+        let div = self.solve_liquid(dt, max_iter, tol);
+        self.rebuild_voxels_from_particles();
+        div
+    }
+    pub(super) fn solve_liquid(&mut self, dt: f64, max_iter: usize, tol: f64) -> f64 {
+        self.pressure.clear();
+        let liquid = self.aggregate(true);
+        let h = self.cell;
+        let mut cells: Vec<_> = liquid.keys().copied().collect();
+        cells.sort_by_key(|k| (k.x, k.y, k.z));
+        let index: HashMap<_, _> = cells.iter().enumerate().map(|(i, k)| (*k, i)).collect();
+        let mut rows = Vec::<[Face; 6]>::new();
+        let mut rhs = Vec::new();
+        for &k in &cells {
+            let c = &liquid[&k];
+            let row = std::array::from_fn(|f| {
+                let axis = f / 2;
+                let sign = if f % 2 == 0 { -1 } else { 1 };
+                let mut adj = k;
+                match axis {
+                    0 => adj.x += sign,
+                    1 => adj.y += sign,
+                    _ => adj.z += sign,
+                }
+                let center =
+                    Vec3::new(adj.x as f64 + 0.5, adj.y as f64 + 0.5, adj.z as f64 + 0.5).scale(h);
+                if self.liquid_box.is_some_and(|b| !b.contains(center)) {
+                    return Face {
+                        other: None,
+                        outward: 0.,
+                        mobility: 0.,
+                    };
+                }
+                let component = |v: Vec3| [v.x, v.y, v.z][axis] * sign as f64;
+                let rho = c.density;
+                let (rho2, mom2) = liquid
+                    .get(&adj)
+                    .map_or((0., 0.), |a| (a.density, a.density * component(a.velocity)));
+                Face {
+                    other: index.get(&adj).copied(),
+                    outward: (rho * component(c.velocity) + mom2) / (rho + rho2),
+                    mobility: 2. / ((rho + rho2) * h * h),
+                }
+            });
+            rhs.push(-row.iter().map(|f| f.outward).sum::<f64>() / (dt * h));
+            rows.push(row);
+        }
+        let apply = |x: &[f64], out: &mut [f64]| {
+            for (i, row) in rows.iter().enumerate() {
+                out[i] = row
+                    .iter()
+                    .map(|f| f.mobility * (x[i] - f.other.map_or(0., |j| x[j])))
+                    .sum();
+            }
+        };
+        // A sealed component has a constant null vector. Paired internal
+        // fluxes give compatible RHS and zero-start CG selects zero mean.
+        let mut x = vec![0.; rows.len()];
+        let mut r = rhs.clone();
+        let mut d = r.clone();
+        let mut ad = x.clone();
+        let mut rr = dot(&r, &r);
+        for _ in 0..max_iter {
+            if rr.sqrt() <= tol {
+                break;
+            }
+            apply(&d, &mut ad);
+            let denom = dot(&d, &ad);
+            if denom <= 0. {
+                break;
+            }
+            let alpha = rr / denom;
+            for i in 0..x.len() {
+                x[i] += alpha * d[i];
+                r[i] -= alpha * ad[i];
+            }
+            let next = dot(&r, &r);
+            for i in 0..x.len() {
+                d[i] = r[i] + (next / rr) * d[i];
+            }
+            rr = next;
+        }
+        apply(&x, &mut ad);
+        let mut residual = 0.0_f64;
+        let mut divergence = 0.0_f64;
+        let mut solved = Vec::new();
+        for (i, row) in rows.iter().enumerate() {
+            self.pressure.insert(cells[i], x[i]);
+            residual = residual.max((ad[i] - rhs[i]).abs());
+            let u = row
+                .map(|f| f.outward + dt * h * f.mobility * (x[i] - f.other.map_or(0., |j| x[j])));
+            divergence = divergence.max(u.iter().sum::<f64>().abs() / h);
+            solved.push(Vec3::new(u[1] - u[0], u[3] - u[2], u[5] - u[4]).scale(0.5));
+        }
+        for p in self.particles.iter_mut().filter(|p| p.liq == 1.0) {
+            let k = VoxelCoord {
+                x: (p.pos.x / h).floor() as i32,
+                y: (p.pos.y / h).floor() as i32,
+                z: (p.pos.z / h).floor() as i32,
+            };
+            p.vel = solved[index[&k]];
+        }
+        self.projection_errors = (divergence, residual);
+        divergence
+    }
+}

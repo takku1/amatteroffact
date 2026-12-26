@@ -1,5 +1,6 @@
 //! CPU material points with transient grid transfers and derived cell queries.
 
+mod pressure;
 use super::Backend;
 use super::BackendKind;
 use crate::diagnostics::Ledger;
@@ -41,6 +42,8 @@ pub struct VolumetricSparse {
     pending_heat: Vec<(Aabb, f64)>, // watts, applied W*dt at step
     pending_source: Vec<(Aabb, Handle, f64)>, // kg/s, applied rate*dt at step
     pending_sink: Vec<(Aabb, Handle, f64)>,
+    liquid_box: Option<Aabb>,
+    projection_errors: (f64, f64),
     rigid_plane: Option<(Vec3, Vec3)>,
     gravity: Vec3, // arbitrary accel vector (default -z 9.81); no hard-coded axis
     particles: Vec<crate::particles::Particle>, // MPM particle state (integrated cycle)
@@ -74,6 +77,8 @@ impl VolumetricSparse {
             pending_heat: vec![],
             pending_source: vec![],
             pending_sink: vec![],
+            liquid_box: None,
+            projection_errors: (0., 0.),
             rigid_plane: None,
             gravity: Vec3::new(0.0, 0.0, -B),
             particles: vec![],
@@ -142,7 +147,11 @@ impl VolumetricSparse {
         &self.particles
     }
     pub fn step_mpm(&mut self, dt: f64) {
+        self.integrate_points(dt, true)
+    }
+    fn integrate_points(&mut self, dt: f64, stress: bool) {
         self.pressure.clear();
+        self.projection_errors = (0., 0.);
         if self.particles.is_empty() {
             self.rebuild_voxels_from_particles();
             return;
@@ -174,7 +183,7 @@ impl VolumetricSparse {
         for (i, (p, grad)) in self.particles.iter().zip(grads.iter()).enumerate() {
             let f_new = evolve_f(p.f, *grad, dt);
             let fr = crate::materials::friction_for_index(&db, p.mat);
-            if p.liq == 1.0 {
+            if !stress || p.liq == 1.0 {
                 continue;
             }
             let mu = (fr * 1e6).max(1e3);
@@ -214,16 +223,30 @@ impl VolumetricSparse {
             p.vel = v;
         }
         for (i, (p, grad)) in self.particles.iter_mut().zip(grads.iter()).enumerate() {
+            if p.liq == 1.0 {
+                continue;
+            }
             p.f = evolve_f(p.f, *grad, dt);
             p.fp = new_fp[i];
             p.pbar = new_pbar[i];
+        }
+        if self.particles.iter().any(|p| p.liq == 1.0) {
+            self.solve_liquid(dt, 512, 1e-10);
+        }
+        for p in &mut self.particles {
             p.pos = p.pos.add(p.vel.scale(dt));
         }
         self.rebuild_voxels_from_particles();
     }
 
     fn rebuild_voxels_from_particles(&mut self) {
-        let ps = &self.particles;
+        self.voxels = self.aggregate(false);
+    }
+    fn aggregate(&self, liquid_only: bool) -> HashMap<VoxelCoord, Voxel> {
+        let ps = self
+            .particles
+            .iter()
+            .filter(|p| !liquid_only || p.liq == 1.0);
         let cell_vol = self.cell.powi(3);
         let mut map: HashMap<VoxelCoord, Voxel> = HashMap::new();
         for p in ps {
@@ -263,7 +286,7 @@ impl VolumetricSparse {
             e.density = e.stock.iter().map(|(_, m)| *m).sum::<f64>() / cell_vol;
             e.material = e.stock.iter().max_by(|a, b| a.1.total_cmp(&b.1)).unwrap().0;
         }
-        self.voxels = map;
+        map
     }
     /// Remove particles inside a region (Remove edit + Sink drain).
     fn drop_particles_in(&mut self, region: &Aabb) -> f64 {
@@ -290,151 +313,6 @@ impl VolumetricSparse {
     /// Diagnostic accessor: pressure at a position (Pa), for hydrostatic profile validation.
     pub fn pressure_at(&self, at: Vec3) -> f64 {
         self.pressure.get(&self.vox(at)).copied().unwrap_or(0.0)
-    }
-
-    /// Legacy diagnostic only. Never feed projected samples back into matter.
-    pub fn project(&mut self, dt: f64) -> f64 {
-        self.project_with(dt, 0.9, 200, 1e-6)
-    }
-
-    pub fn project_with(&mut self, dt: f64, omega: f64, max_iter: usize, tol: f64) -> f64 {
-        if self.voxels.is_empty() {
-            return 0.0;
-        }
-        let mut keys: Vec<VoxelCoord> = self.voxels.keys().copied().collect();
-        keys.sort_by_key(|k| (k.x, k.y, k.z));
-        let cell = self.cell;
-        let vel = |vox: &HashMap<VoxelCoord, Voxel>, k: VoxelCoord| -> Vec3 {
-            vox.get(&k).map(|v| v.velocity).unwrap_or(Vec3::ZERO)
-        };
-        // D (negative adjoint of backward G): (Dv)_i = Σ (v_i - v_{i+1})/dx
-        let mut rhs: HashMap<VoxelCoord, f64> = HashMap::new();
-        let mut max_div = 0.0f64;
-        for &k in &keys {
-            let s = vel(&self.voxels, k);
-            let ex = vel(&self.voxels, VoxelCoord { x: k.x + 1, ..k });
-            let ey = vel(&self.voxels, VoxelCoord { y: k.y + 1, ..k });
-            let ez = vel(&self.voxels, VoxelCoord { z: k.z + 1, ..k });
-            let div = ((s.x - ex.x) + (s.y - ey.y) + (s.z - ez.z)) / cell;
-            max_div = max_div.max(div.abs());
-            rhs.insert(k, div / dt);
-        }
-        // Variable-density weighted Jacobi: A = D M⁻¹ Dᵀ with M=rho (div by rho).
-        // Missing neighbors = Neumann (zero-gradient: velocity mirrors, pressure mirrors),
-        // not zero. Honestly returns post-correction divergence.
-        let keys_vec = keys.clone();
-        for _ in 0..max_iter {
-            let old = self.pressure.clone();
-            for &k in &keys {
-                let mut lap = 0.0;
-                let mut n = 0;
-                for (dx, dy, dz) in [
-                    (1, 0, 0),
-                    (-1, 0, 0),
-                    (0, 1, 0),
-                    (0, -1, 0),
-                    (0, 0, 1),
-                    (0, 0, -1),
-                ] {
-                    let nk = VoxelCoord {
-                        x: k.x + dx,
-                        y: k.y + dy,
-                        z: k.z + dz,
-                    };
-                    let q = old
-                        .get(&nk)
-                        .copied()
-                        .unwrap_or(old.get(&k).copied().unwrap_or(0.0)); // mirror at boundary
-                    lap += q;
-                    n += 1;
-                }
-                let diag = n as f64;
-                let rho_k: f64 = self
-                    .voxels
-                    .get(&k)
-                    .map(|v| v.density.max(1.0))
-                    .unwrap_or(1000.0);
-                let p_star = (lap + rhs[&k] * cell * cell / rho_k) / diag;
-                let prev = old.get(&k).copied().unwrap_or(0.0);
-                self.pressure.insert(k, prev + omega * (p_star - prev));
-            }
-            let mut res = 0.0f64;
-            for &k in &keys {
-                let p = self.pressure.get(&k).copied().unwrap_or(0.0);
-                let mut lap = 0.0;
-                for (dx, dy, dz) in [
-                    (1, 0, 0),
-                    (-1, 0, 0),
-                    (0, 1, 0),
-                    (0, -1, 0),
-                    (0, 0, 1),
-                    (0, 0, -1),
-                ] {
-                    let nk = VoxelCoord {
-                        x: k.x + dx,
-                        y: k.y + dy,
-                        z: k.z + dz,
-                    };
-                    lap += self.pressure.get(&nk).copied().unwrap_or(p);
-                }
-                let lp = (6.0 * p - lap) / (cell * cell);
-                let rho_k: f64 = self
-                    .voxels
-                    .get(&k)
-                    .map(|v| v.density.max(1.0))
-                    .unwrap_or(1000.0);
-                res = res.max((lp - rhs[&k] / rho_k).abs());
-            }
-            if res < tol {
-                break;
-            }
-        }
-        for &k in &keys_vec {
-            let rho: f64 = self
-                .voxels
-                .get(&k)
-                .map(|v| v.density.max(1.0))
-                .unwrap_or(1000.0);
-            let p = |a: VoxelCoord| {
-                self.pressure
-                    .get(&a)
-                    .copied()
-                    .unwrap_or(self.pressure.get(&k).copied().unwrap_or(0.0))
-            };
-            let g = Vec3::new(
-                p(k) - p(VoxelCoord { x: k.x - 1, ..k }),
-                p(k) - p(VoxelCoord { y: k.y - 1, ..k }),
-                p(k) - p(VoxelCoord { z: k.z - 1, ..k }),
-            )
-            .scale(1.0 / cell);
-            if let Some(v) = self.voxels.get_mut(&k) {
-                v.velocity = v.velocity.sub(g.scale(dt / rho));
-            }
-        }
-        // Return post-correction max divergence (can be checked, not pre-state).
-        let mut after = 0.0f64;
-        for &k in &keys {
-            let s = self.voxels[&k].velocity;
-            let gx = self
-                .voxels
-                .get(&VoxelCoord { x: k.x + 1, ..k })
-                .map(|v| v.velocity.x)
-                .unwrap_or(s.x);
-            let gy = self
-                .voxels
-                .get(&VoxelCoord { y: k.y + 1, ..k })
-                .map(|v| v.velocity.y)
-                .unwrap_or(s.y);
-            let gz = self
-                .voxels
-                .get(&VoxelCoord { z: k.z + 1, ..k })
-                .map(|v| v.velocity.z)
-                .unwrap_or(s.z);
-            after = after.max(((s.x - gx) + (s.y - gy) + (s.z - gz)).abs() / cell);
-        }
-        self.rebuild_voxels_from_particles();
-        let _ = max_div;
-        after
     }
 
     /// Stationary rigid-body half-space. The normal points into the allowed region.
@@ -476,7 +354,11 @@ impl Backend for VolumetricSparse {
         BackendKind::VolumetricSparse
     }
     fn capabilities(&self) -> Capabilities {
-        Capabilities::volumetric_scaffold()
+        let mut c = Capabilities::volumetric_scaffold();
+        if self.liquid_box.is_some() {
+            c.hydrostatics = crate::world::Support::Approximate;
+        }
+        c
     }
     fn apply_edit(&mut self, e: &Edit) -> Result<()> {
         match e {
@@ -487,7 +369,16 @@ impl Backend for VolumetricSparse {
                 temp_c,
                 phase,
             } => {
-                // Fill sparse voxels intersecting region, mass-proportional.
+                if let Some(b) = self.liquid_box {
+                    if phase.unwrap_or(1.0) != 1.0
+                        || !b.contains(region.min)
+                        || !b.contains(region.max)
+                    {
+                        return Err(Error::Unsupported(
+                            "only contained liquid additions in a liquid box".into(),
+                        ));
+                    }
+                }
                 let lo = region.min;
                 let hi = region.max;
                 if !lo.is_finite()
@@ -504,12 +395,27 @@ impl Backend for VolumetricSparse {
                 }
                 let span = hi.sub(lo);
                 let volume = span.x * span.y * span.z;
+                if !volume.is_finite()
+                    || volume <= 0.0
+                    || [lo.x, lo.y, lo.z, hi.x, hi.y, hi.z]
+                        .iter()
+                        .any(|x| (x / self.cell).abs() >= i32::MAX as f64 - 2.0)
+                {
+                    return Err(Error::Invalid(lo));
+                }
                 let x0 = (lo.x / self.cell).floor() as i32;
                 let x1 = (hi.x / self.cell).ceil() as i32;
                 let y0 = (region.min.y / self.cell).floor() as i32;
                 let y1 = (region.max.y / self.cell).ceil() as i32;
                 let z0 = (region.min.z / self.cell).floor() as i32;
                 let z1 = (region.max.z / self.cell).ceil() as i32;
+                let count = (x1 as i64 - x0 as i64) as u128
+                    * (y1 as i64 - y0 as i64) as u128
+                    * (z1 as i64 - z0 as i64) as u128;
+                if count == 0 || count > 1_000_000 {
+                    return Err(Error::Invalid(lo));
+                }
+                self.pressure.clear();
                 for x in x0..x1 {
                     for y in y0..y1 {
                         for z in z0..z1 {
@@ -543,6 +449,7 @@ impl Backend for VolumetricSparse {
                 Ok(())
             }
             Edit::Remove { region } => {
+                self.pressure.clear();
                 self.ledger.taken_kg += self.drop_particles_in(region);
                 self.rebuild_voxels_from_particles();
                 Ok(())
@@ -656,6 +563,21 @@ impl Backend for VolumetricSparse {
         if dt <= 0.0 {
             return Err(Error::Invalid(Vec3::ZERO));
         }
+        if let Some(b) = self.liquid_box {
+            if self
+                .particles
+                .iter()
+                .any(|p| p.liq != 1.0 || !b.contains(p.pos))
+                || self
+                    .pending_source
+                    .iter()
+                    .any(|(r, _, _)| !b.contains(r.center()))
+            {
+                return Err(Error::Unsupported(
+                    "liquid box requires contained, fully liquid matter".into(),
+                ));
+            }
+        }
         self.pressure.clear();
         for (region, mat, rate) in self.pending_source.drain(..) {
             let kg = rate * dt;
@@ -713,6 +635,7 @@ impl Backend for VolumetricSparse {
         }
         self.pending_fields.clear();
         self.step_mpm(dt);
+        let converged = self.projection_errors.0 <= 1e-8 && self.projection_errors.1 <= 1e-7;
         let mut keys: Vec<_> = self.bodies.keys().copied().collect();
         keys.sort_by_key(|h| h.index());
         for h in keys {
@@ -735,10 +658,11 @@ impl Backend for VolumetricSparse {
             }
             b.rot = b.rot.add(b.vel_ang.scale(dt));
         }
-        Ok(self
-            .particles
-            .iter()
-            .all(|p| p.pos.is_finite() && p.vel.is_finite()))
+        Ok(converged
+            && self
+                .particles
+                .iter()
+                .all(|p| p.pos.is_finite() && p.vel.is_finite()))
     }
     fn drain_events(&mut self) -> Vec<Event> {
         std::mem::take(&mut self.queue)
@@ -793,7 +717,7 @@ impl Backend for VolumetricSparse {
         self.ledger.clone()
     }
     fn snapshot_blob(&self) -> Vec<u8> {
-        let mut out = b"MBP3".to_vec();
+        let mut out = b"MBP4".to_vec();
         out.extend_from_slice(&self.cell.to_le_bytes());
         out.extend_from_slice(&self.ledger.added_kg.to_le_bytes());
         out.extend_from_slice(&self.ledger.taken_kg.to_le_bytes());
@@ -869,7 +793,24 @@ impl Backend for VolumetricSparse {
                 out.extend_from_slice(&x.to_le_bytes());
             }
         }
+        // Last solved pressure is observable before the next step, but never a warm start.
+        out.extend_from_slice(&self.projection_errors.0.to_le_bytes());
+        out.extend_from_slice(&self.projection_errors.1.to_le_bytes());
+        let mut samples: Vec<_> = self.pressure.iter().collect();
+        samples.sort_by_key(|(k, _)| (k.x, k.y, k.z));
+        out.extend_from_slice(&(samples.len() as u32).to_le_bytes());
+        for (k, p) in samples {
+            for a in [k.x, k.y, k.z] {
+                out.extend_from_slice(&a.to_le_bytes());
+            }
+            out.extend_from_slice(&p.to_le_bytes());
+        }
         vector(&mut out, self.gravity);
+        out.push(self.liquid_box.is_some() as u8);
+        if let Some(b) = self.liquid_box {
+            vector(&mut out, b.min);
+            vector(&mut out, b.max);
+        }
         out.push(self.rigid_plane.is_some() as u8);
         if let Some((point, normal)) = self.rigid_plane {
             vector(&mut out, point);
@@ -944,7 +885,7 @@ impl VolumetricSparse {
                     .ok_or_else(|| Error::Snapshot("truncated".into()))
             }
         }
-        if !blob.starts_with(b"MBP3") {
+        if !blob.starts_with(b"MBP4") {
             return Err(Error::Snapshot("backend version".into()));
         }
         let mut r = R { b: blob, off: 4 };
@@ -958,9 +899,12 @@ impl VolumetricSparse {
         self.ledger.sink_kg = r.f()?;
         self.ledger.heat_in_j = r.f()?;
         self.next_body = r.u32()?;
-        self.body_gen = r.u32()?.max(1);
+        self.body_gen = r.u32()?;
+        if self.body_gen == 0 {
+            return Err(Error::Snapshot("body generation".into()));
+        }
         let nb = r.u32()? as usize;
-        if nb > 256 {
+        if nb > r.b.len().saturating_sub(r.off) / 168 {
             return Err(Error::Snapshot("body count absurd".into()));
         }
         self.bodies.clear();
@@ -990,7 +934,7 @@ impl VolumetricSparse {
                     vel_ang,
                 },
             );
-            if h.index() >= self.next_body {
+            if h.generation() != self.body_gen || h.index() >= self.next_body {
                 return Err(Error::Snapshot("body index".into()));
             }
         }
@@ -998,7 +942,7 @@ impl VolumetricSparse {
         self.particles.clear();
         {
             let npp = r.u32()? as usize;
-            if npp > 1_000_000 {
+            if npp > r.b.len().saturating_sub(r.off) / 240 {
                 return Err(Error::Snapshot("particle count absurd".into()));
             }
             for _ in 0..npp {
@@ -1054,7 +998,30 @@ impl VolumetricSparse {
                 self.particles.push(p);
             }
         }
+        self.projection_errors = (r.f()?, r.f()?);
+        let count = r.u32()? as usize;
+        if count > self.particles.len() {
+            return Err(Error::Snapshot("pressure count".into()));
+        }
+        for _ in 0..count {
+            let k = VoxelCoord {
+                x: r.u32()? as i32,
+                y: r.u32()? as i32,
+                z: r.u32()? as i32,
+            };
+            if self.pressure.insert(k, r.f()?).is_some() {
+                return Err(Error::Snapshot("duplicate pressure".into()));
+            }
+        }
         self.gravity = r.vector()?;
+        match blob.get(r.off) {
+            Some(0) => r.off += 1,
+            Some(1) => {
+                r.off += 1;
+                self.set_liquid_box(r.region()?)?;
+            }
+            _ => return Err(Error::Snapshot("liquid domain".into())),
+        }
         match blob.get(r.off) {
             Some(0) => r.off += 1,
             Some(1) => {
@@ -1155,4 +1122,30 @@ impl BodyState {
         self.vel_ang = self.vel_ang.add(inv_inertia(r.cross(impulse)));
         Some((impulse, stuck))
     }
+}
+
+#[test]
+fn stress_ablation_changes_relative_motion() {
+    let run = |stress| {
+        let mut v = VolumetricSparse::new(1.);
+        v.set_gravity(Vec3::ZERO);
+        v.apply_edit(&Edit::AddMatter {
+            region: Aabb::new(Vec3::ZERO, Vec3::new(2., 1., 1.)),
+            material: Handle::new(1, 1),
+            mass_kg: 4000.,
+            temp_c: None,
+            phase: Some(0.),
+        })
+        .unwrap();
+        v.particles[0].vel.x = 0.1;
+        v.integrate_points(0.001, stress);
+        let t = v.matter_totals();
+        assert!((t.momentum.x - 200.).abs() < 1e-9);
+        assert!((t.angular_momentum.y - 100.).abs() < 1e-9);
+        v.particles()[0].vel.x - v.particles()[1].vel.x
+    };
+    let loaded = run(true);
+    let disabled = run(false);
+    println!("relative velocity {loaded} vs {disabled}");
+    assert!(loaded < disabled - 1e-8);
 }

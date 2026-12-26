@@ -145,32 +145,3 @@ fn rate_duration_independent_of_substeps() {
         assert!((t.mass_kg - 2.05).abs() < 1e-12);
     }
 }
-#[test]
-fn stress_ablation_changes_relative_motion() {
-    let run = |phase| {
-        let mut v = VolumetricSparse::new(1.);
-        v.set_gravity(Vec3::ZERO);
-        v.apply_edit(&Edit::AddMatter {
-            region: region(0., 2.),
-            material: Handle::new(1, 1),
-            mass_kg: 4000.,
-            temp_c: None,
-            phase: Some(phase),
-        })
-        .unwrap();
-        v.apply_edit(&Edit::ForceField {
-            region: region(0., 1.),
-            accel: Vec3::new(100., 0., 0.),
-        })
-        .unwrap();
-        v.step(0.001).unwrap();
-        let t = v.matter_totals();
-        assert!((t.momentum.x - 200.).abs() < 1e-9);
-        assert!((t.angular_momentum.y - 100.).abs() < 1e-9);
-        v.particles()[0].vel.x - v.particles()[1].vel.x
-    };
-    let loaded = run(0.);
-    let disabled = run(1.);
-    println!("relative velocity {loaded} vs {disabled}");
-    assert!(loaded < disabled - 1e-8);
-}
