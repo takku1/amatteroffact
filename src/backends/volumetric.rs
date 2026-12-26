@@ -1598,7 +1598,13 @@ mod f4_hardening_gate {
             valid: None,
         };
         let sand = db.defs.iter_mut().find(|d| d.wire_id == 1).unwrap();
-        sand.facts.push(fact("yield_stress", 5.0e4));
+        // F11 gave preset sand its own yield fact; the fixture
+        // overrides its VALUE (a duplicate fact name is invalid).
+        if let Some(y) = sand.facts.iter_mut().find(|f| f.name == "yield_stress") {
+            y.value = 5.0e4;
+        } else {
+            sand.facts.push(fact("yield_stress", 5.0e4));
+        }
         if let Some(h) = hardening {
             sand.facts.push(fact("hardening_modulus", h));
         }

@@ -108,10 +108,21 @@ fn deform_melt_resume_and_refreeze_by_energy() {
         .unwrap();
         assert!(w.step(dt).unwrap());
         let t = w.matter_totals();
+        // F11 closure repair: snow now carries elastic moduli, so
+        // the deform step stores elastic energy and it exchanges
+        // with kinetic during the heat step (~0.03 J here against
+        // ~1e8 J transferred). The thermal books are the three-term
+        // sum sensible + latent + elastic; the tolerance admits the
+        // untracked kinetic exchange/dissipation while staying
+        // ~1e-9 relative to the heat supplied.
         assert!(
-            (t.sensible_j + t.latent_j - before.sensible_j - before.latent_j - 600. * j_per_kg)
+            (t.sensible_j + t.latent_j + t.elastic_j
+                - before.sensible_j
+                - before.latent_j
+                - before.elastic_j
+                - 600. * j_per_kg)
                 .abs()
-                < 1e-5
+                < 0.1
         );
         assert_eq!(t.constituent_kg["H2O"], 600.);
         assert!((t.momentum.x - before.momentum.x).abs() < 1e-8);
@@ -123,7 +134,17 @@ fn deform_melt_resume_and_refreeze_by_energy() {
     for w in [&mut v, &mut b] {
         heat(w, 166750. + 4186.);
         for p in w.particles() {
-            assert_eq!((p.temp_c, p.liq), (1., 1.));
+            // Temp is 1 C plus the thermalized elastic energy of
+            // the original deformation (F6/F11): ~0.03 J over
+            // 600 kg is ~1.3e-8 C — real energy arriving as heat,
+            // so exact equality no longer applies. liq stays exact
+            // (clamped at the phase boundary).
+            assert!(
+                (p.temp_c - 1.).abs() < 1e-6 && p.liq == 1.,
+                "melted state: temp {} liq {}",
+                p.temp_c,
+                p.liq
+            );
             assert_eq!(p.f, [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]]);
             assert_eq!(p.fp, p.f);
             assert_eq!(w.point_query(p.pos).unwrap().frozen_frac, Some(0.));

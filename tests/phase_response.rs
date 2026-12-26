@@ -38,6 +38,19 @@ fn identity_survives_reordering_and_missing_data_is_reported() {
         .apply_edit(&sample(Handle::new(id.index(), 3), 20., None))
         .is_err());
     assert_eq!(v.raw_inventory_kg(), 0.);
+    // F11 repair: preset silicate.intact now carries sourced
+    // mechanics facts, so it no longer serves as the missing-data
+    // specimen. Strip the mechanics facts from THIS db's def and
+    // run the backend on it — the reporting behavior for genuinely
+    // missing data is what is under test.
+    for d in &mut db.defs {
+        if d.id == "silicate.intact" {
+            d.facts.retain(|f| {
+                !matches!(f.name.as_str(), "young_modulus" | "poisson_ratio" | "yield_stress")
+            });
+        }
+    }
+    let mut v = VolumetricSparse::with_materials(1., db, Vec3::ZERO).unwrap();
     v.apply_edit(&sample(id, 20., None)).unwrap();
     v.apply_edit(&Edit::Heat {
         region: region(),
